@@ -225,3 +225,17 @@ React 컴포넌트에 라우팅, 공간레이어 설정, 실시간 해상기상,
 - [src/services/rockDockingTrialTides.ts](../../src/services/rockDockingTrialTides.ts): 미검증 메타데이터를 유지하는 시험 운영용 5분 보간·참조 지점 비교
 - [src/hooks/useRockTrialTides.ts](../../src/hooks/useRockTrialTides.ts): 갯바위 사용 시에만 날짜 자료를 공유하고 현재 시각을 갱신
 - [src/tests/rockDockingTrialTides.test.ts](../../src/tests/rockDockingTrialTides.test.ts): 시험 보간·날짜 경계·선박별 범위·실패 안전 검증
+
+- [src/services/gpsPositionRequest.ts](../../src/services/gpsPositionRequest.ts): 기존 GPS·MOB 공통 위치 요청과 응답 취소
+- [src/services/mobSupport.ts](../../src/services/mobSupport.ts): MOB 준비·활성·종료 상태 및 요청 수명
+- [src/hooks/useMobSupport.ts](../../src/hooks/useMobSupport.ts): 바다수첩 MOB 상태 구독과 화면 이탈 처리
+- [src/tests/mobSupport.test.ts](../../src/tests/mobSupport.test.ts): MOB 타이머·GPS 실패·늦은 응답 단위 검증
+- [src/tests/mobSupport.browser.mjs](../../src/tests/mobSupport.browser.mjs): 두 지도 엔진 MOB 버튼·GPS·모바일 회귀 검증
+
+- [src/tests/mobPosition.browser.mjs](../../src/tests/mobPosition.browser.mjs): MOB 임시·확정 위치, 수정 취소, 종료 확인 및 지도 엔진 전환 검증
+
+MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터치 임시 위치와 확정 위치를 분리하며 확정 버튼으로만 교체한다. 앱 내 화면 이동 시 확정 위치를 유지하고 미확정 편집은 취소한다. 종료 확인을 취소하면 원래 상태를 보존한다. 새로고침 복원·서버 저장·GPS의 MOB 자동 복사는 구현하지 않는다.
+
+- [src/services/mobNavigation.ts](../../src/services/mobNavigation.ts): MOB Haversine 거리·초기 진방위 및 신선도/정확도 상수
+- [src/tests/mobNavigation.test.ts](../../src/tests/mobNavigation.test.ts): MOB 계산·GPS 감시·오래됨·세션 수명 검증
+- [src/tests/mobTracking.browser.mjs](../../src/tests/mobTracking.browser.mjs): MOB 지속 GPS·거리·점선·오류 복구·지도 전환 검증

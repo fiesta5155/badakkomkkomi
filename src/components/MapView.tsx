@@ -1,3 +1,4 @@
+import { EMPTY_MOB_MAP, type MobMapState } from '../services/mobSupport';
 import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../services/rockDockingModel';
 import type { WarningMapFocus } from '../services/navigationalWarningMap';
 import { EMPTY_REFERENCE_POINTS, type ReferenceMapPoint } from './notebook/mapInformationData';
@@ -76,6 +77,8 @@ interface UserGpsLocation {
 export interface MapViewProps {
   permitFocus?: import('../services/activityPermitModel').PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
+  mobState?: MobMapState;
+  onMapClickForMob?: (lat: number, lng: number) => void;
   rockPoints?: readonly RockMapPoint[];
   onSelectRock?: (id: string) => void;
   warningFocus?: WarningMapFocus | null;
@@ -140,6 +143,8 @@ export interface MapViewProps {
 export function MapView({
   permitFocus,
   onSelectPermit,
+  mobState = EMPTY_MOB_MAP,
+  onMapClickForMob,
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
@@ -386,6 +391,8 @@ export function MapView({
       {/* 1. 메인 지도 캔버스 (Kakao Map Primary vs Legacy Leaflet Fallback) */}
       {activeEngine === 'kakao' && kakaoNamespace ? (
         <KakaoMapCanvas
+          mobState={mobState}
+          onMapClickForMob={onMapClickForMob}
           rockPoints={rockPoints}
           onSelectRock={isMapFocused ? undefined : onSelectRock}
           warningFocus={warningFocus}
@@ -448,6 +455,8 @@ export function MapView({
           }
         >
           <LegacyLeafletCanvas
+            mobState={mobState}
+            onMapClickForMob={onMapClickForMob}
             rockPoints={rockPoints}
           onSelectRock={isMapFocused ? undefined : onSelectRock}
           warningFocus={warningFocus}

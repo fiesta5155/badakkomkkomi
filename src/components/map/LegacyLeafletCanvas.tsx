@@ -1,3 +1,6 @@
+import { calculateMobNavigation } from '../../services/mobNavigation';
+import { buildMobMarkerSpec } from './mapMarkerTemplates';
+import { EMPTY_MOB_MAP, type MobMapState } from '../../services/mobSupport';
 import { ROCK_DOCKING_MIN_ZOOM } from '../../config/rockDocking';
 import { buildRockDockingMarkerSpec } from './mapMarkerTemplates';
 import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../../services/rockDockingModel';
@@ -37,6 +40,8 @@ import {
 export interface LegacyLeafletCanvasProps {
   permitFocus?: PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
+  mobState?: MobMapState;
+  onMapClickForMob?: (lat: number, lng: number) => void;
   rockPoints?: readonly RockMapPoint[];
   onSelectRock?: (id: string) => void;
   warningFocus?: WarningMapFocus | null;
@@ -324,6 +329,13 @@ function MapEventsAndCameraController({
 
   useEffect(() => {
     if (!flyTarget) return;
+    // Engine switches can mount the canvas before it has a layout size.
+    // Leaflet's animated flight divides by that size and can produce NaN.
+    const size = map.getSize();
+    if (size.x <= 0 || size.y <= 0) {
+      map.setView([flyTarget.lat, flyTarget.lng], flyTarget.zoom, { animate: false });
+      return;
+    }
     map.flyTo([flyTarget.lat, flyTarget.lng], flyTarget.zoom, {
       animate: true,
       duration: 0.75,
@@ -390,6 +402,8 @@ const RockDockingMarker = memo(function RockDockingMarker({ point, onSelect }: {
 export function LegacyLeafletCanvas({
   permitFocus,
   onSelectPermit,
+  mobState = EMPTY_MOB_MAP,
+  onMapClickForMob,
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
@@ -438,6 +452,7 @@ export function LegacyLeafletCanvas({
   zoomStepTrigger,
   isMapFocused,
 }: LegacyLeafletCanvasProps) {
+  const mobIcons = useMemo(() => [false,true].map(temporary => { const spec=buildMobMarkerSpec(temporary);return L.divIcon({className:'mob-map-marker',html:spec.html,iconSize:[spec.width,spec.height],iconAnchor:[spec.anchorX,spec.anchorY]}); }), []);
   const gpsPulseIcon = useMemo(() => getGpsPulseIcon(), []);
   const [selectedReference, setSelectedReference] = useState<string | null>(null);
   const [currentZoom, setCurrentZoom] = useState<number>(viewport.zoom || DEFAULT_ZOOM);
@@ -512,9 +527,9 @@ export function LegacyLeafletCanvas({
         activeMainTab={activeMainTab}
         navSubTab={navSubTab}
         isPorpoiseAddMode={isPorpoiseAddMode}
-        isReportPickMode={isReportPickMode}
+        isReportPickMode={isReportPickMode || mobState.selecting}
         onMapClickForPorpoise={onMapClickForPorpoise}
-        onMapClickForReport={onMapClickForReport}
+        onMapClickForReport={mobState.selecting ? (onMapClickForMob ?? (() => {})) : onMapClickForReport}
         onMapClickForRoute={onMapClickForRoute}
         onUpdateWeatherCoords={onUpdateWeatherCoords}
         onZoomChange={setCurrentZoom}
@@ -560,7 +575,7 @@ export function LegacyLeafletCanvas({
 
         return (
           <GeoJSON
-            key={layer.id === 'hazard' ? `${versionKey}:${JSON.stringify(fc)}:${warningFocus?.id ?? ''}` : layer.id === PERMIT_LAYER_ID ? `${versionKey}:${JSON.stringify(fc)}` : versionKey}
+            key={(layer.id === 'hazard' ? `${versionKey}:${JSON.stringify(fc)}:${warningFocus?.id ?? ''}` : layer.id === PERMIT_LAYER_ID ? `${versionKey}:${JSON.stringify(fc)}` : versionKey) + (mobState.selecting ? ':mob-pick' : '')}
             data={fc}
             style={(feature) => ({
               color: strokeColor,
@@ -586,10 +601,10 @@ export function LegacyLeafletCanvas({
             onEachFeature={(feature, leafletLayer) => {
               const permit = layer.id === PERMIT_LAYER_ID;
               if (layer.id === 'hazard') leafletLayer.on('click', (event: L.LeafletMouseEvent) => {
-                if (!isMapFocused && !isPorpoiseAddMode && !isReportPickMode) { L.DomEvent.stopPropagation(event.originalEvent); onSelectWarning?.(feature.properties?.warningId); }
+                if (!isMapFocused && !mobState.selecting && !isPorpoiseAddMode && !isReportPickMode) { L.DomEvent.stopPropagation(event.originalEvent); onSelectWarning?.(feature.properties?.warningId); }
               });
               if (permit) leafletLayer.on('click', (event: L.LeafletMouseEvent) => {
-                if (!isMapFocused && !isPorpoiseAddMode && !isReportPickMode) { L.DomEvent.stopPropagation(event.originalEvent); onSelectPermit?.(feature.properties?.permitId); }
+                if (!isMapFocused && !mobState.selecting && !isPorpoiseAddMode && !isReportPickMode) { L.DomEvent.stopPropagation(event.originalEvent); onSelectPermit?.(feature.properties?.permitId); }
               });
               if (!showLabels) return;
               const props = feature?.properties ?? {};
@@ -610,18 +625,21 @@ export function LegacyLeafletCanvas({
         );
       })}
 
-      {activeMainTab === 'notebook' && currentZoom >= ROCK_DOCKING_MIN_ZOOM && !isReportPickMode && !isPorpoiseAddMode && rockPoints.map(point => <RockDockingMarker key={'rock:' + point.id} point={point} onSelect={onSelectRock} />)}
+      {activeMainTab === 'notebook' && !mobState.selecting && currentZoom >= ROCK_DOCKING_MIN_ZOOM && !isReportPickMode && !isPorpoiseAddMode && rockPoints.map(point => <RockDockingMarker key={'rock:' + point.id} point={point} onSelect={onSelectRock} />)}
 
-      {activeMainTab === 'notebook' && [...portNamePoints.map(point => ({ point, hazard: false })), ...hazardPoints.map(point => ({ point, hazard: true }))].map(({ point, hazard }) => {
+      {activeMainTab === 'notebook' && !mobState.selecting && [...portNamePoints.map(point => ({ point, hazard: false })), ...hazardPoints.map(point => ({ point, hazard: true }))].map(({ point, hazard }) => {
         const key = (hazard ? 'hazard:' : 'port:') + point.id;
         const spec = buildReferencePointSpec(point.name, hazard || referenceLabels.has(point.id) || selectedReference === key, hazard);
         return <Marker key={key} position={[point.lat, point.lng]} icon={L.divIcon({ className: 'reference-map-point', html: spec.html, iconSize: [spec.width, spec.height], iconAnchor: [spec.anchorX, spec.anchorY] })}
           zIndexOffset={hazard ? 380 : 140} eventHandlers={{ click: event => { L.DomEvent.stopPropagation(event.originalEvent); setSelectedReference(current => current === key ? null : key); } }} />;
       })}
 
+      {activeMainTab === 'notebook' && mobState.origin && mobState.location && calculateMobNavigation(mobState.origin,mobState.location) && <Polyline positions={[[mobState.origin.lat,mobState.origin.lng],[mobState.location.lat,mobState.location.lng]]} pathOptions={{color:mobState.previous?'#b45309':'#dc2626',weight:2,dashArray:'6 6',opacity:.8,interactive:false,className:'mob-connection-line'}} />}
+      {activeMainTab === 'notebook' && [mobState.location,mobState.draft].map((point,index) => point && <Marker key={index===0?'mob-confirmed':'mob-temporary'} position={[point.lat,point.lng]} icon={mobIcons[index]} interactive={false} zIndexOffset={index===0?1400:1450} />)}
+
       {/* 2. [3.1 꼬미의 바다수첩] 갯바위 접안 및 소규모 선착장 마커 */}
       {activeMainTab === 'notebook' &&
-        layers.find((l) => l.id === 'docking')?.visible !== false &&
+        !mobState.selecting && layers.find((l) => l.id === 'docking')?.visible !== false &&
         features.map((feature) => {
           const [lng, lat] = feature.geometry.coordinates;
           const isSelected =
@@ -650,7 +668,7 @@ export function LegacyLeafletCanvas({
 
       {/* 3. [3.1 꼬미의 바다수첩] 개인 상괭이 관찰기록 마커 */}
       {activeMainTab === 'notebook' &&
-        showPorpoiseLayer &&
+        !mobState.selecting && showPorpoiseLayer &&
         porpoiseRecords.map((record) => (
           <Marker
             key={record.id}

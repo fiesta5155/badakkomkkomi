@@ -1,3 +1,6 @@
+import { calculateMobNavigation } from '../../services/mobNavigation';
+import { buildMobMarkerSpec } from './mapMarkerTemplates';
+import { EMPTY_MOB_MAP, type MobMapState } from '../../services/mobSupport';
 import { ROCK_DOCKING_MIN_ZOOM } from '../../config/rockDocking';
 import { buildRockDockingMarkerSpec } from './mapMarkerTemplates';
 import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../../services/rockDockingModel';
@@ -44,6 +47,8 @@ import {
 export interface KakaoMapCanvasProps {
   permitFocus?: PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
+  mobState?: MobMapState;
+  onMapClickForMob?: (lat: number, lng: number) => void;
   rockPoints?: readonly RockMapPoint[];
   onSelectRock?: (id: string) => void;
   warningFocus?: WarningMapFocus | null;
@@ -430,6 +435,8 @@ function parseGeoJsonToKakaoPrimitives(
 export function KakaoMapCanvas({
   permitFocus,
   onSelectPermit,
+  mobState = EMPTY_MOB_MAP,
+  onMapClickForMob,
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
@@ -511,6 +518,7 @@ export function KakaoMapCanvas({
 
   // 최신 클릭 핸들러 컨텍스트를 Ref로 유지 (지도 및 폴리곤 클릭 이벤트 브릿징용)
   const clickContextRef = useRef({
+    mobState, onMapClickForMob,
     activeMainTab,
     navSubTab,
     isPorpoiseAddMode,
@@ -525,6 +533,7 @@ export function KakaoMapCanvas({
 
   useEffect(() => {
     clickContextRef.current = {
+      mobState, onMapClickForMob,
       activeMainTab,
       navSubTab,
       isPorpoiseAddMode,
@@ -537,6 +546,7 @@ export function KakaoMapCanvas({
       onUpdateWeatherCoords,
     };
   }, [
+    mobState, onMapClickForMob,
     activeMainTab,
     navSubTab,
     isPorpoiseAddMode,
@@ -554,6 +564,7 @@ export function KakaoMapCanvas({
   const handleCoordinateClick = useCallback((lat: number, lng: number) => {
     if (!canEdit()) return;
     const ctx = clickContextRef.current;
+    if (ctx.mobState.selecting) { ctx.onMapClickForMob?.(lat,lng); return; }
     if (ctx.isReportPickMode) {
       ctx.onMapClickForReport(lat, lng);
       return;
@@ -811,6 +822,7 @@ export function KakaoMapCanvas({
         });
 
         const onPolyClick = (mouseEvent: KakaoMouseEvent) => {
+          if (clickContextRef.current.mobState.selecting) { handleCoordinateClick(mouseEvent.latLng.getLat(),mouseEvent.latLng.getLng()); return; }
           if (polyItem.warningId && onSelectWarning && !clickContextRef.current.isPorpoiseAddMode && !clickContextRef.current.isReportPickMode) { onSelectWarning(polyItem.warningId); return; }
           if (polyItem.permitId && onSelectPermit && !clickContextRef.current.isPorpoiseAddMode && !clickContextRef.current.isReportPickMode) { onSelectPermit(polyItem.permitId); return; }
           if (!mouseEvent?.latLng) return;
@@ -828,6 +840,7 @@ export function KakaoMapCanvas({
               handleCoordinateClick(polyItem.center!.getLat(), polyItem.center!.getLng());
             } else onSelectPermit?.(polyItem.permitId!);
           } : undefined);
+          if (mobState.selecting) lblEl.style.pointerEvents = 'none';
           createdOverlays.push(
             new kakaoMaps.CustomOverlay({
               map,
@@ -872,6 +885,7 @@ export function KakaoMapCanvas({
       }
 
       for (const ptItem of primitives.points) {
+        if (mobState.selecting) continue;
         const ptSpec = buildSpatialLayerPointSpec(
           fillColor,
           ptItem.label,
@@ -918,6 +932,7 @@ export function KakaoMapCanvas({
     layers,
     parsedSpatialPrimitivesById,
     showSpatialLabels,
+    mobState.selecting,
     handleCoordinateClick,
     onSelectPermit,
     onSelectWarning,
@@ -926,18 +941,36 @@ export function KakaoMapCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || activeMainTab !== 'notebook' || currentLeafletZoom < ROCK_DOCKING_MIN_ZOOM || isReportPickMode || isPorpoiseAddMode) return;
+    if (!map || activeMainTab !== 'notebook' || currentLeafletZoom < ROCK_DOCKING_MIN_ZOOM || mobState.selecting || isReportPickMode || isPorpoiseAddMode) return;
     const overlays = rockPoints.map(point => {
       const spec = buildRockDockingMarkerSpec(point), content = createOverlayElement(kakaoMaps, spec, () => onSelectRock?.(point.id));
       return new kakaoMaps.CustomOverlay({ map, position: new kakaoMaps.LatLng(point.lat, point.lng), content, xAnchor: spec.xAnchorRatio, yAnchor: spec.yAnchorRatio, zIndex: 230, clickable: true });
     });
     return () => overlays.forEach(item => item.setMap(null));
-  }, [kakaoMaps, activeMainTab, rockPoints, currentLeafletZoom, isReportPickMode, isPorpoiseAddMode, onSelectRock]);
+  }, [kakaoMaps, activeMainTab, rockPoints, currentLeafletZoom, mobState.selecting, isReportPickMode, isPorpoiseAddMode, onSelectRock]);
+
+  useEffect(() => {
+    const map=mapRef.current;if(!map || activeMainTab!=='notebook')return;
+    const overlays=[mobState.location,mobState.draft].flatMap((point,index)=>{
+      if(!point)return [];
+      const spec=buildMobMarkerSpec(index===1),content=createOverlayElement(kakaoMaps,spec);
+      content.style.pointerEvents='none';
+      return [new kakaoMaps.CustomOverlay({map,position:new kakaoMaps.LatLng(point.lat,point.lng),content,xAnchor:spec.xAnchorRatio,yAnchor:spec.yAnchorRatio,zIndex:index===0?1400:1450,clickable:false})];
+    });
+    return ()=>overlays.forEach(o=>o.setMap(null));
+  },[kakaoMaps,activeMainTab,mobState.location,mobState.draft]);
+
+  useEffect(() => {
+    const map=mapRef.current,from=mobState.origin,to=mobState.location;
+    if(!map || activeMainTab!=='notebook' || !from || !to || !calculateMobNavigation(from,to))return;
+    const line=new kakaoMaps.Polyline({map,path:[new kakaoMaps.LatLng(from.lat,from.lng),new kakaoMaps.LatLng(to.lat,to.lng)],strokeWeight:2,strokeColor:mobState.previous?'#b45309':'#dc2626',strokeOpacity:.8,strokeStyle:'dash',zIndex:1250});
+    return ()=>line.setMap(null);
+  },[kakaoMaps,activeMainTab,mobState.origin,mobState.location,mobState.previous]);
 
   const [selectedReference, setSelectedReference] = useState<string | null>(null);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || activeMainTab !== 'notebook') return;
+    if (!map || activeMainTab !== 'notebook' || mobState.selecting) return;
     const labels = referenceLabelIds(portNamePoints, currentLeafletZoom);
     const overlays = [ ...portNamePoints.map(point => ({ point, hazard: false })), ...hazardPoints.map(point => ({ point, hazard: true })) ].map(({ point, hazard }) => {
       const key = (hazard ? 'hazard:' : 'port:') + point.id;
@@ -946,7 +979,7 @@ export function KakaoMapCanvas({
       return new kakaoMaps.CustomOverlay({ map, position: new kakaoMaps.LatLng(point.lat, point.lng), content, xAnchor: spec.xAnchorRatio, yAnchor: spec.yAnchorRatio, zIndex: hazard ? 380 : 140, clickable: true });
     });
     return () => overlays.forEach(overlay => overlay.setMap(null));
-  }, [kakaoMaps, activeMainTab, portNamePoints, hazardPoints, currentLeafletZoom, selectedReference]);
+  }, [kakaoMaps, activeMainTab, portNamePoints, hazardPoints, currentLeafletZoom, selectedReference, mobState.selecting]);
 
   // 6. [3.1 꼬미의 바다수첩] 55개 갯바위 접안 및 소규모 선착장 5색 마커
   useEffect(() => {
@@ -956,7 +989,7 @@ export function KakaoMapCanvas({
     if (!map) return;
 
     const isDockingVisible = layers.find((l) => l.id === 'docking')?.visible !== false;
-    if (activeMainTab !== 'notebook' || !isDockingVisible) return;
+    if (activeMainTab !== 'notebook' || mobState.selecting || !isDockingVisible) return;
 
     const created: KakaoCustomOverlay[] = [];
     for (const feature of features) {
@@ -985,14 +1018,14 @@ export function KakaoMapCanvas({
     return () => {
       created.forEach((o) => o.setMap(null));
     };
-  }, [kakaoMaps, activeMainTab, layers, features, selectedFeature, onSelectFeature]);
+  }, [kakaoMaps, activeMainTab, layers, features, selectedFeature, onSelectFeature, mobState.selecting]);
 
   // 7. [3.1 꼬미의 바다수첩] 개인 상괭이 관찰기록 마커
   useEffect(() => {
     const map = mapRef.current;
     porpoiseOverlaysRef.current.forEach((o) => o.setMap(null));
     porpoiseOverlaysRef.current = [];
-    if (!map || activeMainTab !== 'notebook' || !showPorpoiseLayer) return;
+    if (!map || activeMainTab !== 'notebook' || mobState.selecting || !showPorpoiseLayer) return;
 
     const created: KakaoCustomOverlay[] = [];
     for (const record of porpoiseRecords) {
@@ -1014,7 +1047,7 @@ export function KakaoMapCanvas({
     return () => {
       created.forEach((o) => o.setMap(null));
     };
-  }, [kakaoMaps, activeMainTab, showPorpoiseLayer, porpoiseRecords, onSelectPorpoise]);
+  }, [kakaoMaps, activeMainTab, showPorpoiseLayer, porpoiseRecords, onSelectPorpoise, mobState.selecting]);
 
   // 활성 경로에 포함된 항구 ID 집합 (선착장 핀 중복 표시 제외용)
   const activeWaypointPortIds = useMemo(() => {

@@ -1,4 +1,7 @@
 import { useRockDocking } from './hooks/useRockDocking';
+import { useMobSupport } from './hooks/useMobSupport';
+import { calculateMobNavigation, formatMobBearing, MOB_LOW_ACCURACY_METERS } from './services/mobNavigation';
+import { requestGpsPosition } from './services/gpsPositionRequest';
 import { rockComparison, type RockVessel, type RockMapPoint } from './services/rockDockingModel';
 import { useRockTrialTides } from './hooks/useRockTrialTides';
 import { trialRockHeight } from './services/rockDockingTrialTides';
@@ -134,6 +137,7 @@ interface UserGpsState {
   lat: number;
   lng: number;
   accuracy?: number;
+  timestamp?: number;
   isSimulated?: boolean;
 }
 
@@ -435,6 +439,22 @@ export function App() {
     nonce: number;
   } | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const cancelManualGps = useRef<(() => void) | undefined>(undefined);
+  const mob = useMobSupport({
+    inNotebook: route.screen === 'notebook',
+    beforeRequest: () => cancelManualGps.current?.(),
+    onLocation: (fix, center): void => {
+      setUserLocation(fix);
+      if (center && route.screen === 'notebook' && !rockPicking && !isReportPickMode && !isPorpoiseAddMode && !mob.selecting) {
+        setFlyTarget({ lat: fix.lat, lng: fix.lng, zoom: 13, nonce: Date.now() });
+      }
+    },
+  });
+  const mobPrevious = mob.gpsStale || mob.gps !== 'success' || !!mob.trackingError || mob.background;
+  const mobMapState = useMemo(() => ({ selecting: mob.selecting, location: mob.location, draft: mob.draft, origin: mob.fix, previous: mobPrevious }), [mob.selecting, mob.location, mob.draft, mob.fix, mobPrevious]);
+  const mobNavigation = useMemo(() => calculateMobNavigation(mob.fix, mob.location), [mob.fix, mob.location]);
+  const endMob = () => { if (window.confirm('MOB를 종료하고 지정 위치를 지울까요?')) mob.end(); };
+  useEffect(() => () => cancelManualGps.current?.(), []);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -773,33 +793,33 @@ export function App() {
   }, [routeWaypoints, speedKnots, portsList, marineWaypoints]);
 
   // GPS 위치 요청 (실패 시 원인별 명확한 안내 제공, 가상 위치를 실제 GPS로 오인하지 않도록 분리 — RC-SAFETY-02)
+  const { refreshGps: refreshMobGps } = mob;
   const handleRequestGps = useCallback(() => {
+    if (mob.gps === 'pending') { showToast('MOB GPS 위치 갱신 중입니다.'); return; }
+    if (mob.phase === 'active') { refreshMobGps(); return; }
     if (!('geolocation' in navigator)) {
       showToast('GPS 위치 기능을 지원하지 않는 기기입니다. [시뮬레이션 위치] 버튼을 이용해 주세요.');
       return;
     }
     showToast('위성 GPS 신호 수신 중...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextLoc: UserGpsState = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          isSimulated: false,
-        };
+    cancelManualGps.current?.();
+    cancelManualGps.current = requestGpsPosition({
+      geolocation: navigator.geolocation,
+      success: (nextLoc) => {
         setUserLocation(nextLoc);
         showToast('실제 GPS 위치 수신 완료');
         setFlyTarget({ lat: nextLoc.lat, lng: nextLoc.lng, zoom: 13, nonce: Date.now() });
       },
-      (err) => {
-        const diagnosis = classifyGpsError(err);
+      failure: (reason) => {
+        const diagnosis = classifyGpsError({ code: reason === 'denied' ? 1 : reason === 'timeout' ? 3 : 2 });
         showToast(diagnosis.message, 4200);
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 },
-    );
-  }, [showToast]);
+      positionOptions: { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 },
+    });
+  }, [showToast, mob.gps, mob.phase, refreshMobGps]);
 
   const handleSimulateFieldGps = useCallback(() => {
+    if (mob.phase === 'active') { showToast('MOB 종료 후 시뮬레이션 위치를 사용할 수 있습니다.'); return; }
     const simLoc: UserGpsState = {
       lat: 34.8125,
       lng: 128.5085,
@@ -809,7 +829,7 @@ export function App() {
     setUserLocation(simLoc);
     showToast('통영·거제 한산수도 조사선 GPS(시뮬레이션) 활성화');
     setFlyTarget({ lat: simLoc.lat, lng: simLoc.lng, zoom: 12, nonce: Date.now() });
-  }, [showToast]);
+  }, [showToast, mob.phase]);
 
   const handleResetBounds = useCallback(() => {
     setFlyTarget({ lat: 34.8195, lng: 128.552, zoom: 11, nonce: Date.now() });
@@ -1484,7 +1504,7 @@ export function App() {
             <div className="flex w-full items-center justify-start gap-2">
               {/* 기능 버튼은 고유 폭을 유지하고 공간이 부족하면 다음 줄로 확장 */}
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2" role="group" aria-label="바다수첩 기능">
-                <button
+                <button disabled={mob.selecting}
                   type="button"
                   onClick={() => {
                     setIsColorFilterOpen(false);
@@ -1497,7 +1517,7 @@ export function App() {
                   <span className="hidden sm:inline">공간 레이어</span>
                 </button>
 
-                <button
+                <button disabled={mob.selecting}
                   type="button"
                   onClick={() => {
                     setIsColorFilterOpen(false);
@@ -1521,7 +1541,7 @@ export function App() {
                     }
                     handlePorpoisePress();
                   }}
-                  disabled={isPorpoiseGpsPending}
+                  disabled={mob.selecting || isPorpoiseGpsPending}
                   aria-pressed={isPorpoiseAddMode}
                   aria-busy={isPorpoiseGpsPending}
                   className={`flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 px-2 text-[11px] font-black shadow-md active:scale-95 sm:min-h-11 sm:px-3 sm:text-xs ${
@@ -1544,7 +1564,7 @@ export function App() {
                   </span>
                 </button>
                 <div className="flex shrink-0 items-center gap-2">
-                <button
+                <button disabled={mob.selecting}
                   type="button"
                   onClick={() => setPermitPanel('list')}
                   className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[#0066b3] bg-white/96 px-2 text-[11px] font-black text-[#0066b3] shadow-md sm:min-h-11 sm:px-3 sm:text-xs"
@@ -1554,16 +1574,46 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-disabled="true"
-                  className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[var(--npip-rose)] bg-white/96 px-2 text-[11px] font-black text-[var(--npip-rose)] shadow-md sm:min-h-11 sm:px-3 sm:text-xs"
+                  onClick={mob.press}
+                  aria-pressed={mob.phase === 'active'}
+                  className={'flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[var(--npip-rose)] px-2 text-[11px] font-black text-[var(--npip-rose)] shadow-md sm:min-h-11 sm:px-3 sm:text-xs ' + (mob.phase === 'active' ? 'bg-rose-100' : mob.phase === 'armed' ? 'bg-rose-50' : 'bg-white/96')}
                 >
                   <LifeBuoy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>수색지원</span>
+                  <span>{mob.phase === 'default' ? '수색지원' : mob.phase === 'armed' ? `MOB · ${mob.remaining}` : 'MOB 활성'}</span>
                 </button>
                 </div>
               </div>
 
             </div>
+              {mob.phase === 'active' && <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
+                <p role="status" className="min-w-0 py-1">
+                  {mob.gps === 'pending' ? `GPS 갱신 중${userLocation ? ' · 지도는 이전 위치' : ''}` : mob.gps === 'success'
+                    ? mob.gpsStale ? 'GPS 갱신 지연 · 이전 GPS 기준' : 'GPS 최신'
+                    : `${mob.error === 'denied' ? '위치 권한 거부' : mob.error === 'timeout' ? 'GPS 요청 시간 초과' : mob.error === 'unsupported' ? '위치 서비스 미지원' : 'GPS 수신 실패'} · ${userLocation ? '지도는 이전 위치' : '현재 위치 미확인'}`}
+                  {mob.fix && <span className="block text-[10px] text-slate-600">±{Math.round(mob.fix.accuracy)}m · {new Date(mob.fix.timestamp).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour12:false})}{mob.fix.accuracy > MOB_LOW_ACCURACY_METERS ? ' · 정확도 낮음' : ''}</span>}
+                  {mob.background && <span className="block text-[10px]">백그라운드 · 위치 갱신 제한 가능</span>}
+                  {mob.gps === 'success' && mob.trackingError && <span className="block text-[10px]">{mob.trackingError === 'unsupported' ? '지속 추적 미지원' : '위치 추적 오류'}</span>}
+                </p>
+                <button type="button" onClick={endMob} className="min-h-11 shrink-0 px-2 font-bold" aria-label="MOB 종료">종료</button>
+              </div>}
+              {mob.phase === 'active' && <div className="rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
+                {mobNavigation && <div aria-label="MOB 거리와 진방위" className="border-b border-rose-100 py-1">
+                  <div className="flex flex-wrap justify-between gap-x-3 text-lg font-black tabular-nums"><span>{mobNavigation.distanceNm.toFixed(2)} NM</span><span>{formatMobBearing(mobNavigation.bearingDegrees)}</span></div>
+                  <p className="text-[10px] text-slate-600">직선거리 · 진방위(선수방향 아님){mobPrevious ? ' · 이전 GPS 기준' : ''}{mob.fix && mob.fix.accuracy > MOB_LOW_ACCURACY_METERS ? ' · 정확도 낮음' : ''}</p>
+                </div>}
+                <div className="flex flex-wrap items-center gap-2">
+                  {mob.selecting ? <>
+                    <span role="status" className="min-w-0 flex-1">{mob.draft ? `임시 ${mob.draft.lat.toFixed(6)}, ${mob.draft.lng.toFixed(6)}` : '지도를 눌러 MOB 위치를 선택하세요'}</span>
+                    <button type="button" onClick={mob.confirmPosition} disabled={!mob.draft} className="min-h-11 px-2 font-bold disabled:opacity-40">위치 확정</button>
+                    <button type="button" onClick={mob.cancelPosition} className="min-h-11 px-2 font-bold">취소</button>
+                  </> : <>
+                    <span className="min-w-0 flex-1">{mob.location ? `${mob.location.lat.toFixed(6)}, ${mob.location.lng.toFixed(6)} · ${new Date(mob.location.timestamp).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour12:false})}` : 'MOB 위치 미지정'}</span>
+                    <button type="button" onClick={mob.startPosition} disabled={rockPicking || isReportPickMode || isPorpoiseAddMode} className="min-h-11 px-2 font-bold disabled:opacity-40">{mob.location ? '위치 수정' : 'MOB 위치 지정'}</button>
+                  </>}
+                </div>
+                <p className="pb-1 text-[10px] text-slate-600">사용자 지정 발생 추정 위치 · 실시간 위치 아님</p>
+              </div>}
+
           </div>
         )}
 
@@ -1663,6 +1713,8 @@ export function App() {
         }
       >
         <MapView
+          mobState={mobMapState}
+          onMapClickForMob={mob.selectPosition}
           isMapFocused={isMapFocused}
           onMapFocusChange={setIsMapFocused}
           activeMainTab={activeMainTab}
@@ -1825,7 +1877,7 @@ export function App() {
 
       {rockPicking && route.screen === 'notebook' && <aside aria-label="접안 위치 선택" className="fixed inset-x-3 top-28 z-[1100] mx-auto flex max-w-xl items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white p-3 text-sm text-[#003360] shadow-sm"><span>지도를 눌러 접안 위치를 선택하세요</span><button type="button" className="min-h-11 rounded-xl border border-sky-200 px-3" onClick={cancelRockPick}>위치 선택 취소</button></aside>}
       {rockMode && !isHomeScreen && !isCalendarScreen && activeMainTab === 'notebook' && <Suspense fallback={null}>
-        <RockDockingPanel workspace={rockWorkspace} mode={rockMode} pointId={rockSelectedId} hidden={rockPicking || isMapFocused} picked={rockPicked} onPick={pickRock}
+        <RockDockingPanel workspace={rockWorkspace} mode={rockMode} pointId={rockSelectedId} hidden={rockPicking || isMapFocused || mob.selecting} picked={rockPicked} onPick={pickRock}
           onMode={setRockMode} onNew={() => { setRockSelectedId(null); setRockPicked(null); setRockMode('form'); }} onFocus={focusRock}
           onSaved={id => { setRockSelectedId(id); setRockMode('detail'); }} onClose={closeRock}
           vessel={rockVessel} onVessel={setRockVessel} height={rockHeight} state={rockComparison(rockHeight, rockSelected?.ranges[rockVessel] ?? null)} />
