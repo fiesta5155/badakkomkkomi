@@ -1,0 +1,539 @@
+{
+  "title": "바다꼼꼬미 4-6B-4B 로컬 구현·검증 완료",
+  "date": "2026-12-02",
+  "changedFiles": [
+    "firestore.rules",
+    "package.json",
+    "README.md",
+    "docs/designs/SITEMAP.md",
+    "src/services/searchGpsModel.ts",
+    "src/services/searchGpsRecorder.ts",
+    "src/services/searchPlanRepository.ts",
+    "src/services/sharedSearchHistoryModel.ts",
+    "src/services/sharedSearchHistoryService.ts",
+    "src/components/notebook/SearchPlanLibraryPanel.tsx",
+    "src/components/notebook/SearchShareControl.tsx",
+    "src/components/notebook/SharedSearchHistoryManager.tsx",
+    "src/tests/sharedSearchFixtures.mjs",
+    "src/tests/sharedSearchHistory.test.ts",
+    "src/tests/firebaseSearchHistory.rules.mjs",
+    "src/tests/sharedSearchHistory.browser.mjs",
+    "src/tests/searchGpsRepository.browser.mjs"
+  ],
+  "sections": [
+    [
+      "1. 변경 파일",
+      [
+        "firestore.rules",
+        "package.json",
+        "README.md",
+        "docs/designs/SITEMAP.md",
+        "src/services/searchGpsModel.ts",
+        "src/services/searchGpsRecorder.ts",
+        "src/services/searchPlanRepository.ts",
+        "src/services/sharedSearchHistoryModel.ts",
+        "src/services/sharedSearchHistoryService.ts",
+        "src/components/notebook/SearchPlanLibraryPanel.tsx",
+        "src/components/notebook/SearchShareControl.tsx",
+        "src/components/notebook/SharedSearchHistoryManager.tsx",
+        "src/tests/sharedSearchFixtures.mjs",
+        "src/tests/sharedSearchHistory.test.ts",
+        "src/tests/firebaseSearchHistory.rules.mjs",
+        "src/tests/sharedSearchHistory.browser.mjs",
+        "src/tests/searchGpsRepository.browser.mjs"
+      ]
+    ],
+    [
+      "2. 직원 승인·관리자 모델",
+      [
+        "Google 로그인 + users/{uid}의 uid/한글 두 글자 이름 검증 + searchHistoryMembers/{uid}.enabled=true + role=staff|admin.",
+        "staff는 조회·게시·본인 수정·논리 삭제, admin은 모든 공유본 수정·논리 삭제. calendarAdmins는 수색 권한을 부여하지 않는다.",
+        "승인 문서는 본인 단건 조회만 허용하고, 생성·수정·삭제·목록 조회는 모든 클라이언트에 금지한다. 앱 내부 직원 승인 관리 UI는 없다."
+      ]
+    ],
+    [
+      "3. Firestore 공유 모델",
+      [
+        "sharedSearchHistories/{id}, schemaVersion=1. sourceType=gps_session|plan_only. sourcePlanId/sourcePlanRevision/sourceSessionId/sessionPlanRevision을 명시한다.",
+        "vessel=101|103, method=parallel|expanding-square, crs=EPSG:4326, vertices는 lat/lng 객체 4개, center/widthM/heightM/rotationDeg로 형상을 검증한다. GeoJSON 배열은 생성하지 않는다.",
+        "geometrySource=session_snapshot|saved_plan. planSavedAt는 실제 계획 저장·수정 epoch ms. GPS만 startedAt/endedAt(epoch ms)를 가지며 계획 공유에는 null이다.",
+        "authorUid/updatedByUid, 서버 createdAt/updatedAt, revision, recordStatus=published|deleted, lastOperationId(UUID). GPS 표본·실제 항적·사진·이메일·실명·계획명은 전송하지 않는다.",
+        "결정적 ID: plan_{uid}_{planId}, gps_{uid}_{planId}_{sessionId}. Google UID는 지원 문자 [A-Za-z0-9_-] 1~128자로 검증한다. Rules도 문서 ID와 본문 출처의 일치를 검증하고 권한은 request.auth와 승인 문서로 판단한다."
+      ]
+    ],
+    [
+      "4. 공유 흐름",
+      [
+        "수색기록함의 저장 계획 또는 종료 GPS 회차에서 공유하기 → 서버 승인 확인 → 로컬 원본 재조회 → 기존 공유본 서버 조회 → 선박·수색방식·시각·구역 개략도와 네 좌표 미리보기 → 명시적 확인 후 게시.",
+        "계획 공유는 연결 GPS가 0건이어야 한다. GPS 기록은 종료·저장된 회차 하나만 공유한다. 선박이 없으면 101/103호 선택이 필수이며 원본은 수정하지 않는다.",
+        "게시/갱신 직전에 로컬 상태를 재검증해 미리보기 후 원본이 달라진 경우 다시 확인하게 한다. 자동 게시·동기화는 없다.",
+        "공유본 관리에서 페이지당 100건을 조회하고 다음 페이지를 열 수 있다. 본인 또는 관리자만 선박 수정·삭제 버튼을 사용한다. 로컬 원본이 없어도 관리할 수 있다. 지도 조회·병합(4-6B-4C)은 구현하지 않았다."
+      ]
+    ],
+    [
+      "5. 신규 GPS 구역 스냅샷",
+      [
+        "기록 시작 시 검증된 저장 계획에서 계획 ID/revision, 수색방식, WGS84 꼭짓점, 중심/기준점, 크기/회전, 선박을 복사해 planSnapshot으로 보존한다.",
+        "첫 IndexedDB 저장은 현재 저장 계획 revision/스냅샷과 일치해야 한다. 이후 저장은 스냅샷 제거·추가·교체, 계획 revision·거리·선박 변경을 거부한다.",
+        "기존 schemaVersion=1의 선택 필드 확장이므로 DB 버전은 변경하지 않으며 과거 기록을 마이그레이션으로 덧칠하지 않는다. 공유에는 현재 계획 대신 해당 회차 스냅샷을 사용한다."
+      ]
+    ],
+    [
+      "6. 과거 기록 공유 차단",
+      [
+        "스냅샷 없는 과거 GPS 회차는 모두 차단한다. 현재 계획과 revision이 다르면 버전 불일치, 같아도 당시 구역을 입증할 수 없다는 한계를 각각 안내한다.",
+        "미완료·일시정지·복구 중 회차, 연결 불일치, 손상 자료, 잘못된 형상·선박·시각도 차단한다. 선박 미지정은 명시적 선택으로만 보완한다."
+      ]
+    ],
+    [
+      "7. 게시·갱신·삭제·충돌",
+      [
+        "runTransaction + 예상 revision/작성자/생성 시각 확인 + serverTimestamp. 새 게시와 갱신을 구분하며 갱신에서 문서가 없으면 생성하지 않는다.",
+        "같은 요청은 같은 operationId로 재시도한다. 커밋 성공 후 응답/후속 읽기를 잃어도 동일 ID를 서버에서 다시 조회하고 중복 쓰기를 하지 않는다. 서로 다른 동시 수정은 충돌로 거부한다.",
+        "삭제는 같은 문서에 recordStatus=deleted를 남기는 논리 삭제이다. 물리 삭제·삭제 표식 갱신·재게시는 Rules에서 금지한다. 삭제된 기록은 UID/구역/시각을 포함한 기존 문서가 유지되며 승인 직원이 삭제 상태로 조회할 수 있다.",
+        "로컬 삭제는 공유본을 삭제하지 않으며, 공유본 삭제도 로컬 계획/GPS에 쓰지 않는다. 삭제 후 재게시 기능은 제공하지 않는다. 오프라인에서는 쓰기 요청 전에 거부한다."
+      ]
+    ],
+    [
+      "8. Security Rules",
+      [
+        "새 두 컬렉션 규칙만 추가했다. 기존 users/달력/공지/인허가/갯바위 규칙 내용은 변경하지 않았다.",
+        "허용 필드·타입·101/103 선박·네 좌표 범위·중복/퇴화/교차 거부용 평면 볼록성·생성/수정 서버 시각·revision+1·작성자 불변·수정자 UID·원본 식별자 불변을 검사한다.",
+        "GPS 공유본은 구역/수색방식/원본 revision/수행 시각을 관리자도 바꿀 수 없다. 선박 정정과 수정 메타데이터·논리 삭제만 허용한다.",
+        "초기 에뮬레이터에서 평가식 1,000개 한도 문제를 발견해 신규 검증 함수의 중복 조회·계산을 줄였고, 최종 정상 게시/갱신/삭제와 거부 시나리오로 재검증했다."
+      ]
+    ],
+    [
+      "9. Firebase Emulator 결과",
+      [
+        "demo-bada-profile, Firestore 127.0.0.1:8085, Storage 127.0.0.1:9199. 최종 54개 통과, 실패 0. Firebase CLI 15.37.0, Java 21, Firestore emulator v1.22.0. 운영 프로젝트에 쓰기/규칙 배포 없음.",
+        "비로그인/미승인/비Google/비활성/프로필 이상/달력 전용 관리자 차단, staff/admin 범위, 승인 문서 쓰기 차단, UID/금지 필드/좌표/선박/시각 위조, 동일 회차 중복/동시 게시, revision 동시 수정, 실패 후 재시도, 삭제 후 재게시, GPS 공유 스냅샷 불변성 및 기존 모든 규칙 회귀를 검증했다."
+      ]
+    ],
+    [
+      "10. 기존 기능 회귀 결과",
+      [
+        "npm test 379개 통과. npm run build(TypeScript 포함), npm run lint(Oxlint), npm run verify 통과. 기존 MapView.tsx의 refs 및 update-khoa-tides.mjs의 unsafe-finally 경고는 남아 있다. 신규 파일 경고는 없다.",
+        "실제 Chrome IndexedDB: 9개 검사 묶음 통과. 스냅샷 변경 차단·이전 데이터 보존·작성 충돌·실패 원자성·연결 보호를 확인했다.",
+        "신규 공유 UI: 320/390/1280px에서 명시적 확인, 선박 선택, 실패 표시, 동일 요청 재시도, 삭제 표식, GPS 미리보기, 가로 넘침 방지를 확인했다.",
+        "기존 브라우저 검사: core fixes/GPS/comparison은 Leaflet 실렌더링 + Kakao 대역, 320/390/1280px. MOB 준비·활성화·기록 중단, 복구, 회차 비교, ZIP/GeoJSON 반출, 로컬 수색이력 레이어를 확인했다. 이력 검사 결과와 세부 행렬은 report.json/browserResults를 참조한다."
+      ]
+    ],
+    [
+      "11. 운영 배포 전 필요한 작업",
+      [
+        "별도 운영 승인 후에만 운영 프로젝트/Rules 대상과 소유자를 확인하고 로컬 규칙을 검토·배포한다. 이번 작업은 운영 설정과 데이터를 변경하지 않았다.",
+        "기존 프로필 등록이 끝난 Google UID를 콘솔 또는 신뢰할 수 있는 관리자 환경에서 searchHistoryMembers/{uid}에 enabled:true, role:staff 또는 admin으로 수동 승인한다. 초기 승인 문서도 이번 작업에서 생성하지 않았다.",
+        "승인 staff·admin·미승인 실제 계정으로 별도 운영 수용 검증이 필요하다. 삭제 표식 보존/재게시 금지 정책과 승인 관리 책임자를 확정한다."
+      ]
+    ],
+    [
+      "12. 남은 보안 위험·미검증",
+      [
+        "Rules는 브라우저 IndexedDB에 접근할 수 없으므로 GPS가 실제로 수행·저장됐는지, 과거 로컬 원본이 진짜인지, GPS 없는 계획인지 서버에서 입증할 수 없다. 악의적 승인 직원의 허위 출처·구역 신고까지 방지하는 서명/서버 인증은 없다.",
+        "서버는 평면 구조·볼록성·범위까지만 검사한다. 구면 직사각형 재현, 중심/크기/회전의 정확한 일치, 극지/날짜변경선 기하, 극소 면적 수치 정밀도를 완전히 증명하지 못한다. 클라이언트는 기존 형상 검증을 재사용하며 날짜변경선을 가로지르는 형상은 보수적으로 거부한다.",
+        "규칙을 우회한 관리자 SDK/콘솔은 IAM 통제 대상이다. 삭제 표식을 콘솔에서 제거하면 재생성 방지가 무력화될 수 있다. 삭제는 개인 정보 파기 기능이 아니다.",
+        "서버가 허용하지만 클라이언트 구면 검증에서 거부되는 변조 문서는 해당 목록 페이지를 오류로 막을 수 있다. 승인 직원의 대량 생성/비용 남용에 대한 서버 레이트 리밋은 없다.",
+        "실기기 GPS 센서, 실제 Kakao 네트워크 SDK, 운영 계정/운영 Firestore/배포된 규칙은 검증하지 않았다. 브라우저 테스트는 Firebase·GPS·Kakao를 대역 처리하고 외부 요청을 차단했다.",
+        "4-6B-4A 보고서 파일은 현재 저장소에서 찾지 못해 실제 Auth/프로필/권한/인허가 트랜잭션/로컬 저장소/규칙/에뮬레이터 구조를 재검토했다. 초기 브라우저 로딩 지연·Vite 캐시/모듈 경로 문제는 격리 QA 서버와 정확한 최적화 모듈 URL 사용 후 재실행했다."
+      ]
+    ]
+  ],
+  "tests": {
+    "unit": 379,
+    "rules": 54,
+    "browserResults": {
+      "sharedSearchHistory": [
+        {
+          "width": 320,
+          "status": "passed",
+          "checks": [
+            "explicit preview",
+            "vessel required",
+            "failed publish never succeeds",
+            "same-command retry",
+            "delete tombstone",
+            "GPS snapshot preview",
+            "no horizontal overflow"
+          ]
+        },
+        {
+          "width": 390,
+          "status": "passed",
+          "checks": [
+            "explicit preview",
+            "vessel required",
+            "failed publish never succeeds",
+            "same-command retry",
+            "delete tombstone",
+            "GPS snapshot preview",
+            "no horizontal overflow"
+          ]
+        },
+        {
+          "width": 1280,
+          "status": "passed",
+          "checks": [
+            "explicit preview",
+            "vessel required",
+            "failed publish never succeeds",
+            "same-command retry",
+            "delete tombstone",
+            "GPS snapshot preview",
+            "no horizontal overflow"
+          ]
+        }
+      ],
+      "searchGpsRepository": {
+        "status": "passed",
+        "engine": "real Chrome IndexedDB",
+        "checks": [
+          "save, list, exact geography, active pointer",
+          "rename, update, revision conflicts",
+          "quota after first write aborts all stores",
+          "damaged body rejected, explicit revision-checked deletion",
+          "orphan preserved and reported",
+          "connection close/reopen, delete",
+          "storage unavailable is not an empty list",
+          "immutable GPS snapshot through IndexedDB writes; no legacy backfill",
+          "v1 migration preserves plans; GPS writer lock/revisions, recovery, link, protected deletion"
+        ]
+      },
+      "searchCoreFixes": [
+        {
+          "engine": "leaflet",
+          "width": 320,
+          "status": "passed",
+          "checks": "MOB pointer+keyboard; two-step+expiry; four plan choices; plan/session IDs; failed save; completed comparison+reload; no NaN; no overflow"
+        },
+        {
+          "engine": "leaflet",
+          "width": 390,
+          "status": "passed",
+          "checks": "MOB pointer+keyboard; two-step+expiry; four plan choices; plan/session IDs; failed save; completed comparison+reload; no NaN; no overflow"
+        },
+        {
+          "engine": "leaflet",
+          "width": 1280,
+          "status": "passed",
+          "checks": "MOB pointer+keyboard; two-step+expiry; four plan choices; plan/session IDs; failed save; completed comparison+reload; no NaN; no overflow"
+        },
+        {
+          "engine": "kakao",
+          "width": 320,
+          "status": "passed",
+          "checks": "MOB pointer+keyboard; two-step+expiry; four plan choices; plan/session IDs; failed save; completed comparison+reload; no NaN; no overflow"
+        },
+        {
+          "engine": "kakao",
+          "width": 390,
+          "status": "passed",
+          "checks": "MOB pointer+keyboard; two-step+expiry; four plan choices; plan/session IDs; failed save; completed comparison+reload; no NaN; no overflow"
+        },
+        {
+          "engine": "kakao",
+          "width": 1280,
+          "status": "passed",
+          "checks": "MOB pointer+keyboard; two-step+expiry; four plan choices; plan/session IDs; failed save; completed comparison+reload; no NaN; no overflow"
+        }
+      ],
+      "searchGps": [
+        {
+          "engine": "Leaflet native",
+          "width": 320,
+          "status": "passed",
+          "gpsLifecycle": true,
+          "mobPriority": true,
+          "checkpointRecovery": true,
+          "segments": 4,
+          "multipleSessions": true,
+          "zipFiles": 4
+        },
+        {
+          "engine": "Leaflet native",
+          "width": 390,
+          "status": "passed",
+          "gpsLifecycle": true,
+          "mobPriority": true,
+          "checkpointRecovery": true,
+          "segments": 4,
+          "multipleSessions": true,
+          "zipFiles": 4
+        },
+        {
+          "engine": "Leaflet native",
+          "width": 1280,
+          "status": "passed",
+          "gpsLifecycle": true,
+          "mobPriority": true,
+          "checkpointRecovery": true,
+          "segments": 4,
+          "multipleSessions": true,
+          "zipFiles": 4
+        },
+        {
+          "engine": "Kakao mock",
+          "width": 320,
+          "status": "passed",
+          "gpsLifecycle": true,
+          "mobPriority": true,
+          "checkpointRecovery": true,
+          "segments": 4,
+          "multipleSessions": true,
+          "zipFiles": 4
+        },
+        {
+          "engine": "Kakao mock",
+          "width": 390,
+          "status": "passed",
+          "gpsLifecycle": true,
+          "mobPriority": true,
+          "checkpointRecovery": true,
+          "segments": 4,
+          "multipleSessions": true,
+          "zipFiles": 4
+        },
+        {
+          "engine": "Kakao mock",
+          "width": 1280,
+          "status": "passed",
+          "gpsLifecycle": true,
+          "mobPriority": true,
+          "checkpointRecovery": true,
+          "segments": 4,
+          "multipleSessions": true,
+          "zipFiles": 4
+        }
+      ],
+      "searchComparison": [
+        {
+          "engine": "Leaflet native",
+          "width": 320,
+          "status": "passed",
+          "rounds": 3,
+          "liveRed": true,
+          "independentPlanToggle": true,
+          "gapsPreserved": true,
+          "engineSwitch": true,
+          "mobPriority": true,
+          "selectedZip": 2
+        },
+        {
+          "engine": "Leaflet native",
+          "width": 390,
+          "status": "passed",
+          "rounds": 3,
+          "liveRed": true,
+          "independentPlanToggle": true,
+          "gapsPreserved": true,
+          "engineSwitch": true,
+          "mobPriority": true,
+          "selectedZip": 2
+        },
+        {
+          "engine": "Leaflet native",
+          "width": 1280,
+          "status": "passed",
+          "rounds": 3,
+          "liveRed": true,
+          "independentPlanToggle": true,
+          "gapsPreserved": true,
+          "engineSwitch": true,
+          "mobPriority": true,
+          "selectedZip": 2
+        },
+        {
+          "engine": "Kakao mock",
+          "width": 320,
+          "status": "passed",
+          "rounds": 3,
+          "liveRed": true,
+          "independentPlanToggle": true,
+          "gapsPreserved": true,
+          "engineSwitch": true,
+          "mobPriority": true,
+          "selectedZip": 2
+        },
+        {
+          "engine": "Kakao mock",
+          "width": 390,
+          "status": "passed",
+          "rounds": 3,
+          "liveRed": true,
+          "independentPlanToggle": true,
+          "gapsPreserved": true,
+          "engineSwitch": true,
+          "mobPriority": true,
+          "selectedZip": 2
+        },
+        {
+          "engine": "Kakao mock",
+          "width": 1280,
+          "status": "passed",
+          "rounds": 3,
+          "liveRed": true,
+          "independentPlanToggle": true,
+          "gapsPreserved": true,
+          "engineSwitch": true,
+          "mobPriority": true,
+          "selectedZip": 2
+        }
+      ],
+      "searchHistory": [
+        {
+          "engine": "leaflet",
+          "width": 320,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "leaflet",
+          "width": 390,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "leaflet",
+          "width": 430,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "leaflet",
+          "width": 1280,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "kakao",
+          "width": 320,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "kakao",
+          "width": 390,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "kakao",
+          "width": 430,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        },
+        {
+          "engine": "kakao",
+          "width": 1280,
+          "status": "passed",
+          "lazy": true,
+          "cachedToggle": true,
+          "greyPolygonsOnly": true,
+          "labelsAndCollision": true,
+          "ships": true,
+          "planOnly": true,
+          "overlapSelection": true,
+          "updates": true,
+          "deletionProtection": true,
+          "mob": true,
+          "editRouting": true,
+          "legacyUnchanged": true
+        }
+      ]
+    }
+  },
+  "evidenceLocation": "Detailed emulator/browser logs are retained locally in .dev. The validation counts and browser matrices below were verified before the implementation commit.",
+  "implementationPhaseRestrictions": {
+    "productionWrites": false,
+    "productionRuleDeployment": false,
+    "firebaseProjectConfigurationChanged": false,
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "sharedMapMerge": false
+  },
+  "gitCheckpoint": {
+    "implementationCommit": "0435050255b97a27e1fb7783696f28cd78f8b7d0",
+    "branch": "feat/search-history-sharing",
+    "baseCommit": "3466aca8af93c2691c99b6ea7c14a99dc94365b1",
+    "purpose": "Preserve all application implementation since the last main push, plus public source material, branding assets and this validation report. No production deployment.",
+    "authorization": "The user subsequently authorized commits and pushes. The no-production-deployment restriction remains in effect."
+  }
+}
