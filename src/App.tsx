@@ -1,5 +1,13 @@
+import {useSearchHistory} from './hooks/useSearchHistory';
+import {EMPTY_SEARCH_HISTORY,historyContains,selectSearchHistory,searchHistoryFeatures,searchHistoryLayer,SEARCH_HISTORY_LAYER_ID,type SearchHistoryFilter} from './services/searchHistory';
+import {SearchHistoryControls,SearchHistoryPanel} from './components/notebook/SearchHistoryPanel';
 import { useRockDocking } from './hooks/useRockDocking';
 import { useMobSupport } from './hooks/useMobSupport';
+import { useSearchArea } from './hooks/useSearchArea';
+import {useSearchGpsRecorder} from './hooks/useSearchGpsRecorder';
+import { SearchAreaPanel } from './components/notebook/SearchAreaPanel';
+import { SearchEmergencyControl } from './components/notebook/SearchEmergencyControl';
+import type { SearchMethod } from './services/searchAreaGeometry';
 import { calculateMobNavigation, formatMobBearing, MOB_LOW_ACCURACY_METERS } from './services/mobNavigation';
 import { requestGpsPosition } from './services/gpsPositionRequest';
 import { rockComparison, type RockVessel, type RockMapPoint } from './services/rockDockingModel';
@@ -12,7 +20,7 @@ import { EMPTY_REFERENCE_POINTS, hazardPointsFromGeoJson, type ReferenceMapPoint
 import { portNamePointsFromGeoJson } from './data/portNameMapPoints';
 import operationalPortNamesGeoJson from '../data/public-port-names.final-candidate.geojson?raw';
 import { DEFAULT_MAP_INFORMATION_VISIBILITY, loadMapInformationVisibility, MAP_INFORMATION_VISIBILITY_KEY, type MapInformationVisibility } from './components/notebook/mapInformationVisibility';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -238,6 +246,11 @@ export function App() {
   );
   const [dockingSearchQuery, setDockingSearchQuery] = useState<string>('');
   const [mapVisibility, setMapVisibility] = useState(() => { try { return loadMapInformationVisibility(window.localStorage); } catch { return { ...DEFAULT_MAP_INFORMATION_VISIBILITY }; } });
+  const history=useSearchHistory(mapVisibility.search_history&&route.screen==='notebook');
+  const [historyFilter,setHistoryFilter]=useState<SearchHistoryFilter>('all'),[includeHistoryPlans,setIncludeHistoryPlans]=useState(false),[historyHits,setHistoryHits]=useState<string[]>([]);
+  const historyItems=useMemo(()=>selectSearchHistory(history.entries,historyFilter,includeHistoryPlans),[history.entries,historyFilter,includeHistoryPlans]);
+  const historyData=useMemo(()=>searchHistoryFeatures(historyItems),[historyItems]);
+  const visibleHistory=mapVisibility.search_history&&route.screen==='notebook'?historyItems:EMPTY_SEARCH_HISTORY;
   const visibilityRef = useRef(mapVisibility);
   const setMapInformationVisible = useCallback((key: keyof MapInformationVisibility, visible: boolean | ((previous: boolean) => boolean)) => {
     const next = { ...visibilityRef.current, [key]: typeof visible === 'function' ? visible(visibilityRef.current[key]) : visible };
@@ -323,8 +336,8 @@ export function App() {
     () => activePermitRecords(permitWorkspace.records, permitWorkspace.today),
     [permitWorkspace.records, permitWorkspace.today],
   );
-  const permitMapLayers = useMemo(() => [...layers.filter(layer => layer.id !== 'hazard'), warningMapLayer(showHazardInformation && route.screen === 'notebook'), permitLayer(layers.find(l => l.id === 'protected_area'), permitVisible && route.screen === 'notebook')], [layers, permitVisible, showHazardInformation, route.screen]);
-  const permitMapData = useMemo(() => ({ ...geoJsonLayersData, hazard: warningFeatures, [PERMIT_LAYER_ID]: permitFeatureCollection(permitMapRecords) }), [geoJsonLayersData, permitMapRecords, warningFeatures]);
+  const permitMapLayers = useMemo(() => [searchHistoryLayer(mapVisibility.search_history&&route.screen==='notebook'), ...layers.filter(layer => layer.id !== 'hazard'), warningMapLayer(showHazardInformation && route.screen === 'notebook'), permitLayer(layers.find(l => l.id === 'protected_area'), permitVisible && route.screen === 'notebook')], [layers, permitVisible, showHazardInformation, route.screen, mapVisibility.search_history]);
+  const permitMapData = useMemo(() => ({ ...geoJsonLayersData, [SEARCH_HISTORY_LAYER_ID]:historyData, hazard: warningFeatures, [PERMIT_LAYER_ID]: permitFeatureCollection(permitMapRecords) }), [geoJsonLayersData, permitMapRecords, warningFeatures, historyData]);
   const [porpoiseModalCoords, setPorpoiseModalCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [selectedPorpoise, setSelectedPorpoise] = useState<PorpoiseRecord | null>(null);
 
@@ -440,9 +453,10 @@ export function App() {
   } | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const cancelManualGps = useRef<(() => void) | undefined>(undefined);
+  const searchGps=useSearchGpsRecorder(fix=>setUserLocation(fix),()=>cancelManualGps.current?.());
   const mob = useMobSupport({
     inNotebook: route.screen === 'notebook',
-    beforeRequest: () => cancelManualGps.current?.(),
+    beforeRequest: () => {searchGps.setMobActive(true);cancelManualGps.current?.();},
     onLocation: (fix, center): void => {
       setUserLocation(fix);
       if (center && route.screen === 'notebook' && !rockPicking && !isReportPickMode && !isPorpoiseAddMode && !mob.selecting) {
@@ -450,10 +464,30 @@ export function App() {
       }
     },
   });
+  useEffect(()=>searchGps.setMobActive(mob.phase==='active'),[searchGps,mob.phase]);
   const mobPrevious = mob.gpsStale || mob.gps !== 'success' || !!mob.trackingError || mob.background;
   const mobMapState = useMemo(() => ({ selecting: mob.selecting, location: mob.location, draft: mob.draft, origin: mob.fix, previous: mobPrevious }), [mob.selecting, mob.location, mob.draft, mob.fix, mobPrevious]);
   const mobNavigation = useMemo(() => calculateMobNavigation(mob.fix, mob.location), [mob.fix, mob.location]);
   const endMob = () => { if (window.confirm('MOB를 종료하고 지정 위치를 지울까요?')) mob.end(); };
+  const [searchEmergencyHost,setSearchEmergencyHost]=useState<HTMLDivElement|null>(null);
+  const otherSearchWork=isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen||isPorpoiseAddMode||isReportPickMode||rockPicking;
+  const search=useSearchArea(route.screen==='notebook',mob.phase==='active'||otherSearchWork);
+  const pressSearch=()=>{
+    if(mob.phase==='active')return;
+    setHistoryHits([]);
+    searchEmergencyHost?.dispatchEvent(new Event('search-mob-request'));
+    if(otherSearchWork){showToast('진행 중인 작업을 닫은 뒤 선택하세요.');return;}
+    if(search.state.editing){if(!window.confirm('구역 편집을 취소하고 MOB 대기를 시작할까요?'))return;search.controller.cancel();}
+    search.controller.openMenu();mob.press();
+  };
+  const historyInteraction=useRef({items:visibleHistory,blocked:true});
+  useLayoutEffect(()=>{historyInteraction.current={items:visibleHistory,blocked:mob.phase!=='default'||search.state.editing||otherSearchWork||isMapFocused};},[visibleHistory,mob.phase,search.state.editing,otherSearchWork,isMapFocused]);
+  const selectHistory=useCallback((id:string,point?:{lat:number;lng:number})=>{const context=historyInteraction.current;if(context.blocked)return;const hits=point?context.items.filter(row=>historyContains(row.entry.area.corners,point)):context.items.filter(row=>row.entry.id===id);setHistoryHits(hits.map(row=>row.entry.id));},[]);
+  const chooseSearch=(method:SearchMethod)=>{if(mob.phase==='active'||otherSearchWork)return;mob.cancelArming();searchGps.closeComparison();search.controller.start(method);};
+  const historyDetailVisible=route.screen==='notebook'&&mapVisibility.search_history&&mob.phase==='default'&&!search.state.editing&&!otherSearchWork&&!isMapFocused&&historyHits.length>0&&visibleHistory.some(row=>historyHits.includes(row.entry.id));
+  const closeSearchMenu=()=>{search.controller.closeMenu();mob.cancelArming();};
+  const cancelMobArming=mob.cancelArming;
+  useEffect(()=>{if(otherSearchWork||search.state.editing)cancelMobArming();},[otherSearchWork,search.state.editing,cancelMobArming]);
   useEffect(() => () => cancelManualGps.current?.(), []);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -1399,6 +1433,7 @@ export function App() {
         />
       )}
 
+      {historyDetailVisible&&<SearchHistoryPanel key={historyHits.join(',')} items={visibleHistory.filter(row=>historyHits.includes(row.entry.id))} onClose={()=>setHistoryHits([])} error={history.error}/>}
       {isCalendarScreen && (
         <Suspense fallback={<div className="h-dvh bg-white" />}>
           <CalendarScreen onBackHome={() => navigateHome(navSubTab)} onOpenPermit={handleCalendarPermit} permitWorkspace={permitWorkspace} />
@@ -1504,7 +1539,7 @@ export function App() {
             <div className="flex w-full items-center justify-start gap-2">
               {/* 기능 버튼은 고유 폭을 유지하고 공간이 부족하면 다음 줄로 확장 */}
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2" role="group" aria-label="바다수첩 기능">
-                <button disabled={mob.selecting}
+                <button disabled={mob.selecting||search.state.editing}
                   type="button"
                   onClick={() => {
                     setIsColorFilterOpen(false);
@@ -1517,7 +1552,7 @@ export function App() {
                   <span className="hidden sm:inline">공간 레이어</span>
                 </button>
 
-                <button disabled={mob.selecting}
+                <button disabled={mob.selecting||search.state.editing}
                   type="button"
                   onClick={() => {
                     setIsColorFilterOpen(false);
@@ -1541,7 +1576,7 @@ export function App() {
                     }
                     handlePorpoisePress();
                   }}
-                  disabled={mob.selecting || isPorpoiseGpsPending}
+                  disabled={mob.selecting || search.state.editing || isPorpoiseGpsPending}
                   aria-pressed={isPorpoiseAddMode}
                   aria-busy={isPorpoiseGpsPending}
                   className={`flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 px-2 text-[11px] font-black shadow-md active:scale-95 sm:min-h-11 sm:px-3 sm:text-xs ${
@@ -1564,7 +1599,7 @@ export function App() {
                   </span>
                 </button>
                 <div className="flex shrink-0 items-center gap-2">
-                <button disabled={mob.selecting}
+                <button disabled={mob.selecting||search.state.editing}
                   type="button"
                   onClick={() => setPermitPanel('list')}
                   className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[#0066b3] bg-white/96 px-2 text-[11px] font-black text-[#0066b3] shadow-md sm:min-h-11 sm:px-3 sm:text-xs"
@@ -1572,19 +1607,20 @@ export function App() {
                   <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>행위허가</span>
                 </button>
-                <button
+                <SearchEmergencyControl target={searchEmergencyHost}><button
                   type="button"
-                  onClick={mob.press}
+                  onClick={pressSearch}
                   aria-pressed={mob.phase === 'active'}
                   className={'flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[var(--npip-rose)] px-2 text-[11px] font-black text-[var(--npip-rose)] shadow-md sm:min-h-11 sm:px-3 sm:text-xs ' + (mob.phase === 'active' ? 'bg-rose-100' : mob.phase === 'armed' ? 'bg-rose-50' : 'bg-white/96')}
                 >
                   <LifeBuoy className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{mob.phase === 'default' ? '수색지원' : mob.phase === 'armed' ? `MOB · ${mob.remaining}` : 'MOB 활성'}</span>
-                </button>
+                </button></SearchEmergencyControl>
                 </div>
               </div>
 
             </div>
+              <SearchAreaPanel gps={searchGps} controller={search.controller} onChoose={chooseSearch} onCloseMenu={closeSearchMenu} onEmergencyHostChange={setSearchEmergencyHost} hidden={isMapFocused||mob.phase==='active'||historyDetailVisible}/>
               {mob.phase === 'active' && <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
                 <p role="status" className="min-w-0 py-1">
                   {mob.gps === 'pending' ? `GPS 갱신 중${userLocation ? ' · 지도는 이전 위치' : ''}` : mob.gps === 'success'
@@ -1713,6 +1749,9 @@ export function App() {
         }
       >
         <MapView
+          searchGps={searchGps}
+          searchArea={search.state.editing||search.state.confirmed ? search.controller : null}
+          searchEditing={search.state.editing}
           mobState={mobMapState}
           onMapClickForMob={mob.selectPosition}
           isMapFocused={isMapFocused}
@@ -1722,6 +1761,8 @@ export function App() {
           rockPoints={rockMarkers}
           onSelectRock={selectRock}
           onViewportObserved={observeRockViewport}
+          searchHistoryItems={visibleHistory}
+          onSelectHistory={selectHistory}
           hazardPoints={activeMainTab === 'notebook' ? notebookHazardFeatures : EMPTY_REFERENCE_POINTS}
           portNamePoints={activeMainTab === 'notebook' && mapVisibility.port_names ? namePoints : EMPTY_REFERENCE_POINTS}
           features={activeMainTab === 'notebook' ? notebookVisibleFeatures : filteredFeatures}
@@ -1877,7 +1918,7 @@ export function App() {
 
       {rockPicking && route.screen === 'notebook' && <aside aria-label="접안 위치 선택" className="fixed inset-x-3 top-28 z-[1100] mx-auto flex max-w-xl items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white p-3 text-sm text-[#003360] shadow-sm"><span>지도를 눌러 접안 위치를 선택하세요</span><button type="button" className="min-h-11 rounded-xl border border-sky-200 px-3" onClick={cancelRockPick}>위치 선택 취소</button></aside>}
       {rockMode && !isHomeScreen && !isCalendarScreen && activeMainTab === 'notebook' && <Suspense fallback={null}>
-        <RockDockingPanel workspace={rockWorkspace} mode={rockMode} pointId={rockSelectedId} hidden={rockPicking || isMapFocused || mob.selecting} picked={rockPicked} onPick={pickRock}
+        <RockDockingPanel workspace={rockWorkspace} mode={rockMode} pointId={rockSelectedId} hidden={rockPicking || isMapFocused || mob.selecting || search.state.editing} picked={rockPicked} onPick={pickRock}
           onMode={setRockMode} onNew={() => { setRockSelectedId(null); setRockPicked(null); setRockMode('form'); }} onFocus={focusRock}
           onSaved={id => { setRockSelectedId(id); setRockMode('detail'); }} onClose={closeRock}
           vessel={rockVessel} onVessel={setRockVessel} height={rockHeight} state={rockComparison(rockHeight, rockSelected?.ranges[rockVessel] ?? null)} />
@@ -1904,6 +1945,8 @@ export function App() {
             onToggleHazardInformation={() => setShowHazardInformation((visible) => !visible)}
             onOpenNavigationalWarnings={() => { setWarningDocument(null); setIsNavigationalWarningOpen(true); }}
             onOpenRockDocking={() => { setIsLayerModalOpen(false); setRockSelectedId(null); setRockMode('list'); }}
+            historyVisible={mapVisibility.search_history} onToggleHistory={()=>{if(mapVisibility.search_history)setHistoryHits([]);setMapInformationVisible('search_history',!mapVisibility.search_history);}} historyCount={history.loaded?historyItems.length:undefined}
+            historyControls={<SearchHistoryControls filter={historyFilter} onFilter={setHistoryFilter} includePlans={includeHistoryPlans} onIncludePlans={setIncludeHistoryPlans} count={historyItems.length} loading={history.loading} loaded={history.loaded} error={history.error} unreadable={history.unreadable} onRefresh={history.refresh}/>}
             rockDockingCount={rockWorkspace.points.length}
             dockingCount={totalDockingCount}
             hazardCount={independentHazards.length}

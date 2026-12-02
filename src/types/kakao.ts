@@ -80,6 +80,7 @@ export interface KakaoMap {
   setDraggable(draggable: boolean): void;
   getDraggable(): boolean;
   setZoomable(zoomable: boolean): void;
+  getZoomable(): boolean;
   getProjection(): KakaoMapProjection;
   relayout(): void;
 }

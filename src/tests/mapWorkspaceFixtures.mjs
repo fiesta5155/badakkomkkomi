@@ -28,6 +28,8 @@ import {KakaoMapCanvas} from '/src/components/map/KakaoMapCanvas.tsx';
 const fit=L.Map.prototype.qaOriginalFitBounds??L.Map.prototype.fitBounds;L.Map.prototype.qaOriginalFitBounds=fit;
 L.Map.prototype.fitBounds=function(...args){window.qaCamera.push('fitBounds');return fit.apply(this,args);};
 const markerAdd=L.Marker.prototype.onAdd;
+const mapInitialize=L.Map.prototype.initialize;
+L.Map.prototype.initialize=function(...args){mapInitialize.apply(this,args);window.qaLeafletMap=this;};
 L.Marker.prototype.onAdd=function(map){
   window.qaLeafletMap=map;
   if(this.options.icon?.options.className==='reference-map-point') (window.qaReferenceMarkers??=[]).push(this);
@@ -35,10 +37,18 @@ L.Marker.prototype.onAdd=function(map){
 };
 class LatLng{constructor(lat,lng){this.lat=lat;this.lng=lng;}getLat(){return this.lat;}getLng(){return this.lng;}}
 class Bounds{constructor(){this.points=[];}extend(p){this.points.push(p);}}
-class Map{constructor(el,o){this.center=o.center;this.level=o.level;window.qaKakaoMap=this;}getCenter(){return this.center;}setCenter(p){this.center=p;}getLevel(){return this.level;}setLevel(v){this.level=v;}setBounds(b){window.qaCamera.push('setBounds');this.center=b.points[0];}relayout(){}setMapTypeId(){}addOverlayMapTypeId(){}removeOverlayMapTypeId(){}}
-class Shape{constructor(o){this.options=o;this.map=o.map;window.qaShapes.push(this);}setMap(m){this.map=m;}}
+class Map{
+ constructor(el,o){this.el=el;this.center=o.center;this.level=o.level;this.draggable=true;this.zoomable=true;window.qaKakaoMap=this;}
+ getCenter(){return this.center;}setCenter(p){this.center=p;this.qaListeners?.bounds_changed?.();}
+ getLevel(){return this.level;}setLevel(v){this.level=v;this.qaListeners?.zoom_changed?.();this.qaListeners?.bounds_changed?.();}
+ setBounds(b,top=0,right=0,bottom=0,left=0){window.qaCamera.push('setBounds');const r=this.el.getBoundingClientRect(),pts=b.points.map(p=>L.CRS.EPSG3857.latLngToPoint(L.latLng(p.getLat(),p.getLng()),18));const min=L.point(Math.min(...pts.map(p=>p.x)),Math.min(...pts.map(p=>p.y))),max=L.point(Math.max(...pts.map(p=>p.x)),Math.max(...pts.map(p=>p.y)));const scale=Math.max((max.x-min.x)/Math.max(1,r.width-left-right),(max.y-min.y)/Math.max(1,r.height-top-bottom));const z=Math.min(17,18-Math.ceil(Math.log2(scale)));this.level=19-z;const p=L.CRS.EPSG3857.pointToLatLng(min.add(max).divideBy(2).add(L.point((right-left)/2,(bottom-top)/2).multiplyBy(2**(18-z))),18);this.center=new LatLng(p.lat,p.lng);this.qaListeners?.bounds_changed?.();}
+ getProjection(){const map=this;return{containerPointFromCoords(p){const r=map.el.getBoundingClientRect(),z=19-map.level,c=L.CRS.EPSG3857.latLngToPoint(L.latLng(map.center.lat,map.center.lng),z),q=L.CRS.EPSG3857.latLngToPoint(L.latLng(p.getLat(),p.getLng()),z);return{x:q.x-c.x+r.width/2,y:q.y-c.y+r.height/2};},coordsFromContainerPoint(p){const r=map.el.getBoundingClientRect(),z=19-map.level,c=L.CRS.EPSG3857.latLngToPoint(L.latLng(map.center.lat,map.center.lng),z),q=L.CRS.EPSG3857.pointToLatLng(c.add([p.x-r.width/2,p.y-r.height/2]),z);return new LatLng(q.lat,q.lng);}};}
+ setDraggable(v){this.draggable=v;}getDraggable(){return this.draggable;}setZoomable(v){this.zoomable=v;}getZoomable(){return this.zoomable;}
+ relayout(){}setMapTypeId(){}addOverlayMapTypeId(){}removeOverlayMapTypeId(){}
+}
+class Shape{constructor(o){this.options=o;this.map=o.map;window.qaShapes.push(this);}setMap(m){this.map=m;}setPath(path){this.options.path=path;this.qaPathUpdates=(this.qaPathUpdates??0)+1;}setOptions(o){Object.assign(this.options,o);}}
 class Overlay{constructor(o){this.options=o;this.map=o.map;window.qaOverlays.push(this);}setMap(m){this.map=m;}getPosition(){return this.options.position;}setPosition(p){this.options.position=p;}}
-const sdk={LatLng,LatLngBounds:Bounds,Map,Polygon:Shape,Polyline:Shape,Circle:Shape,CustomOverlay:Overlay,MapTypeId:{ROADMAP:1,SKYVIEW:2,HYBRID:3},event:{addListener(target,name,fn){(target.qaListeners??={})[name]=fn;},removeListener(target,name){delete target.qaListeners?.[name];},preventMap(){}}};
+const sdk={LatLng,LatLngBounds:Bounds,Map,Point:class{constructor(x,y){this.x=x;this.y=y;}},Polygon:Shape,Polyline:Shape,Circle:Shape,CustomOverlay:Overlay,MapTypeId:{ROADMAP:1,SKYVIEW:2,HYBRID:3},event:{addListener(target,name,fn){const events=(target.qaEventSets??={});(events[name]??=new Set()).add(fn);(target.qaListeners??={})[name]=(...args)=>events[name].forEach(listener=>listener(...args));},removeListener(target,name,fn){if(fn)target.qaEventSets?.[name]?.delete(fn);else{delete target.qaListeners?.[name];delete target.qaEventSets?.[name];}},preventMap(){}}};
 const viewport={lat:34.8195,lng:128.552,zoom:11},overlays=[];
 export function MapView(props){window.qaMapProps=props;const Canvas=window.qaEngine==='kakao'?KakaoMapCanvas:LegacyLeafletCanvas;return React.createElement('div',{style:{height:'100dvh'}},React.createElement(Canvas,{...props,kakaoMaps:sdk,baseMapType:'roadmap',overlayMapTypes:overlays,viewport,onViewportChange:()=>{},zoomStepTrigger:null,onMapClickForRoadview:()=>{}}));}
 `;

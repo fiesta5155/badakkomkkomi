@@ -98,6 +98,6 @@ test('154 operational labels keep region counts, zoom threshold and 120 by 36 pi
 });
 test('saved false visibility survives new defaults; absent, corrupt and inaccessible preferences are safe', () => {
   for (const value of [null, '{bad', '[]', 'false']) assert.deepEqual(loadMapInformationVisibility({ getItem: () => value }), DEFAULT_MAP_INFORMATION_VISIBILITY);
-  assert.deepEqual(loadMapInformationVisibility({ getItem: () => '{"hazard":false,"porpoise":false,"permits":false}' }), { hazard: false, porpoise: false, permits: false, port_names: true });
+  assert.deepEqual(loadMapInformationVisibility({ getItem: () => '{"hazard":false,"porpoise":false,"permits":false}' }), { search_history:false, hazard: false, porpoise: false, permits: false, port_names: true });
   assert.deepEqual(loadMapInformationVisibility({ getItem: () => { throw Error('blocked'); } }), DEFAULT_MAP_INFORMATION_VISIBILITY);
 });

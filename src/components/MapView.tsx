@@ -1,4 +1,7 @@
+import {EMPTY_SEARCH_HISTORY,type SearchHistoryItem} from '../services/searchHistory';
+import type {SearchGpsRecorder} from '../services/searchGpsRecorder';
 import { EMPTY_MOB_MAP, type MobMapState } from '../services/mobSupport';
+import type { SearchAreaController } from '../services/searchAreaState';
 import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../services/rockDockingModel';
 import type { WarningMapFocus } from '../services/navigationalWarningMap';
 import { EMPTY_REFERENCE_POINTS, type ReferenceMapPoint } from './notebook/mapInformationData';
@@ -75,6 +78,9 @@ interface UserGpsLocation {
 }
 
 export interface MapViewProps {
+  searchGps?: SearchGpsRecorder | null;
+  searchArea?: SearchAreaController | null;
+  searchEditing?: boolean;
   permitFocus?: import('../services/activityPermitModel').PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
   mobState?: MobMapState;
@@ -82,6 +88,8 @@ export interface MapViewProps {
   rockPoints?: readonly RockMapPoint[];
   onSelectRock?: (id: string) => void;
   warningFocus?: WarningMapFocus | null;
+  onSelectHistory?: (id:string,point?:{lat:number;lng:number})=>void;
+  searchHistoryItems?: readonly SearchHistoryItem[];
   onSelectWarning?: (id: string) => void;
   onViewportObserved?: (view: { lat: number; lng: number; zoom: number }) => void;
   isMapFocused: boolean;
@@ -141,6 +149,9 @@ export interface MapViewProps {
 }
 
 export function MapView({
+  searchGps = null,
+  searchArea = null,
+  searchEditing = false,
   permitFocus,
   onSelectPermit,
   mobState = EMPTY_MOB_MAP,
@@ -148,7 +159,7 @@ export function MapView({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning,
+  onSelectWarning, onSelectHistory, searchHistoryItems=EMPTY_SEARCH_HISTORY,
   onViewportObserved,
   isMapFocused,
   onMapFocusChange,
@@ -391,10 +402,15 @@ export function MapView({
       {/* 1. 메인 지도 캔버스 (Kakao Map Primary vs Legacy Leaflet Fallback) */}
       {activeEngine === 'kakao' && kakaoNamespace ? (
         <KakaoMapCanvas
+          searchGps={searchGps}
+          searchArea={searchArea}
+          searchEditing={searchEditing}
           mobState={mobState}
           onMapClickForMob={onMapClickForMob}
           rockPoints={rockPoints}
           onSelectRock={isMapFocused ? undefined : onSelectRock}
+          searchHistoryItems={searchHistoryItems}
+          onSelectHistory={onSelectHistory}
           warningFocus={warningFocus}
           onSelectWarning={isMapFocused ? undefined : onSelectWarning}
           permitFocus={permitFocus}
@@ -455,10 +471,15 @@ export function MapView({
           }
         >
           <LegacyLeafletCanvas
+            searchGps={searchGps}
+          searchArea={searchArea}
+            searchEditing={searchEditing}
             mobState={mobState}
             onMapClickForMob={onMapClickForMob}
             rockPoints={rockPoints}
           onSelectRock={isMapFocused ? undefined : onSelectRock}
+          searchHistoryItems={searchHistoryItems}
+          onSelectHistory={onSelectHistory}
           warningFocus={warningFocus}
             onSelectWarning={isMapFocused ? undefined : onSelectWarning}
             permitFocus={permitFocus}

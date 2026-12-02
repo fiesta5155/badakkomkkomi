@@ -1,4 +1,10 @@
+import {KakaoHistoryLabels} from './KakaoHistoryLabels';
+import {EMPTY_SEARCH_HISTORY,SEARCH_HISTORY_LAYER_ID,type SearchHistoryItem} from '../../services/searchHistory';
+import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
 import { calculateMobNavigation } from '../../services/mobNavigation';
+import type { SearchAreaController } from '../../services/searchAreaState';
+import { SearchAreaOverlay, type SearchAreaMapAdapter } from './SearchAreaOverlay';
+import {bindKakaoSearchLayers,bindKakaoGpsLayers} from './kakaoSearchLayers';
 import { buildMobMarkerSpec } from './mapMarkerTemplates';
 import { EMPTY_MOB_MAP, type MobMapState } from '../../services/mobSupport';
 import { ROCK_DOCKING_MIN_ZOOM } from '../../config/rockDocking';
@@ -45,6 +51,9 @@ import {
 } from './mapMarkerTemplates';
 
 export interface KakaoMapCanvasProps {
+  searchGps?: SearchGpsRecorder | null;
+  searchArea?: SearchAreaController | null;
+  searchEditing?: boolean;
   permitFocus?: PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
   mobState?: MobMapState;
@@ -52,6 +61,8 @@ export interface KakaoMapCanvasProps {
   rockPoints?: readonly RockMapPoint[];
   onSelectRock?: (id: string) => void;
   warningFocus?: WarningMapFocus | null;
+  onSelectHistory?: (id:string,point?:{lat:number;lng:number})=>void;
+  searchHistoryItems?: readonly SearchHistoryItem[];
   onSelectWarning?: (id: string) => void;
   kakaoMaps: KakaoMapsNamespace;
   baseMapType: KakaoBaseMapType;
@@ -317,7 +328,7 @@ function attachDraggableToCustomOverlay(
 }
 
 interface ParsedKakaoLayerPrimitives {
-  polygons: { rings: KakaoLatLng[][]; label?: string; center?: KakaoLatLng; permitId?: string; warningId?: string }[];
+  polygons: { rings: KakaoLatLng[][]; label?: string; center?: KakaoLatLng; permitId?: string; warningId?: string;historyId?:string;historyPlanOnly?:boolean;historyFill?:number }[];
   polylines: { path: KakaoLatLng[]; label?: string; center?: KakaoLatLng }[];
   points: { position: KakaoLatLng; label: string; warningId?: string }[];
 }
@@ -332,6 +343,7 @@ function parseGeoJsonToKakaoPrimitives(
   labelField = 'name',
   permit = false,
   warning = false,
+  history = false,
 ): ParsedKakaoLayerPrimitives {
   const result: ParsedKakaoLayerPrimitives = {
     polygons: [],
@@ -372,7 +384,7 @@ function parseGeoJsonToKakaoPrimitives(
           label: labelStr,
           center: permit && props.labelPoint ? new kakaoMaps.LatLng(props.labelPoint.lat, props.labelPoint.lng) : computeCenter(rings[0]),
           permitId: permit ? props.permitId : undefined,
-          warningId: warning ? props.warningId : undefined,
+          warningId: warning ? props.warningId : undefined, historyId:history?props.historyId:undefined,historyPlanOnly:history?props.historyPlanOnly:undefined,historyFill:history?props.historyFill:undefined,
         });
       }
     } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
@@ -433,6 +445,9 @@ function parseGeoJsonToKakaoPrimitives(
 }
 
 export function KakaoMapCanvas({
+  searchGps = null,
+  searchArea = null,
+  searchEditing = false,
   permitFocus,
   onSelectPermit,
   mobState = EMPTY_MOB_MAP,
@@ -440,7 +455,7 @@ export function KakaoMapCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning,
+  onSelectWarning, onSelectHistory, searchHistoryItems=EMPTY_SEARCH_HISTORY,
   kakaoMaps,
   baseMapType,
   overlayMapTypes,
@@ -487,6 +502,8 @@ export function KakaoMapCanvas({
   zoomStepTrigger,
   isMapFocused,
 }: KakaoMapCanvasProps) {
+  const mapPicking=mobState.selecting||searchEditing;
+  const [searchAdapter,setSearchAdapter]=useState<SearchAreaMapAdapter|null>(null);
   const focusedRef = useRef(isMapFocused);
   useLayoutEffect(() => { focusedRef.current = isMapFocused; }, [isMapFocused]);
   const canEdit = useCallback(() => !focusedRef.current, []);
@@ -518,6 +535,7 @@ export function KakaoMapCanvas({
 
   // 최신 클릭 핸들러 컨텍스트를 Ref로 유지 (지도 및 폴리곤 클릭 이벤트 브릿징용)
   const clickContextRef = useRef({
+    searchArea,
     mobState, onMapClickForMob,
     activeMainTab,
     navSubTab,
@@ -533,6 +551,7 @@ export function KakaoMapCanvas({
 
   useEffect(() => {
     clickContextRef.current = {
+      searchArea,
       mobState, onMapClickForMob,
       activeMainTab,
       navSubTab,
@@ -546,6 +565,7 @@ export function KakaoMapCanvas({
       onUpdateWeatherCoords,
     };
   }, [
+    searchArea,
     mobState, onMapClickForMob,
     activeMainTab,
     navSubTab,
@@ -564,6 +584,7 @@ export function KakaoMapCanvas({
   const handleCoordinateClick = useCallback((lat: number, lng: number) => {
     if (!canEdit()) return;
     const ctx = clickContextRef.current;
+    if(ctx.searchArea?.getSnapshot().editing){ctx.searchArea.select(lat,lng);return;}
     if (ctx.mobState.selecting) { ctx.onMapClickForMob?.(lat,lng); return; }
     if (ctx.isReportPickMode) {
       ctx.onMapClickForReport(lat, lng);
@@ -635,6 +656,24 @@ export function KakaoMapCanvas({
       container.innerHTML = '';
     };
   }, [kakaoMaps, handleCoordinateClick]);
+
+  useEffect(()=>{
+    const map=mapRef.current;if(!map||!searchArea){setSearchAdapter(null);return;}
+    const adapter:SearchAreaMapAdapter={
+      project:p=>map.getProjection().containerPointFromCoords(new kakaoMaps.LatLng(p.lat,p.lng)),
+      unproject:p=>{const point=map.getProjection().coordsFromContainerPoint(new kakaoMaps.Point(p.x,p.y));return{lat:point.getLat(),lng:point.getLng()};},
+      subscribe:draw=>{const events=['bounds_changed','zoom_changed','idle'];events.forEach(name=>kakaoMaps.event.addListener(map,name,draw));return()=>events.forEach(name=>kakaoMaps.event.removeListener(map,name,draw));},
+      lock:()=>{const draggable=map.getDraggable(),zoomable=map.getZoomable();map.setDraggable(false);map.setZoomable(false);return()=>{map.setDraggable(draggable);map.setZoomable(zoomable);};},
+      fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));map.setBounds(bounds,210,48,Math.max(190,Math.ceil(window.innerHeight*.35)+44),38);},
+    };
+    setSearchAdapter(adapter);
+  },[kakaoMaps,searchArea]);
+
+  useEffect(()=>{const map=mapRef.current;if(!map||!searchGps||activeMainTab!=='notebook')return;return bindKakaoGpsLayers(kakaoMaps,map,searchGps);},[kakaoMaps,searchGps,activeMainTab]);
+  useEffect(()=>{
+    const map=mapRef.current;if(!map||!searchArea||activeMainTab!=='notebook'||isMapFocused)return;
+    return bindKakaoSearchLayers(kakaoMaps,map,searchArea,containerRef.current,searchGps);
+  },[kakaoMaps,searchArea,searchGps,activeMainTab,isMapFocused]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -762,6 +801,7 @@ export function KakaoMapCanvas({
         labelField,
         layer.id === PERMIT_LAYER_ID,
         layer.id === 'hazard',
+        layer.id === SEARCH_HISTORY_LAYER_ID,
       );
     }
     return mapById;
@@ -815,14 +855,16 @@ export function KakaoMapCanvas({
           strokeWeight: strokeWeight + (polyItem.warningId && polyItem.warningId === warningFocus?.id ? 2 : 0),
           strokeColor,
           strokeOpacity,
-          strokeStyle,
+          strokeStyle:polyItem.historyId?(polyItem.historyPlanOnly?'shortdash':'solid'):strokeStyle,
           fillColor,
-          fillOpacity: polyItem.warningId && polyItem.warningId === warningFocus?.id ? Math.min(1, fillOpacity + .08) : fillOpacity,
+          fillOpacity: polyItem.historyId?polyItem.historyFill??.04:polyItem.warningId && polyItem.warningId === warningFocus?.id ? Math.min(1, fillOpacity + .08) : fillOpacity,
           zIndex,
         });
 
         const onPolyClick = (mouseEvent: KakaoMouseEvent) => {
+          if(clickContextRef.current.searchArea?.getSnapshot().editing){if(mouseEvent?.latLng)handleCoordinateClick(mouseEvent.latLng.getLat(),mouseEvent.latLng.getLng());return;}
           if (clickContextRef.current.mobState.selecting) { handleCoordinateClick(mouseEvent.latLng.getLat(),mouseEvent.latLng.getLng()); return; }
+          if(polyItem.historyId&&onSelectHistory&&!clickContextRef.current.isPorpoiseAddMode&&!clickContextRef.current.isReportPickMode){kakaoMaps.event.preventMap();onSelectHistory(polyItem.historyId,mouseEvent?.latLng?{lat:mouseEvent.latLng.getLat(),lng:mouseEvent.latLng.getLng()}:undefined);return;}
           if (polyItem.warningId && onSelectWarning && !clickContextRef.current.isPorpoiseAddMode && !clickContextRef.current.isReportPickMode) { onSelectWarning(polyItem.warningId); return; }
           if (polyItem.permitId && onSelectPermit && !clickContextRef.current.isPorpoiseAddMode && !clickContextRef.current.isReportPickMode) { onSelectPermit(polyItem.permitId); return; }
           if (!mouseEvent?.latLng) return;
@@ -840,7 +882,7 @@ export function KakaoMapCanvas({
               handleCoordinateClick(polyItem.center!.getLat(), polyItem.center!.getLng());
             } else onSelectPermit?.(polyItem.permitId!);
           } : undefined);
-          if (mobState.selecting) lblEl.style.pointerEvents = 'none';
+          if (mapPicking) lblEl.style.pointerEvents = 'none';
           createdOverlays.push(
             new kakaoMaps.CustomOverlay({
               map,
@@ -885,7 +927,7 @@ export function KakaoMapCanvas({
       }
 
       for (const ptItem of primitives.points) {
-        if (mobState.selecting) continue;
+        if (mapPicking) continue;
         const ptSpec = buildSpatialLayerPointSpec(
           fillColor,
           ptItem.label,
@@ -932,22 +974,23 @@ export function KakaoMapCanvas({
     layers,
     parsedSpatialPrimitivesById,
     showSpatialLabels,
-    mobState.selecting,
+    mapPicking,
     handleCoordinateClick,
     onSelectPermit,
     onSelectWarning,
+    onSelectHistory,
     warningFocus,
   ]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || activeMainTab !== 'notebook' || currentLeafletZoom < ROCK_DOCKING_MIN_ZOOM || mobState.selecting || isReportPickMode || isPorpoiseAddMode) return;
+    if (!map || activeMainTab !== 'notebook' || currentLeafletZoom < ROCK_DOCKING_MIN_ZOOM || mapPicking || isReportPickMode || isPorpoiseAddMode) return;
     const overlays = rockPoints.map(point => {
       const spec = buildRockDockingMarkerSpec(point), content = createOverlayElement(kakaoMaps, spec, () => onSelectRock?.(point.id));
       return new kakaoMaps.CustomOverlay({ map, position: new kakaoMaps.LatLng(point.lat, point.lng), content, xAnchor: spec.xAnchorRatio, yAnchor: spec.yAnchorRatio, zIndex: 230, clickable: true });
     });
     return () => overlays.forEach(item => item.setMap(null));
-  }, [kakaoMaps, activeMainTab, rockPoints, currentLeafletZoom, mobState.selecting, isReportPickMode, isPorpoiseAddMode, onSelectRock]);
+  }, [kakaoMaps, activeMainTab, rockPoints, currentLeafletZoom, mapPicking, isReportPickMode, isPorpoiseAddMode, onSelectRock]);
 
   useEffect(() => {
     const map=mapRef.current;if(!map || activeMainTab!=='notebook')return;
@@ -970,7 +1013,7 @@ export function KakaoMapCanvas({
   const [selectedReference, setSelectedReference] = useState<string | null>(null);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || activeMainTab !== 'notebook' || mobState.selecting) return;
+    if (!map || activeMainTab !== 'notebook' || mapPicking) return;
     const labels = referenceLabelIds(portNamePoints, currentLeafletZoom);
     const overlays = [ ...portNamePoints.map(point => ({ point, hazard: false })), ...hazardPoints.map(point => ({ point, hazard: true })) ].map(({ point, hazard }) => {
       const key = (hazard ? 'hazard:' : 'port:') + point.id;
@@ -979,7 +1022,7 @@ export function KakaoMapCanvas({
       return new kakaoMaps.CustomOverlay({ map, position: new kakaoMaps.LatLng(point.lat, point.lng), content, xAnchor: spec.xAnchorRatio, yAnchor: spec.yAnchorRatio, zIndex: hazard ? 380 : 140, clickable: true });
     });
     return () => overlays.forEach(overlay => overlay.setMap(null));
-  }, [kakaoMaps, activeMainTab, portNamePoints, hazardPoints, currentLeafletZoom, selectedReference, mobState.selecting]);
+  }, [kakaoMaps, activeMainTab, portNamePoints, hazardPoints, currentLeafletZoom, selectedReference, mapPicking]);
 
   // 6. [3.1 꼬미의 바다수첩] 55개 갯바위 접안 및 소규모 선착장 5색 마커
   useEffect(() => {
@@ -989,7 +1032,7 @@ export function KakaoMapCanvas({
     if (!map) return;
 
     const isDockingVisible = layers.find((l) => l.id === 'docking')?.visible !== false;
-    if (activeMainTab !== 'notebook' || mobState.selecting || !isDockingVisible) return;
+    if (activeMainTab !== 'notebook' || mapPicking || !isDockingVisible) return;
 
     const created: KakaoCustomOverlay[] = [];
     for (const feature of features) {
@@ -1018,14 +1061,14 @@ export function KakaoMapCanvas({
     return () => {
       created.forEach((o) => o.setMap(null));
     };
-  }, [kakaoMaps, activeMainTab, layers, features, selectedFeature, onSelectFeature, mobState.selecting]);
+  }, [kakaoMaps, activeMainTab, layers, features, selectedFeature, onSelectFeature, mapPicking]);
 
   // 7. [3.1 꼬미의 바다수첩] 개인 상괭이 관찰기록 마커
   useEffect(() => {
     const map = mapRef.current;
     porpoiseOverlaysRef.current.forEach((o) => o.setMap(null));
     porpoiseOverlaysRef.current = [];
-    if (!map || activeMainTab !== 'notebook' || mobState.selecting || !showPorpoiseLayer) return;
+    if (!map || activeMainTab !== 'notebook' || mapPicking || !showPorpoiseLayer) return;
 
     const created: KakaoCustomOverlay[] = [];
     for (const record of porpoiseRecords) {
@@ -1047,7 +1090,7 @@ export function KakaoMapCanvas({
     return () => {
       created.forEach((o) => o.setMap(null));
     };
-  }, [kakaoMaps, activeMainTab, showPorpoiseLayer, porpoiseRecords, onSelectPorpoise, mobState.selecting]);
+  }, [kakaoMaps, activeMainTab, showPorpoiseLayer, porpoiseRecords, onSelectPorpoise, mapPicking]);
 
   // 활성 경로에 포함된 항구 ID 집합 (선착장 핀 중복 표시 제외용)
   const activeWaypointPortIds = useMemo(() => {
@@ -1453,10 +1496,14 @@ export function KakaoMapCanvas({
   }, [kakaoMaps, userLocation]);
 
   return (
+    <div className="relative h-full w-full">
     <div
       ref={containerRef}
       className="bada-kakao-map h-full w-full"
       aria-label="카카오맵 해역 캔버스"
     />
+    {!isMapFocused&&activeMainTab==='notebook'&&searchHistoryItems.length>0&&<KakaoHistoryLabels items={searchHistoryItems} sdk={kakaoMaps} mapRef={mapRef} containerRef={containerRef}/>}
+    {searchArea && searchAdapter && !isMapFocused && activeMainTab === 'notebook' && <SearchAreaOverlay controller={searchArea} adapter={searchAdapter}/>}
+    </div>
   );
 }

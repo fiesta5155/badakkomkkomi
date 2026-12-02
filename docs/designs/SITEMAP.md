@@ -239,3 +239,97 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/services/mobNavigation.ts](../../src/services/mobNavigation.ts): MOB Haversine 거리·초기 진방위 및 신선도/정확도 상수
 - [src/tests/mobNavigation.test.ts](../../src/tests/mobNavigation.test.ts): MOB 계산·GPS 감시·오래됨·세션 수명 검증
 - [src/tests/mobTracking.browser.mjs](../../src/tests/mobTracking.browser.mjs): MOB 지속 GPS·거리·점선·오류 복구·지도 전환 검증
+
+
+## 수색지원 4-1단계: 구역 편집 (로컬)
+
+- [src/services/searchAreaGeometry.ts](../../src/services/searchAreaGeometry.ts): WGS84 수색계획 타입과 지역 등거리 투영·이동·크기·회전 계산
+- [src/services/searchAreaState.ts](../../src/services/searchAreaState.ts): 확정·편집·미리보기 상태 분리 및 취소 복원
+- [src/hooks/useSearchArea.ts](../../src/hooks/useSearchArea.ts): 화면 이탈 및 다른 작업 전환 정리
+- [src/components/map/SearchAreaOverlay.tsx](../../src/components/map/SearchAreaOverlay.tsx): 공통 SVG 편집기와 포인터 수명·지도 잠금
+- [src/components/notebook/SearchAreaPanel.tsx](../../src/components/notebook/SearchAreaPanel.tsx): 수색 방식 SVG 선택과 구역 확정·수정 패널
+- [src/tests/searchArea.test.ts](../../src/tests/searchArea.test.ts): 지리 계산·상태·MOB 대기 분리 테스트
+- [src/tests/searchArea.browser.mjs](../../src/tests/searchArea.browser.mjs): 두 지도·터치·확대·엔진 전환·MOB 상호 배제 검증
+
+
+## 수색지원 4-2단계: 계획 항적 (로컬)
+
+- [src/services/searchTracks.ts](../../src/services/searchTracks.ts): 간격·진북 방향 기반 경계 교차, 왕복/확대사각형 항적 및 NM·kn 계산
+- [src/components/notebook/SearchTrackSettings.tsx](../../src/components/notebook/SearchTrackSettings.tsx): 빈 초기 입력, 즉시 요약, 부분 구간·계산 한계 안내
+- [src/components/map/searchMapLayers.ts](../../src/components/map/searchMapLayers.ts): 공통 레이어 순서와 변경 시에만 갱신하는 지도 연결
+- [src/components/map/kakaoSearchLayers.ts](../../src/components/map/kakaoSearchLayers.ts): 기존 CustomOverlay·MapProjection 기반 포인터 투과 SVG 항적
+- [src/tests/searchTracks.test.ts](../../src/tests/searchTracks.test.ts): 경계·회전·증가 규칙·잘못된 입력·거리·시간·설정 복원 테스트
+- [src/tests/searchTracks.browser.mjs](../../src/tests/searchTracks.browser.mjs): 두 지도·320/390/1280px·실시간 미리보기·스타일·캐시 검증
+
+## 수색지원 4-3단계: 저장·반출 (로컬)
+
+- [src/services/searchPlanRecord.ts](../../src/services/searchPlanRecord.ts): 버전·좌표·항적 무결성·기록 요약 및 향후 GPS 세션 연결 타입
+- [src/services/searchPlanRepository.ts](../../src/services/searchPlanRepository.ts): 독립 IndexedDB plans/summaries/meta의 원자적 저장과 revision 충돌 방지
+- [src/services/searchPlanExport.ts](../../src/services/searchPlanExport.ts): WGS84 GeoJSON 세 객체와 동종 레이어별 ZIP
+- [src/hooks/useSearchPlanLibrary.ts](../../src/hooks/useSearchPlanLibrary.ts): 저장·복원·기록 관리·지연 응답 보호
+- [src/components/notebook/SearchPlanLibraryPanel.tsx](../../src/components/notebook/SearchPlanLibraryPanel.tsx): 확정 계획 저장 및 간결한 수색기록함
+- [src/tests/searchPlanLibrary.test.ts](../../src/tests/searchPlanLibrary.test.ts): 저장 스키마·손상·반출·복원 검사
+- [src/tests/searchPlanRepository.browser.mjs](../../src/tests/searchPlanRepository.browser.mjs): 실제 IndexedDB 저장·원자성·권한/공간·충돌 검증
+- [src/tests/searchPlanLibrary.browser.mjs](../../src/tests/searchPlanLibrary.browser.mjs): 모바일/PC 저장·복원·이름/복제/삭제·다중 반출 회귀
+
+기록은 기기 내부에서만 관리한다. Firebase·GPS 기록·파일 가져오기는 추가하지 않는다. [저장 및 반출 계약](../../README.md#수색지원-4-3단계-기기-저장qgis-반출-로컬)을 따른다.
+
+## 수색지원 4-4단계: 실제 GPS 기록 (로컬)
+
+- [src/services/searchGpsModel.ts](../../src/services/searchGpsModel.ts): 회차 스키마·품질·중단 구간·연속 거리 검증
+- [src/services/sharedSearchHistoryModel.ts](../../src/services/sharedSearchHistoryModel.ts): 공용 수색이력 화이트리스트·구역 검증·결정적 ID
+- [src/services/sharedSearchHistoryService.ts](../../src/services/sharedSearchHistoryService.ts): 독립 직원 승인·게시·갱신·삭제 표식·낙관적 충돌 검증
+- [src/components/notebook/SearchShareControl.tsx](../../src/components/notebook/SearchShareControl.tsx): 수색기록함의 명시적 공유 미리보기
+- [src/components/notebook/SharedSearchHistoryManager.tsx](../../src/components/notebook/SharedSearchHistoryManager.tsx): 공유본 조회·관리, 지도 병합 없음
+- [src/services/searchGpsRecorder.ts](../../src/services/searchGpsRecorder.ts): 단일 watcher·MOB 우선·체크포인트·수동 복구 생명주기
+- [src/hooks/useSearchGpsRecorder.ts](../../src/hooks/useSearchGpsRecorder.ts): 공통 GPS 서비스·Web Locks·페이지 수명 연결
+- [src/components/notebook/SearchGpsControls.tsx](../../src/components/notebook/SearchGpsControls.tsx): GPS 기록 조작과 복구 안내
+- [src/tests/searchGps.test.ts](../../src/tests/searchGps.test.ts): 기록·필터·거리·중단·복구·저장 실패·반출 테스트
+- [src/tests/searchGps.browser.mjs](../../src/tests/searchGps.browser.mjs): 모바일/PC·두 지도·GPS 대역·새로고침·회차·반출 검증
+- [src/tests/searchGpsRepository.browser.mjs](../../src/tests/searchGpsRepository.browser.mjs): 실제 IndexedDB 이전·작성 충돌·GPS 회차 연결·삭제 보호
+
+기존 계획 DB 버전 2의 독립 gpsSessions에 저장한다. 계획과 회차는 planId로 연결하고 원본 좌표·품질·구간을 보존한다. MOB와 백그라운드는 일반 기록을 자동 일시정지하며, 복귀·복구는 수동 재개만 허용한다. [GPS 저장·표시·반출 계약](../../README.md#수색지원-4-4단계-실제-gps-항적-로컬)을 따른다.
+
+## 수색지원 4-5단계: 계획·실제 회차 비교 (로컬)
+
+- [src/services/searchComparison.ts](../../src/services/searchComparison.ts): 읽기 전용 비교·색상/범례·경과시간·중단 분류
+- [src/components/notebook/SearchComparisonPanel.tsx](../../src/components/notebook/SearchComparisonPanel.tsx): 기록함에서 연결되는 접이식 비교·회차/계획선 표시 제어
+- [src/tests/searchComparison.test.ts](../../src/tests/searchComparison.test.ts): 표시·계산·현재 기록 우선순위·선택 반출 단위 검증
+- [src/tests/searchComparison.browser.mjs](../../src/tests/searchComparison.browser.mjs): 모바일/PC·두 지도·다중 회차·MOB·ZIP 회귀
+
+기존 계획/GPS 스키마와 저장소는 유지한다. 원본 GPS 구간을 연결·보간하지 않으며 가동시간/경과시간을 이동시간으로 해석하지 않는다. [비교 및 반출 계약](../../README.md#수색지원-4-5단계-계획실제-회차-비교-로컬)을 따른다.
+
+
+### 수색지원 4-6A 핵심 오류 수정
+
+- [src/services/searchRecordingPlan.ts](../../src/services/searchRecordingPlan.ts): GPS 시작과 분리된 명시적 계획 저장·갱신·취소 정책
+- [src/services/searchGpsTime.ts](../../src/services/searchGpsTime.ts): 잘못된 시간 값을 정상 0으로 숨기지 않는 GPS 시간 표시
+- [src/components/notebook/SearchEmergencyControl.tsx](../../src/components/notebook/SearchEmergencyControl.tsx): 기존 MOB 버튼의 모달 포인터·키보드 접근 유지
+- [src/tests/searchCoreFixes.test.ts](../../src/tests/searchCoreFixes.test.ts): 계획 보존·명시적 선택·시간 방어 회귀
+- [src/tests/searchCoreFixes.browser.mjs](../../src/tests/searchCoreFixes.browser.mjs): MOB 접근·계획 ID·저장 실패·완료 비교 및 새로고침 회귀
+
+
+### 수색지원 4-6B-1 편집 계약
+
+한 번의 지도 중심 선택으로 두 방식 모두 1NM 정사각형을 만든다. 평행선은 반대 꼭짓점을 고정한 로컬 축별 크기 조절, 확대사각형은 네 꼭짓점과 중심 고정 정사각형 조절을 사용한다. 회전 핸들의 action만 확대사각형 항적 진방위에 회전량을 반영하고, 직접 방향 입력과 평행선 회전은 독립적이다. 기존 저장 계획에는 자동 변경이나 마이그레이션을 하지 않는다. [편집 및 호환 계약](../../README.md#수색지원-4-6b-1-구역-편집회전-연동)을 따른다.
+
+- [src/tests/searchAreaEditing.test.ts](../../src/tests/searchAreaEditing.test.ts): 지리 좌표·회전 스냅샷·기존 기록 호환 회귀
+- [src/tests/searchAreaEditing.browser.mjs](../../src/tests/searchAreaEditing.browser.mjs): 네 화면 너비·두 지도·손잡이 및 저장/복원 검증
+
+
+### 수색지원 4-6B-2 좌표 입력 계약
+
+기존 SearchAreaPanel의 좌표 상세 영역에서만 편집한다. searchAreaGeometry의 readSearchCornerFields/searchPlanFromCorners는 원본 점을 보정하지 않고 직사각형/정사각형과 기존 정밀도 계약을 검사한다. searchAreaState.applyCoordinates는 최신 구역과 일치하는 입력만 편집 드래프트에 적용하며, 항적 진방위와 저장 계획은 자동 변경하지 않는다. [직접 입력 계약](../../README.md#수색지원-4-6b-2-꼭짓점-좌표-직접-입력)을 따른다.
+
+- [src/tests/searchAreaCoordinates.test.ts](../../src/tests/searchAreaCoordinates.test.ts): 네 점 형상·정밀도·방향 보존·GeoJSON/ZIP 검증
+- [src/tests/searchAreaCoordinates.browser.mjs](../../src/tests/searchAreaCoordinates.browser.mjs): 기존 표시 UI 재사용·별도 입력값·모바일 및 두 지도 회귀
+
+### 로컬 수색이력 레이어 (4-6B-3)
+
+- [src/services/searchHistory.ts](../../src/services/searchHistory.ts): 종료 GPS 회차를 계획별로 묶고 선박 필터·회색 Polygon·내부 라벨 충돌을 계산합니다.
+- [src/services/searchHistoryStore.ts](../../src/services/searchHistoryStore.ts), [src/hooks/useSearchHistory.ts](../../src/hooks/useSearchHistory.ts): 최초 ON에서만 기존 IndexedDB를 읽고 변경 알림으로 갱신합니다. 지도 이동·OFF/ON 재사용 중 재조회하지 않습니다.
+- [src/components/notebook/SearchHistoryPanel.tsx](../../src/components/notebook/SearchHistoryPanel.tsx): 레이어 내부 필터와 겹친 구역/연결 회차 상세정보입니다.
+- [src/components/map/SearchHistoryLabels.tsx](../../src/components/map/SearchHistoryLabels.tsx), [src/components/map/KakaoHistoryLabels.tsx](../../src/components/map/KakaoHistoryLabels.tsx): 지도 고유 좌표 투영으로 작은 구역·겹친 라벨을 숨기며 지도 터치를 차단하지 않습니다.
+- [src/tests/searchHistory.test.ts](../../src/tests/searchHistory.test.ts), [src/tests/searchHistory.browser.mjs](../../src/tests/searchHistory.browser.mjs): 기본 OFF·선박 미지정·완료/미완료·중복·캐시·두 지도·320/390/430/1280px 검증입니다.
+
+기존 plans/summaries/gpsSessions 저장소와 버전은 유지하며 별도 폴리곤은 저장하지 않습니다. 새 GPS 기록 시작 시에만 선택 선박(101/103)을 선택적으로 저장합니다. 기존 회차의 누락 선박은 미지정으로 유지하고 수정하지 않습니다. 레이어는 현재 저장 계획 구역이며 실제 수색 완료 면적을 의미하지 않습니다. 계획 변경 전 회차는 상세에서 저장 버전 차이를 표시합니다. 미완료 회차만 있는 계획은 제외하며 GPS가 전혀 없는 계획은 옵션으로 표시합니다. 이 기기·브라우저의 로컬 기록만 조회하며 Firebase 공유는 없습니다. 날짜변경선을 가로지르는 구역과 손상된 기록은 표시하지 않고 원본을 보존합니다.

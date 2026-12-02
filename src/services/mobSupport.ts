@@ -82,6 +82,7 @@ export function createMobSupport(options: {
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     setOnLocation(fn: (fix: GpsFix, center: boolean) => void) { onLocation = fn; },
     refreshGps() { if (state.phase === 'active') { centered = false; startGps(); } },
+    cancelArming() { if (state.phase === 'armed') end(); },
     setBackground(hidden: boolean, retry = true) {
       if (state.phase !== 'active') return;
       if (state.background !== hidden) publish({ ...state, background: hidden });

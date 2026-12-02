@@ -1,0 +1,58 @@
+import type {SearchPlan,SearchCoordinate} from './searchAreaGeometry.ts';
+import type {SearchGpsSession} from './searchGpsModel.ts';
+import type {MapLayerConfig} from '../types/config.ts';
+import type {SpatialFeatureCollection} from '../types/spatialLayer.ts';
+export const SEARCH_HISTORY_LAYER_ID='local_search_history';
+export type SearchHistoryVessel=''|'101'|'103';
+export type SearchHistoryFilter='all'|'101'|'103'|'unspecified';
+export interface SearchHistorySession {id:string;planId:string;planRevision:number;vessel:SearchHistoryVessel;startedAt:number;endedAt:number|null;status:SearchGpsSession['status'];validPoints:number}
+export interface SearchHistoryEntry {id:string;name:string;revision:number;totalDistanceNm:number;createdAt:string;updatedAt:string;area:SearchPlan;sessions:SearchHistorySession[];unreadableSessions?:number}
+export interface SearchHistoryItem {entry:SearchHistoryEntry;date:number;vessel:SearchHistoryVessel;label:string;planOnly:boolean}
+export const EMPTY_SEARCH_HISTORY:readonly SearchHistoryItem[]=[];
+export const historyVesselName=(v:SearchHistoryVessel)=>v?v+'호':'선박 미지정';
+const dateFormatter=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit'});
+export const historyDate=(at:number)=>dateFormatter.format(at).replace(/\s/g,'').replace(/\.$/,'');
+export function selectSearchHistory(entries:readonly SearchHistoryEntry[],filter:SearchHistoryFilter,includePlans:boolean):SearchHistoryItem[]{
+ return entries.flatMap(entry=>{
+  const matches=(v:SearchHistoryVessel)=>filter==='all'||(filter==='unspecified'?v==='':v===filter);
+  const completed=entry.sessions.filter(s=>s.status==='completed'&&s.endedAt!==null&&matches(s.vessel)).sort((a,b)=>b.startedAt-a.startedAt||a.id.localeCompare(b.id));
+  const planOnly=entry.sessions.length===0&&!entry.unreadableSessions;
+  if(!completed.length&&!(includePlans&&planOnly&&matches('')))return[];
+  const vessel=completed[0]?.vessel??'',date=completed[0]?.startedAt??Date.parse(entry.createdAt);
+  return[{entry,date,vessel,planOnly,label:historyVesselName(vessel)+' · '+historyDate(date)}];
+ }).sort((a,b)=>b.date-a.date||a.entry.id.localeCompare(b.entry.id));
+}
+export function historyContains(corners:readonly SearchCoordinate[],point:SearchCoordinate){
+ // Unwrap around the query longitude, including small dateline-crossing areas.
+ const p=corners.map(c=>({x:((c.lng-point.lng+540)%360)-180,y:c.lat-point.lat}));let inside=false;
+ for(let i=0,j=p.length-1;i<p.length;j=i++){
+  const a=p[i],b=p[j],cross=a.x*b.y-a.y*b.x;
+  if(Math.abs(cross)<1e-12&&Math.min(a.x,b.x)<=0&&Math.max(a.x,b.x)>=0&&Math.min(a.y,b.y)<=0&&Math.max(a.y,b.y)>=0)return true;
+  if((a.y>0)!==(b.y>0)&&0<(b.x-a.x)*(-a.y)/(b.y-a.y)+a.x)inside=!inside;
+ }
+ return inside;
+}
+export function historyInterior(area:SearchPlan):SearchCoordinate|null {
+ if(historyContains(area.corners,area.center))return area.center;
+ for(let i=1;i<area.corners.length-1;i++){const points=[area.corners[0],area.corners[i],area.corners[i+1]],ref=points[0].lng,p={lat:points.reduce((n,c)=>n+c.lat,0)/3,lng:ref+points.reduce((n,c)=>n+((c.lng-ref+540)%360-180),0)/3};p.lng=((p.lng+540)%360)-180;if(historyContains(area.corners,p))return p;}
+ return null;
+}
+export function searchHistoryLayer(visible:boolean):MapLayerConfig{return{id:SEARCH_HISTORY_LAYER_ID,name:'수색이력',description:'이 기기에 저장한 수색계획 구역',visible,color:'#64748b',style:{strokeColor:'#64748b',strokeWidth:2,strokeOpacity:.65,strokeDash:'shortdash',fillColor:'#64748b',fillOpacity:.045,pointRadius:0,showLabels:false,zIndex:20}};}
+export function searchHistoryFeatures(items:readonly SearchHistoryItem[]):SpatialFeatureCollection{
+ const boxes=items.map(({entry})=>({minX:Math.min(...entry.area.corners.map(p=>p.lng)),maxX:Math.max(...entry.area.corners.map(p=>p.lng)),minY:Math.min(...entry.area.corners.map(p=>p.lat)),maxY:Math.max(...entry.area.corners.map(p=>p.lat))}));
+ const overlaps=boxes.map(a=>boxes.reduce((n,b)=>n+Number(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY),0));
+ return{type:'FeatureCollection',features:items.map(({entry,planOnly},i)=>{const ring=entry.area.corners.map(p=>[p.lng,p.lat]);ring.push([...ring[0]]);return{type:'Feature',properties:{historyId:entry.id,historyPlanOnly:planOnly,historyFill:.06/overlaps[i]},geometry:{type:'Polygon',coordinates:[ring]}};})};
+}
+export interface HistoryPixel {x:number;y:number}
+export function layoutHistoryLabels(items:readonly SearchHistoryItem[],project:(p:SearchCoordinate)=>HistoryPixel,width:number,height:number){
+ const labels:{id:string;label:string;x:number;y:number;width:number;height:number}[]=[];
+ const contains=(polygon:HistoryPixel[],p:HistoryPixel)=>{let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;};
+ for(const item of items){try{const anchor=historyInterior(item.entry.area);if(!anchor)continue;const p=project(anchor),polygon=item.entry.area.corners.map(project),w=item.label.length*6.5+16,h=24;
+  if(![p,...polygon].every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)))continue;
+  const box={id:item.entry.id,label:item.label,x:p.x-w/2,y:p.y-h/2,width:w,height:h};
+  if(box.x<0||box.y<0||box.x+w>width||box.y+h>height)continue;
+  if(![{x:box.x,y:box.y},{x:box.x+w,y:box.y},{x:box.x+w,y:box.y+h},{x:box.x,y:box.y+h}].every(q=>contains(polygon,q)))continue;
+  if(labels.some(b=>box.x<b.x+b.width+6&&box.x+w+6>b.x&&box.y<b.y+b.height+6&&box.y+h+6>b.y))continue;labels.push(box);
+ }catch{/* A relayout may temporarily make map projection unavailable. */}}
+ return labels;
+}

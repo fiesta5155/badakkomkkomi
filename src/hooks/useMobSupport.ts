@@ -23,6 +23,6 @@ export function useMobSupport(options: { inNotebook: boolean; beforeRequest: () 
     document.addEventListener('visibilitychange', resume); window.addEventListener('pageshow', resume);
     return () => { document.removeEventListener('visibilitychange', resume); window.removeEventListener('pageshow', resume); };
   }, [controller, state.phase]);
-  return { ...state, press: controller.press, end: controller.end, startPosition: controller.startPosition,
+  return { ...state, press: controller.press, end: controller.end, cancelArming: controller.cancelArming, startPosition: controller.startPosition,
     selectPosition: controller.selectPosition, cancelPosition: controller.cancelPosition, confirmPosition: controller.confirmPosition, refreshGps: controller.refreshGps };
 }

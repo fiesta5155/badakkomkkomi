@@ -306,6 +306,97 @@ service cloud.firestore {
       }
     }
 
+    // 수색이력 권한은 calendarAdmins와 독립적이다.
+    function searchStaff() {
+      return request.auth != null && isSelf(request.auth.uid)
+        && searchProfile(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        && searchMember(get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data);
+    }
+    function searchProfile(p) {
+      return p.uid == request.auth.uid && p.realName is string && p.realName.matches('^[가-힣]{2}$');
+    }
+    function searchMember(m) {
+      return m.enabled == true && m.role in ['staff','admin'];
+    }
+    function searchEditor() {
+      return resource.data.authorUid == request.auth.uid
+        || get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data.role == 'admin';
+    }
+    match /searchHistoryMembers/{uid} {
+      allow get: if calendarUser() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    function searchPoint(p) {
+      return p.keys().hasOnly(['lat','lng']) && p.lat is number && p.lng is number
+        && math.abs(p.lat) < 90 && math.abs(p.lng) <= 180;
+    }
+    function searchTurn(a,b,c) {
+      return (b.lng-a.lng)*(c.lat-b.lat)-(b.lat-a.lat)*(c.lng-b.lng);
+    }
+    function searchConvex(v) {
+      let a = searchTurn(v[0],v[1],v[2]);
+      let b = searchTurn(v[1],v[2],v[3]);
+      let c = searchTurn(v[2],v[3],v[0]);
+      let d = searchTurn(v[3],v[0],v[1]);
+      return (a > 0 && b > 0 && c > 0 && d > 0) || (a < 0 && b < 0 && c < 0 && d < 0);
+    }
+    function searchQuad(v) {
+      return v is list && v.size() == 4 && searchQuadPoints(v[0],v[1],v[2],v[3]);
+    }
+    function searchQuadPoints(a,b,c,d) {
+      return searchPoint(a) && searchPoint(b) && searchPoint(c) && searchPoint(d)
+        && math.abs(a.lng-b.lng) < 180 && math.abs(b.lng-c.lng) < 180
+        && math.abs(c.lng-d.lng) < 180 && math.abs(d.lng-a.lng) < 180
+        && searchConvex([a,b,c,d]);
+    }
+    function searchUuid(v) { return v is string && v.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'); }
+    function validSharedSearch(id) {
+      let d = request.resource.data;
+      let keys = ['schemaVersion','sourceType','sourcePlanId','sourcePlanRevision','sourceSessionId','sessionPlanRevision','vessel','method','crs','vertices','center','widthM','heightM','rotationDeg','geometrySource','planSavedAt','startedAt','endedAt','authorUid','updatedByUid','createdAt','updatedAt','revision','recordStatus','lastOperationId'];
+      return d.keys().size() == keys.size() && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && searchUuid(d.sourcePlanId) && d.sourcePlanRevision is int && d.sourcePlanRevision >= 1
+        && d.vessel in ['101','103'] && d.method in ['parallel','expanding-square'] && d.crs == 'EPSG:4326'
+        && searchQuad(d.vertices) && searchPoint(d.center)
+        && d.widthM is number && d.widthM >= 1 && d.widthM <= 637100
+        && d.heightM is number && d.heightM >= 1 && d.heightM <= 637100
+        && (d.method != 'expanding-square' || d.widthM == d.heightM)
+        && d.rotationDeg is number && d.rotationDeg >= 0 && d.rotationDeg < 360
+        && d.planSavedAt is int && d.planSavedAt > 0 && d.planSavedAt <= request.time.toMillis()
+        && ((d.sourceType == 'gps_session' && searchUuid(d.sourceSessionId)
+          && d.sessionPlanRevision is int && d.sessionPlanRevision == d.sourcePlanRevision
+          && d.geometrySource == 'session_snapshot' && d.startedAt is int && d.endedAt is int
+          && d.startedAt >= d.planSavedAt && d.endedAt >= d.startedAt && d.endedAt <= request.time.toMillis()
+          && id == 'gps_' + d.authorUid + '_' + d.sourcePlanId + '_' + d.sourceSessionId)
+          || (d.sourceType == 'plan_only' && d.sourceSessionId == null && d.sessionPlanRevision == null
+          && d.geometrySource == 'saved_plan' && d.startedAt == null && d.endedAt == null
+          && id == 'plan_' + d.authorUid + '_' + d.sourcePlanId))
+        && d.authorUid is string && d.authorUid.matches('^[A-Za-z0-9_-]{1,128}$')
+        && d.updatedByUid == request.auth.uid && searchUuid(d.lastOperationId)
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        && d.revision is int && d.revision >= 1 && d.recordStatus in ['published','deleted'];
+    }
+    match /sharedSearchHistories/{id} {
+      allow read: if searchStaff();
+      allow create: if searchStaff() && validSharedSearch(id)
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time && request.resource.data.revision == 1
+        && request.resource.data.recordStatus == 'published';
+      allow update: if searchStaff() && searchEditor() && validSharedSearch(id)
+        && resource.data.recordStatus == 'published'
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.sourceType == resource.data.sourceType
+        && request.resource.data.sourcePlanId == resource.data.sourcePlanId
+        && request.resource.data.sourceSessionId == resource.data.sourceSessionId
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.lastOperationId != resource.data.lastOperationId
+        && (resource.data.sourceType != 'gps_session' || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vessel','updatedByUid','updatedAt','revision','recordStatus','lastOperationId']))
+        && (request.resource.data.recordStatus != 'deleted' || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedByUid','updatedAt','revision','recordStatus','lastOperationId']));
+      // Tombstones prevent retries from recreating deleted publications.
+      allow delete: if false;
+    }
+
     // 명시적으로 허용하지 않은 경로는 기본 거부한다.
     match /{document=**} {
       allow read, write: if false;

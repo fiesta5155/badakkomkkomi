@@ -12,6 +12,10 @@ interface Props {
   onToggleHazardInformation: () => void;
   onOpenNavigationalWarnings?: () => void;
   onOpenRockDocking?: () => void;
+  historyVisible?: boolean;
+  onToggleHistory?: () => void;
+  historyControls?: ReactNode;
+  historyCount?: number;
   rockDockingCount?: number;
   portNamesVisible?: boolean;
   portNamesCount?: number;
@@ -49,6 +53,7 @@ export function MapInformationCards(props: Props) {
       checked: props.layers.find(layer => layer.id === 'protected_area')?.visible ?? false,
       toggle: () => props.onToggleLayer('protected_area'), disabled: !props.layers.some(layer => layer.id === 'protected_area'),
     },
+    search_history: {name:'수색이력',count:props.historyCount===undefined?'이 기기':'이 기기 · '+props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
     hazard: { name: '항행경보', count: '공식 경보 목록', checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
     port_names: { name: '항·포구 명칭', count: `${props.portNamesCount ?? 0}곳`, checked: props.portNamesVisible ?? false, toggle: () => props.onTogglePortNames?.(), disabled: !props.onTogglePortNames },
     permits: { name: '행위허가', count: `${props.permitCount}곳`, checked: props.permitVisible, toggle: () => props.onTogglePermits?.(), disabled: !props.onTogglePermits },
@@ -95,6 +100,7 @@ export function MapInformationCards(props: Props) {
               aria-label="항행경보 목록" title="항행경보 목록" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}
             <button type="button" onClick={() => move(id, -1)} disabled={index === 0} aria-label={`${item.name} 위로`} className={`${iconButton} col-start-3 row-start-1`}><ArrowUp aria-hidden="true" className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => move(id, 1)} disabled={index === order.length - 1} aria-label={`${item.name} 아래로`} className={`${iconButton} col-start-4 row-start-1`}><ArrowDown aria-hidden="true" className="h-3.5 w-3.5" /></button>
+          {id==='search_history'&&item.checked&&props.historyControls&&<div className="col-span-full row-start-2 mt-1 border-t border-sky-100 px-2 pt-2">{props.historyControls}</div>}
           {id === 'docking' && props.dockingCount > 0 && props.dockingFiltersOpen && <div className="col-span-full row-start-2 mt-1 min-w-0 border-t border-sky-100 px-1.5 pt-2">{props.dockingFilters}</div>}
         </li>;
       })}
