@@ -172,3 +172,39 @@ export function dragSearchPlan(base:SearchPlan,action:SearchDrag,start:SearchCoo
   const fixed=rotate(a.x,a.y,-base.rotationDeg),moved=rotate(b.x,b.y,-base.rotationDeg);
   return rebuildSearchPlan(base,center,(moved.x-fixed.x)*sign[0],(moved.y-fixed.y)*sign[1],base.rotationDeg);
 }
+
+// Transient pointer-gesture state only; never stored on a plan or used by
+// coordinate input/import/restore. Compare metric edges, independent of zoom.
+export interface SearchResizeSnapState {square:boolean}
+export function createSearchResizeSnapState(base:SearchPlan):SearchResizeSnapState {
+  return {square:base.method==='parallel'&&Math.abs(base.widthM-base.heightM)/Math.max(base.widthM,base.heightM)<1e-10};
+}
+function squareWithFixedCorner(raw:SearchPlan,corner:number):SearchPlan|null {
+  const anchor=raw.corners[(corner+2)%4],side=(raw.widthM+raw.heightM)/2;
+  const signs=[[-1,1],[1,1],[1,-1],[-1,-1]][(corner+2)%4];
+  const fixed=rotate(signs[0]*side/2,signs[1]*side/2,raw.rotationDeg);
+  let center=raw.center;
+  // Shifting the AEQD origin slightly changes geographic orientation. Correct
+  // in metres until the opposite geographic corner is fixed, rather than
+  // keeping the raw centre and moving both ends when snapping.
+  for(let i=0;i<12;i++){
+    const actual=searchToLocal(center,anchor);if(!actual)return null;
+    const dx=actual.x-fixed.x,dy=actual.y-fixed.y;
+    if(Math.hypot(dx,dy)<1e-6)return rebuildSearchPlan(raw,center,side,side,raw.rotationDeg);
+    const next=searchFromLocal(center,dx,dy);if(!next)return null;center=next;
+  }
+  return null;
+}
+export function dragSearchPlanWithSnap(base:SearchPlan,action:SearchDrag,start:SearchCoordinate,to:SearchCoordinate,snap:SearchResizeSnapState):SearchPlan|null {
+  // Always derive raw dimensions from the original grab point. Deriving from
+  // the snapped preview would trap the pointer in a square or accumulate drift.
+  const raw=dragSearchPlan(base,action,start,to);
+  if(!raw||raw===base||typeof action!=='number'||base.method!=='parallel')return raw;
+  const gap=Math.abs(raw.widthM-raw.heightM)/Math.max(raw.widthM,raw.heightM);
+  const threshold=snap.square ? .12 : .08;
+  if(gap>threshold+1e-10){snap.square=false;return raw;}
+  // Mean edge length is the nearest square diagonal to the free pointer.
+  const squared=squareWithFixedCorner(raw,action);
+  snap.square=!!squared;
+  return squared??raw;
+}

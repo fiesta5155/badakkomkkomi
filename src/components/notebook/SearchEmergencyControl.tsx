@@ -1,16 +1,17 @@
-import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {createPortal} from 'react-dom';
-// The one existing trigger is moved inside the dialog's focus/pointer boundary.
-// Its original geographic-screen position and grid footprint stay unchanged.
-export function SearchEmergencyControl({target,children}:{target:HTMLElement|null;children:ReactNode}){
- const anchor=useRef<HTMLSpanElement>(null),[box,setBox]=useState<{left:number;top:number;width:number;height:number}|null>(null);
+import {useLayoutEffect,useState,type ReactNode} from 'react';
+
+// Presentation only: native dialogs keep their own top layer and focus boundary.
+export function useSearchModalOpen(){
+ const [open,setOpen]=useState(false);
  useLayoutEffect(()=>{
-  if(!target)return;
-  const measure=()=>{const r=anchor.current?.getBoundingClientRect();if(r)setBox({left:r.left,top:r.top,width:r.width,height:r.height});};
-  measure();window.addEventListener('resize',measure);window.addEventListener('scroll',measure,true);
-  return()=>{window.removeEventListener('resize',measure);window.removeEventListener('scroll',measure,true);};
- },[target]);
- return <span ref={anchor} className="inline-flex shrink-0" style={target&&box?{width:box.width,height:box.height}:undefined}>
-  {target&&box?createPortal(<div style={{position:'fixed',...box}} className="pointer-events-auto flex">{children}</div>,target):children}
- </span>;
+  const scan=()=>setOpen([...document.querySelectorAll<HTMLElement>('dialog[open],[role="dialog"][aria-modal="true"]')].some(element=>element.getClientRects().length>0&&getComputedStyle(element).visibility!=='hidden'));
+  const observer=new MutationObserver(scan);
+  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','role','aria-modal','class','style','hidden']});
+  window.addEventListener('resize',scan);scan();
+  return()=>{observer.disconnect();window.removeEventListener('resize',scan);};
+ },[]);
+ return open;
+}
+export function SearchEmergencyControl({hidden=false,children}:{hidden?:boolean;children:ReactNode}){
+ return <span data-search-emergency-control hidden={hidden} inert={hidden} className="inline-flex shrink-0" style={{display:hidden?'none':undefined}}>{children}</span>;
 }

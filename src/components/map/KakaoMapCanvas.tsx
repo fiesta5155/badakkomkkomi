@@ -1,5 +1,7 @@
-import {KakaoHistoryLabels} from './KakaoHistoryLabels';
-import {EMPTY_SEARCH_HISTORY,SEARCH_HISTORY_LAYER_ID,type SearchHistoryItem} from '../../services/searchHistory';
+import {PerformedAreaOverlay,type PerformedMapEditor} from './PerformedAreaOverlay';
+import type {HistoryGpsTrack} from '../../hooks/usePerformedSearch';
+
+import {SEARCH_HISTORY_LAYER_ID,type SearchHistoryRenderable as SearchHistoryItem} from '../../services/searchHistory';
 import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
 import { calculateMobNavigation } from '../../services/mobNavigation';
 import type { SearchAreaController } from '../../services/searchAreaState';
@@ -53,6 +55,8 @@ import {
 export interface KakaoMapCanvasProps {
   searchGps?: SearchGpsRecorder | null;
   searchArea?: SearchAreaController | null;
+  performedEditor?:PerformedMapEditor|null;
+  historyGpsTracks?:readonly HistoryGpsTrack[];
   searchEditing?: boolean;
   permitFocus?: PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
@@ -446,7 +450,7 @@ function parseGeoJsonToKakaoPrimitives(
 
 export function KakaoMapCanvas({
   searchGps = null,
-  searchArea = null,
+  searchArea = null, performedEditor=null, historyGpsTracks=[],
   searchEditing = false,
   permitFocus,
   onSelectPermit,
@@ -455,7 +459,7 @@ export function KakaoMapCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, searchHistoryItems=EMPTY_SEARCH_HISTORY,
+  onSelectWarning, onSelectHistory,
   kakaoMaps,
   baseMapType,
   overlayMapTypes,
@@ -535,7 +539,7 @@ export function KakaoMapCanvas({
 
   // 최신 클릭 핸들러 컨텍스트를 Ref로 유지 (지도 및 폴리곤 클릭 이벤트 브릿징용)
   const clickContextRef = useRef({
-    searchArea,
+    searchArea, performedEditor,
     mobState, onMapClickForMob,
     activeMainTab,
     navSubTab,
@@ -551,7 +555,7 @@ export function KakaoMapCanvas({
 
   useEffect(() => {
     clickContextRef.current = {
-      searchArea,
+      searchArea, performedEditor,
       mobState, onMapClickForMob,
       activeMainTab,
       navSubTab,
@@ -565,7 +569,7 @@ export function KakaoMapCanvas({
       onUpdateWeatherCoords,
     };
   }, [
-    searchArea,
+    searchArea, performedEditor,
     mobState, onMapClickForMob,
     activeMainTab,
     navSubTab,
@@ -584,6 +588,7 @@ export function KakaoMapCanvas({
   const handleCoordinateClick = useCallback((lat: number, lng: number) => {
     if (!canEdit()) return;
     const ctx = clickContextRef.current;
+    if(ctx.performedEditor){ctx.performedEditor.onPick({lat,lng});return;}
     if(ctx.searchArea?.getSnapshot().editing){ctx.searchArea.select(lat,lng);return;}
     if (ctx.mobState.selecting) { ctx.onMapClickForMob?.(lat,lng); return; }
     if (ctx.isReportPickMode) {
@@ -658,16 +663,17 @@ export function KakaoMapCanvas({
   }, [kakaoMaps, handleCoordinateClick]);
 
   useEffect(()=>{
-    const map=mapRef.current;if(!map||!searchArea){setSearchAdapter(null);return;}
+    const map=mapRef.current;if(!map||!searchArea&&!performedEditor&&!historyGpsTracks.length){setSearchAdapter(null);return;}
     const adapter:SearchAreaMapAdapter={
+      fitRectangle:corners=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));map.setBounds(bounds,180,40,280,40);},
       project:p=>map.getProjection().containerPointFromCoords(new kakaoMaps.LatLng(p.lat,p.lng)),
       unproject:p=>{const point=map.getProjection().coordsFromContainerPoint(new kakaoMaps.Point(p.x,p.y));return{lat:point.getLat(),lng:point.getLng()};},
       subscribe:draw=>{const events=['bounds_changed','zoom_changed','idle'];events.forEach(name=>kakaoMaps.event.addListener(map,name,draw));return()=>events.forEach(name=>kakaoMaps.event.removeListener(map,name,draw));},
       lock:()=>{const draggable=map.getDraggable(),zoomable=map.getZoomable();map.setDraggable(false);map.setZoomable(false);return()=>{map.setDraggable(draggable);map.setZoomable(zoomable);};},
-      fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));map.setBounds(bounds,210,48,Math.max(190,Math.ceil(window.innerHeight*.35)+44),38);},
+      fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.setBounds(bounds,210,48,Math.min(window.innerHeight*.6,Math.max(190,Math.ceil(window.innerHeight*.35)+44)+dock),38);},
     };
     setSearchAdapter(adapter);
-  },[kakaoMaps,searchArea]);
+  },[kakaoMaps,searchArea,!!performedEditor,historyGpsTracks.length>0]);
 
   useEffect(()=>{const map=mapRef.current;if(!map||!searchGps||activeMainTab!=='notebook')return;return bindKakaoGpsLayers(kakaoMaps,map,searchGps);},[kakaoMaps,searchGps,activeMainTab]);
   useEffect(()=>{
@@ -862,6 +868,7 @@ export function KakaoMapCanvas({
         });
 
         const onPolyClick = (mouseEvent: KakaoMouseEvent) => {
+          if(clickContextRef.current.performedEditor){if(mouseEvent?.latLng){kakaoMaps.event.preventMap();handleCoordinateClick(mouseEvent.latLng.getLat(),mouseEvent.latLng.getLng());}return;}
           if(clickContextRef.current.searchArea?.getSnapshot().editing){if(mouseEvent?.latLng)handleCoordinateClick(mouseEvent.latLng.getLat(),mouseEvent.latLng.getLng());return;}
           if (clickContextRef.current.mobState.selecting) { handleCoordinateClick(mouseEvent.latLng.getLat(),mouseEvent.latLng.getLng()); return; }
           if(polyItem.historyId&&onSelectHistory&&!clickContextRef.current.isPorpoiseAddMode&&!clickContextRef.current.isReportPickMode){kakaoMaps.event.preventMap();onSelectHistory(polyItem.historyId,mouseEvent?.latLng?{lat:mouseEvent.latLng.getLat(),lng:mouseEvent.latLng.getLng()}:undefined);return;}
@@ -1502,7 +1509,7 @@ export function KakaoMapCanvas({
       className="bada-kakao-map h-full w-full"
       aria-label="카카오맵 해역 캔버스"
     />
-    {!isMapFocused&&activeMainTab==='notebook'&&searchHistoryItems.length>0&&<KakaoHistoryLabels items={searchHistoryItems} sdk={kakaoMaps} mapRef={mapRef} containerRef={containerRef}/>}
+    {searchAdapter&&!isMapFocused&&activeMainTab==='notebook'&&(performedEditor||historyGpsTracks.length>0)&&<PerformedAreaOverlay adapter={searchAdapter} editor={performedEditor} tracks={historyGpsTracks}/>}
     {searchArea && searchAdapter && !isMapFocused && activeMainTab === 'notebook' && <SearchAreaOverlay controller={searchArea} adapter={searchAdapter}/>}
     </div>
   );

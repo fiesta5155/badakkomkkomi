@@ -1,5 +1,5 @@
 import {useEffect,useRef} from 'react';
-import {layoutHistoryLabels,type SearchHistoryItem,type HistoryPixel} from '../../services/searchHistory';
+import {layoutHistoryLabels,type SearchHistoryRenderable as SearchHistoryItem,type HistoryPixel} from '../../services/searchHistory';
 import type {SearchCoordinate} from '../../services/searchAreaGeometry';
 export interface HistoryLabelAdapter {project:(p:SearchCoordinate)=>HistoryPixel;offset:()=>HistoryPixel;size:()=>{width:number;height:number};subscribe:(fn:()=>void)=>()=>void}
 export function SearchHistoryLabels({items,adapter}:{items:readonly SearchHistoryItem[];adapter:HistoryLabelAdapter}){

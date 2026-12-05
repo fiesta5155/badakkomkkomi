@@ -42,6 +42,8 @@ export function prepareSharedSearch(plan:StoredSearchPlan,sessions:SearchGpsSess
 export const sameSharedSearch=(a:SharedSearchInput,b:SharedSearchInput)=>JSON.stringify(sharedSearchPayload(a))===JSON.stringify(sharedSearchPayload(b));
 export function parseSharedSearch(id:string,value:unknown):SharedSearchHistory {
  const p=value as SharedSearchHistory;sharedSearchPayload(p);
+ const allowed=[...fields,'authorUid','updatedByUid','revision','recordStatus','lastOperationId','createdAt','updatedAt'];
+ if(Object.keys(p).some(key=>!allowed.includes(key as typeof allowed[number]))||typeof p.updatedByUid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(p.updatedByUid))throw Error('공유 기록 필드 검증 실패');
  const stamp=(t:SharedSearchHistory['createdAt'])=>t&&Number.isInteger(t.seconds)&&Number.isInteger(t.nanoseconds)&&t.nanoseconds>=0&&t.nanoseconds<1e9;
  if(sharedSearchId(p.authorUid,p)!==id||!p.updatedByUid||!Number.isSafeInteger(p.revision)||p.revision<1||!['published','deleted'].includes(p.recordStatus)||!isSearchPlanId(p.lastOperationId)||!stamp(p.createdAt)||!stamp(p.updatedAt))throw Error('공유 기록 검증 실패');
  return {...sharedSearchPayload(p),id,authorUid:p.authorUid,updatedByUid:p.updatedByUid,revision:p.revision,recordStatus:p.recordStatus,lastOperationId:p.lastOperationId,createdAt:p.createdAt,updatedAt:p.updatedAt};

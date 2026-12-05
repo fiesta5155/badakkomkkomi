@@ -1,0 +1,44 @@
+import {useEffect,useState} from 'react';
+import {RefreshCw,Trash2,X} from 'lucide-react';
+import type {PerformedSearch} from '../../hooks/usePerformedSearch';
+import {performedDate,performedGpsPaths,type PerformedAreaView} from '../../services/performedSearchArea';
+import {searchPlanRepository} from '../../services/searchPlanRepository';
+import type {SearchCoordinate} from '../../services/searchAreaGeometry';
+const button='min-h-11 rounded-lg border border-sky-200 bg-white px-2 text-xs font-bold text-[#003360] disabled:opacity-40';
+const dateLabel=(d:string)=>d.replaceAll('-','.');
+export function PerformedSearchFilters({history,filter,onFilter,source,onSource}:{history:PerformedSearch;filter:string;onFilter:(value:string)=>void;source:string;onSource:(value:string)=>void}){
+ return <div className="text-[11px] text-[#003360]"><div className="flex flex-wrap items-center gap-1"><select aria-label="수색이력 선박 필터" value={filter} onChange={e=>onFilter(e.target.value)} className="min-h-9 min-w-0 rounded-lg border border-sky-200 bg-white px-1 text-xs"><option value="all">전체 선박</option><option value="101">101호</option><option value="103">103호</option><option value="unspecified">미지정</option></select><select aria-label="수색이력 출처 필터" value={source} onChange={e=>onSource(e.target.value)} className="min-h-9 min-w-0 rounded-lg border border-sky-200 bg-white px-1 text-xs"><option value="all">전체 출처</option><option value="local">이 기기</option><option value="shared">공용 공유</option></select><button type="button" className="flex h-9 w-9 items-center justify-center rounded-lg disabled:opacity-40" aria-label="수색이력 새로고침" title="새로고침" disabled={history.shared.loading} onClick={history.refresh}><RefreshCw size={15}/></button></div>{history.localError&&<p role="alert">{history.localError}</p>}{!!history.unreadable&&<p role="alert">읽지 못한 이 기기 기록 {history.unreadable}건 · 원본 보존</p>}{history.shared.loading&&<p role="status">공용 조회 중…</p>}{history.shared.error&&<p role="alert">공용: {history.shared.error}</p>}{history.shared.invalidCount>0&&<p role="status">공용 일부 기록 검증 실패</p>}{history.shared.stale&&history.shared.fetchedAt&&<p role="status">이전 공용 조회 자료 · {new Date(history.shared.fetchedAt).toLocaleString('ko-KR')}</p>}</div>;
+}
+export function PerformedEditorPanel({history,onCancel}:{history:PerformedSearch;onCancel:()=>void}){
+ const d=history.editor;if(!d)return null;
+ const patch=(p:Partial<typeof d>)=>history.setEditor(old=>old?.uid===history.uid?{...old,...p}:old);
+ return <section aria-label="수색 수행구역 저장" className="fixed inset-x-2 z-[1100] mx-auto max-h-[50dvh] max-w-sm overflow-y-auto rounded-xl border border-sky-200 bg-white p-2 text-xs text-[#003360]" style={{bottom:'max(12px,env(safe-area-inset-bottom),var(--search-keyboard-inset,0px))'}}>
+  <header className="flex items-center justify-between"><strong>수색 수행구역</strong><button type="button" className={button} disabled={history.busy} aria-label="수행구역 편집 취소" onClick={onCancel}><X size={16}/></button></header>
+  {!d.bounds&&<p role="status" className="py-1">지도에서 {d.anchor?'반대':'첫'} 꼭짓점을 지정하세요.</p>}
+  <div className="flex gap-2"><label className="min-w-0 flex-1">날짜<input aria-label="수색 수행 날짜" type="date" max={performedDate()} value={d.date} onChange={e=>patch({date:e.target.value})} disabled={history.busy} className="block min-h-11 w-full min-w-0 rounded border border-sky-200 text-base"/></label><label>선박<select aria-label="수행구역 선박" value={d.vessel} disabled={history.busy} onChange={e=>patch({vessel:e.target.value as typeof d.vessel})} className="block min-h-11 rounded border border-sky-200 text-base"><option value="">미지정</option><option value="101">101호</option><option value="103">103호</option></select></label></div>
+  <label>메모<textarea aria-label="수행구역 메모" maxLength={500} rows={2} value={d.memo} disabled={history.busy} onChange={e=>patch({memo:e.target.value})} className="block w-full rounded border border-sky-200 p-1 text-base"/></label>
+  {history.error&&<p role="alert" className="text-rose-700">{history.error}</p>}<button type="button" className={button+' mt-1 w-full'} disabled={!d.bounds||history.busy} onClick={()=>void history.commit()}>수색이력으로 저장</button>
+ </section>;
+}
+export function PerformedHistoryPopup({views,history,onClose,onEdit}:{views:readonly PerformedAreaView[];history:PerformedSearch;onClose:()=>void;onEdit:(view:PerformedAreaView)=>void}){
+ const [key,setKey]=useState(views[0]?.key??'');const view=views.find(v=>v.key===key)??views[0];
+ if(!view)return null;
+ return <section aria-label="수색이력 상세" className="fixed inset-x-2 bottom-3 z-[1050] mx-auto max-h-[45dvh] max-w-xs overflow-y-auto rounded-xl border border-sky-200 bg-white p-2 text-xs text-[#003360]">
+  {views.length>1&&<select aria-label="겹친 수색이력" className="min-h-11 w-full text-base" value={view.key} onChange={e=>setKey(e.target.value)}>{views.map(v=><option key={v.key} value={v.key}>{dateLabel(v.area.date)} · {v.area.vessel?v.area.vessel+'호':'미지정'} · {v.local?'이 기기':'공용'}</option>)}</select>}
+  <header className="flex items-center justify-between"><strong>{dateLabel(view.area.date)} · {view.area.vessel?view.area.vessel+'호':'선박 미지정'}</strong><button type="button" className={button} aria-label="수색이력 닫기" onClick={onClose}><X size={16}/></button></header>
+  <PerformedPopupBody key={(history.uid??'')+':'+view.key} view={view} history={history} onEdit={onEdit}/>
+ </section>;
+}
+function PerformedPopupBody({view,history,onEdit}:{view:PerformedAreaView;history:PerformedSearch;onEdit:(v:PerformedAreaView)=>void}){
+ const [basis,setBasis]=useState(view),[memo,setMemo]=useState(view.area.memo),[paths,setPaths]=useState<SearchCoordinate[][]>([]),[gpsError,setGpsError]=useState('');const owner=!!history.uid&&view.authorUid===history.uid;
+ useEffect(()=>{if(memo===view.area.memo)setBasis(view);},[view.local?.revision,view.shared?.revision,view.area.memo]);
+ useEffect(()=>{let live=true;const l=view.local;setPaths([]);if(!l||l.authorUid!==history.uid||!l.sourceSessionId)return;void searchPlanRepository.getGps(l.sourceSessionId).then(s=>{if(live&&s.planId===l.sourcePlanId)setPaths(performedGpsPaths(s));}).catch(()=>{if(live)setGpsError('이 기기의 GPS 항적을 읽지 못했습니다.');});return()=>{live=false;};},[view.local?.id,view.local?.sourceSessionId,history.uid]);
+ return <>{paths.length>0&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={history.tracks.some(t=>t.id===view.key)} onChange={e=>history.toggleGps(view.key,paths,e.target.checked)}/>GPS 항적 표시</label>}{gpsError&&<p role="alert">{gpsError}</p>}
+  {owner?<><label className="block">메모<textarea aria-label="수색이력 메모" maxLength={500} rows={2} value={memo} disabled={history.busy} onChange={e=>setMemo(e.target.value)} className="block w-full rounded border border-sky-200 p-1 text-base"/></label>{memo!==basis.area.memo&&<button type="button" className={button+' mt-1'} disabled={history.busy} onClick={()=>void history.save(basis,{...basis.area,memo})}>메모 저장</button>}<div className="mt-1 flex gap-2"><button type="button" className={button} disabled={history.busy} onClick={()=>onEdit({...basis,area:{...basis.area,memo}})}>범위 수정</button><button type="button" className={button} aria-label="수색이력 삭제" disabled={history.busy} onClick={()=>void history.remove(basis)}><Trash2 size={15}/></button></div></>:view.area.memo&&<p className="whitespace-pre-wrap break-words py-1">{view.area.memo}</p>}
+  {history.error&&<p role="alert" className="mt-1 text-rose-700">{history.error}</p>}
+ </>;
+}
+export function PerformedAreaManager({history,onView,onCreate,active}:{history:PerformedSearch;onView:(v:PerformedAreaView)=>void;onCreate:()=>void;active:boolean}){
+ useEffect(()=>{if(!active)history.stopManagement();},[active]);
+ return <section aria-label="수색 수행기록" className="my-2 border-b border-sky-100 pb-2 text-xs"><div className="flex flex-wrap items-center justify-between gap-1"><strong>수색 수행기록</strong><button type="button" className={button} disabled={!history.uid||history.busy} onClick={onCreate}>직접 지정</button><button type="button" className={button} disabled={history.shared.loading} onClick={history.manageShares}>공용 조회</button></div>{history.views.map(v=><div key={v.key} className="mt-1 flex flex-wrap items-center gap-2"><button type="button" className={button+' min-w-0 flex-1 text-left'} onClick={()=>onView(v)}>{dateLabel(v.area.date)} · {v.area.vessel?v.area.vessel+'호':'미지정'} · {v.local?'이 기기':'공용'}</button>{v.local&&v.authorUid===history.uid&&<button type="button" className={button} disabled={history.busy} onClick={()=>void history.publish(v)}>{v.shared?'공유본 갱신':'공유'}</button>}</div>)}{!history.views.length&&<p className="py-1">확정한 수행기록이 없습니다.</p>}{history.shared.error&&<p role="alert" className="text-rose-700">공용: {history.shared.error}</p>}{history.error&&<p role="alert" className="text-rose-700">{history.error}</p>}</section>;
+}

@@ -1,3 +1,4 @@
+import {installSearchConfirmations} from './browserSearchConfirmations.mjs';
 // Real browser UI/IndexedDB; Firebase is stubbed and all external requests blocked.
 import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';import {mkdirSync} from 'node:fs';
 const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href),origin=process.env.QA_ORIGIN??'http://127.0.0.1:5186';
@@ -17,6 +18,7 @@ const service=`export const readSearchMembership=async()=>window.qaRole;export c
 export async function writeSharedSearch(db,c){window.qaWrites.push(c);if(window.qaFail){window.qaFail=false;throw Error('테스트 네트워크 실패');}const old=window.qaRows[c.id];const row={...c.input,id:c.id,authorUid:old?.authorUid??c.uid,updatedByUid:c.uid,revision:(old?.revision??0)+1,createdAt:{seconds:1,nanoseconds:0},updatedAt:{seconds:2,nanoseconds:0},lastOperationId:c.operationId,recordStatus:c.action==='delete'?'deleted':'published'};window.qaRows[c.id]=row;return row;}`;
 try{for(const width of [320,390,1280]){
  const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'}),page=await context.newPage(),errors=[],dialogs=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});page.on('dialog',d=>{dialogs.push(d.message());return d.accept();});
+ await installSearchConfirmations(page,()=>true,message=>dialogs.push(message));
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.fallback():r.abort());
  await page.route('**/src/main.tsx*',r=>r.fulfill({contentType:'application/javascript',body:main.replace('/node_modules/.vite/deps/react.js',reactModule).replace('/node_modules/.vite/deps/react-dom_client.js',domModule)}));
  await page.route('**/src/services/firebaseClient.ts*',r=>r.fulfill({contentType:'application/javascript',body:"export const getFirebaseClient=()=>({db:{},auth:{currentUser:{uid:'owner'}}});"}));

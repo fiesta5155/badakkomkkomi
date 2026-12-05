@@ -134,6 +134,12 @@ export default defineConfig({
         navigateFallbackDenylist: [/\/data\//, /\/images\//, /\/config\//],
         runtimeCaching: [
           {
+            // Authenticated shared histories are memory-only; never persist API responses.
+            urlPattern: ({ url }) => url.hostname === 'firestore.googleapis.com' || url.hostname.endsWith('.firestore.googleapis.com'),
+            handler: 'NetworkOnly',
+            options: { fetchOptions: { cache: 'no-store' } },
+          },
+          {
             // Authenticated user photos must never persist in the PWA cache.
             urlPattern: ({ url }) => url.hostname === 'firebasestorage.googleapis.com' || url.hostname === 'storage.googleapis.com',
             handler: 'NetworkOnly',

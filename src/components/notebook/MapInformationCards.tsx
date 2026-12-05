@@ -12,6 +12,7 @@ interface Props {
   onToggleHazardInformation: () => void;
   onOpenNavigationalWarnings?: () => void;
   onOpenRockDocking?: () => void;
+  onManageSearchRecords?: () => void;
   historyVisible?: boolean;
   onToggleHistory?: () => void;
   historyControls?: ReactNode;
@@ -53,7 +54,7 @@ export function MapInformationCards(props: Props) {
       checked: props.layers.find(layer => layer.id === 'protected_area')?.visible ?? false,
       toggle: () => props.onToggleLayer('protected_area'), disabled: !props.layers.some(layer => layer.id === 'protected_area'),
     },
-    search_history: {name:'수색이력',count:props.historyCount===undefined?'이 기기':'이 기기 · '+props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
+    search_history: {name:'수색이력',count:props.historyCount===undefined?'이 기기 · 공용':props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
     hazard: { name: '항행경보', count: '공식 경보 목록', checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
     port_names: { name: '항·포구 명칭', count: `${props.portNamesCount ?? 0}곳`, checked: props.portNamesVisible ?? false, toggle: () => props.onTogglePortNames?.(), disabled: !props.onTogglePortNames },
     permits: { name: '행위허가', count: `${props.permitCount}곳`, checked: props.permitVisible, toggle: () => props.onTogglePermits?.(), disabled: !props.onTogglePermits },
@@ -71,7 +72,7 @@ export function MapInformationCards(props: Props) {
     <ol aria-label="지도 정보 목록" className="space-y-2">
       {order.map((id, index) => {
         const item = items[id];
-        const hasAction = (id === 'docking' && (props.dockingCount > 0 || !!props.onOpenRockDocking)) || id === 'porpoise' || id === 'hazard';
+        const hasAction = (id === 'docking' && (props.dockingCount > 0 || !!props.onOpenRockDocking)) || id === 'porpoise' || id === 'hazard' || (id === 'search_history' && !!props.onManageSearchRecords);
         return <li key={id} ref={id === 'docking' ? props.dockingCardRef : undefined} data-map-information={id}
           onKeyDown={event => {
             if (id === 'docking' && props.dockingFiltersOpen && event.key === 'Escape') {
@@ -95,6 +96,7 @@ export function MapInformationCards(props: Props) {
               disabled={!props.onToggleDockingFilters} onClick={props.onToggleDockingFilters}
               className={`${iconButton} col-start-2 row-start-1`}><Settings className="h-4 w-4" aria-hidden="true" /></button>}
             {props.onOpenRockDocking && <button type="button" onClick={props.onOpenRockDocking} aria-label="갯바위 접안정보 목록" title="갯바위 접안정보 목록" className={iconButton + ' col-start-2 row-start-1'}><List aria-hidden="true" className="h-4 w-4" /></button>}</div>}
+            {id === 'search_history' && props.onManageSearchRecords && <button type="button" onClick={props.onManageSearchRecords} aria-label="기록 관리" title="기록 관리" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}
             {id === 'porpoise' && <PorpoiseExportButton records={props.porpoiseRecords} compact />}
             {id === 'hazard' && <button type="button" onClick={props.onOpenNavigationalWarnings} disabled={!props.onOpenNavigationalWarnings}
               aria-label="항행경보 목록" title="항행경보 목록" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}

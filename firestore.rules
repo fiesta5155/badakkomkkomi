@@ -322,6 +322,25 @@ service cloud.firestore {
       return resource.data.authorUid == request.auth.uid
         || get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data.role == 'admin';
     }
+    function searchAdmin() {
+      return searchStaff()
+        && get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data.role == 'admin';
+    }
+    function validSearchDeletion(d,id) {
+      return d.keys().hasAll(['schemaVersion','recordId','deletedByUid','deletedAt','operationId','sourceFingerprint'])
+        && d.keys().hasOnly(['schemaVersion','recordId','deletedByUid','deletedAt','operationId','sourceFingerprint'])
+        && d.schemaVersion is int && d.schemaVersion == 1 && d.recordId == id && d.deletedByUid == request.auth.uid
+        && d.deletedAt == request.time && searchUuid(d.operationId)
+        && d.sourceFingerprint is string && d.sourceFingerprint.matches('^[a-f0-9]{64}$');
+    }
+    match /sharedSearchHistoryDeletions/{id} {
+      allow read: if searchAdmin();
+      // Recovery deletion and its immutable anti-recreation receipt must commit together.
+      allow create: if searchAdmin() && validSearchDeletion(request.resource.data,id)
+        && exists(/databases/$(database)/documents/sharedSearchHistories/$(id))
+        && !existsAfter(/databases/$(database)/documents/sharedSearchHistories/$(id));
+      allow update, delete: if false;
+    }
     match /searchHistoryMembers/{uid} {
       allow get: if calendarUser() && request.auth.uid == uid;
       allow list, write: if false;
@@ -379,6 +398,7 @@ service cloud.firestore {
     match /sharedSearchHistories/{id} {
       allow read: if searchStaff();
       allow create: if searchStaff() && validSharedSearch(id)
+        && !exists(/databases/$(database)/documents/sharedSearchHistoryDeletions/$(id))
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.revision == 1
         && request.resource.data.recordStatus == 'published';
@@ -393,7 +413,49 @@ service cloud.firestore {
         && request.resource.data.lastOperationId != resource.data.lastOperationId
         && (resource.data.sourceType != 'gps_session' || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vessel','updatedByUid','updatedAt','revision','recordStatus','lastOperationId']))
         && (request.resource.data.recordStatus != 'deleted' || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedByUid','updatedAt','revision','recordStatus','lastOperationId']));
-      // Tombstones prevent retries from recreating deleted publications.
+      // Only a search admin can physically remove a corrupt record, with an atomic receipt.
+      // No metadata/geometry on the corrupt source is trusted to grant this permission.
+      allow delete: if searchAdmin()
+        && !exists(/databases/$(database)/documents/sharedSearchHistoryDeletions/$(id))
+        && existsAfter(/databases/$(database)/documents/sharedSearchHistoryDeletions/$(id))
+        && validSearchDeletion(getAfter(/databases/$(database)/documents/sharedSearchHistoryDeletions/$(id)).data,id);
+    }
+
+    // Explicitly confirmed performed areas. Legacy plan/GPS publications above
+    // retain their existing admin exceptions and are never converted here.
+    function validPerformedArea(id) {
+      let d = request.resource.data;
+      let b = d.bounds;
+      let keys = ['schemaVersion','kind','confirmed','recordId','authorUid','sourceRevision','revision','recordStatus','lastOperationId','updatedByUid','createdAt','updatedAt','bounds','date','vessel','memo'];
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys)
+        && d.schemaVersion == 1 && d.kind == 'performed' && d.confirmed == true
+        && searchUuid(d.recordId) && d.authorUid is string && d.authorUid.matches('^[A-Za-z0-9_-]{1,128}$')
+        && id == 'area_' + d.authorUid + '_' + d.recordId
+        && b is map && b.keys().hasAll(['south','north','west','east']) && b.keys().hasOnly(['south','north','west','east'])
+        && b.south is number && b.north is number && b.west is number && b.east is number
+        && b.south > -90 && b.north < 90 && b.south < b.north
+        && b.west >= -180 && b.east <= 180 && b.west < b.east && b.east - b.west < 180
+        && d.date is string && d.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.vessel in ['', '101', '103'] && d.memo is string && d.memo.size() <= 500
+        && d.sourceRevision is int && d.sourceRevision >= 1 && d.sourceRevision <= 2147483647
+        && d.revision is int && d.revision >= 1 && d.revision <= 2147483647
+        && d.recordStatus in ['published','deleted'] && searchUuid(d.lastOperationId)
+        && d.updatedByUid == request.auth.uid && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /sharedPerformedSearchAreas/{id} {
+      allow read: if searchStaff();
+      allow create: if searchStaff() && validPerformedArea(id)
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.revision == 1 && request.resource.data.recordStatus == 'published';
+      allow update: if searchStaff() && resource.data.authorUid == request.auth.uid
+        && validPerformedArea(id) && resource.data.recordStatus == 'published'
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.recordId == resource.data.recordId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.lastOperationId != resource.data.lastOperationId
+        && (request.resource.data.recordStatus != 'deleted' || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recordStatus','revision','lastOperationId','updatedByUid','updatedAt']));
       allow delete: if false;
     }
 

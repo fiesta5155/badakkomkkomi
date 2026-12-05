@@ -1,11 +1,12 @@
 import type {SearchHistoryEntry,SearchHistorySession} from './searchHistory.ts';
+import {requirePerformedArea,type PerformedArea} from './performedSearchArea.ts';
 import {searchAreaSnapshot} from './searchPlanRecord.ts';
 import {SearchRecordError,isSearchPlanId,requireSearchRecord,searchPlanName,searchPlanSummary,validSearchSummary,validatedTrackSnapshot,type StoredSearchPlan,type SearchPlanSummary} from './searchPlanRecord.ts';
 import type {SearchTrackPlan} from './searchTracks.ts';
 import {requireGpsSession,SEARCH_GPS_LIMITS,type SearchGpsSession} from './searchGpsModel.ts';
 export const SEARCH_PLAN_DB='bada_search_plans_v1';
-export const SEARCH_PLAN_DB_VERSION=2;
-const stores=['plans','summaries','meta','gpsSessions'];
+export const SEARCH_PLAN_DB_VERSION=3;
+const stores=['plans','summaries','meta','gpsSessions','performedAreas'];
 export function searchStorageError(error:unknown):SearchRecordError {
   if(error instanceof SearchRecordError)return error;
   const name=error&&typeof error==='object'&&'name'in error?String(error.name):'';
@@ -61,6 +62,9 @@ export function createSearchPlanRepository(options:{factory?:IDBFactory;dbName?:
     if(active)tx.objectStore('meta').put({key:'active',planId:record.id});
   };
   return{
+    async listPerformed(){let rows:unknown[]=[];return transaction('readonly',(tx,watch)=>watch(tx.objectStore('performedAreas').getAll(),v=>{rows=v;}),()=>{const records:PerformedArea[]=[];let unreadable=0;for(const row of rows)try{records.push(requirePerformedArea(row));}catch{unreadable++;}return{records,unreadable};});},
+    async savePerformed(value:PerformedArea,expectedRevision:number,actorUid:string){const checked=requirePerformedArea(value);if(checked.authorUid!==actorUid)throw Error('작성자만 수정할 수 있습니다.');let saved:PerformedArea;return transaction('readwrite',(tx,watch)=>watch(tx.objectStore('performedAreas').get(checked.id),raw=>{const old=raw?requirePerformedArea(raw):null;if((old?.revision??0)!==expectedRevision||old&&old.authorUid!==actorUid)throw Error('기록이 변경되었습니다. 다시 조회하세요.');if(old&&(old.createdAt!==checked.createdAt||old.sourcePlanId!==checked.sourcePlanId||old.sourceSessionId!==checked.sourceSessionId))throw Error('원본 연결은 변경할 수 없습니다.');saved=requirePerformedArea({...checked,revision:expectedRevision+1,updatedAt:Date.parse(now())});tx.objectStore('performedAreas').put(saved);}),()=>saved,()=>true);},
+    async removePerformed(id:string,expectedRevision:number,actorUid:string){return transaction('readwrite',(tx,watch)=>watch(tx.objectStore('performedAreas').get(id),raw=>{const old=requirePerformedArea(raw);if(old.authorUid!==actorUid||old.revision!==expectedRevision)throw Error('작성자 또는 기록 버전을 확인하세요.');tx.objectStore('performedAreas').delete(id);}),()=>undefined,()=>true);},
     async list(){
       let rows:unknown[]=[],keys:IDBValidKey[]=[],active:unknown;
       return transaction('readonly',(tx,watch)=>{watch(tx.objectStore('summaries').getAll(),value=>{rows=value;});watch(tx.objectStore('plans').getAllKeys(),value=>{keys=value;});watch(tx.objectStore('meta').get('active'),value=>{active=value?.planId;});},()=>{
@@ -114,7 +118,7 @@ export function createSearchPlanRepository(options:{factory?:IDBFactory;dbName?:
       return transaction('readonly',(tx,watch)=>{
         watch(tx.objectStore('plans').openCursor(),cursor=>{if(!cursor)return;try{const record=requireSearchRecord(cursor.value);if(record.plan.corners.some((p,i,a)=>Math.abs(p.lng-a[(i+1)%4].lng)>180)){unreadable++;cursor.continue();return;}plans.set(record.id,{id:record.id,name:record.name,revision:record.revision,totalDistanceNm:record.plan.totalDistanceNm,createdAt:record.createdAt,updatedAt:record.updatedAt,area:searchAreaSnapshot(record.plan),sessions:[]});}catch{unreadable++;}cursor.continue();});
         watch(tx.objectStore('summaries').openCursor(),cursor=>{if(cursor){summaries.set(String(cursor.key),cursor.value);cursor.continue();}});
-        watch(tx.objectStore('gpsSessions').openCursor(),cursor=>{if(!cursor)return;try{const row=requireGpsSession(cursor.value);sessions.push({id:row.id,planId:row.planId,planRevision:row.planRevision,vessel:row.vessel??'',startedAt:row.startedAt,endedAt:row.endedAt,status:row.status,validPoints:row.samples.filter(p=>p.quality==='valid').length});}catch{unreadable++;const raw=cursor.value;if(raw&&isSearchPlanId(raw.planId))badSessions.set(raw.planId,(badSessions.get(raw.planId)??0)+1);}cursor.continue();});
+        watch(tx.objectStore('gpsSessions').openCursor(),cursor=>{if(!cursor)return;try{const row=requireGpsSession(cursor.value);sessions.push({id:row.id,planId:row.planId,planRevision:row.planRevision,vessel:row.vessel??'',startedAt:row.startedAt,endedAt:row.endedAt,status:row.status,validPoints:row.samples.filter(p=>p.quality==='valid').length,...(row.planSnapshot?{area:searchAreaSnapshot(row.planSnapshot.area)}:{})});}catch{unreadable++;const raw=cursor.value;if(raw&&isSearchPlanId(raw.planId))badSessions.set(raw.planId,(badSessions.get(raw.planId)??0)+1);}cursor.continue();});
       },()=>{for(const [id,count]of badSessions){const entry=plans.get(id);if(entry)entry.unreadableSessions=count;}for(const [id,entry]of plans){const summary=summaries.get(id);if(!validSearchSummary(summary)||summary.id!==entry.id||summary.method!==entry.area.method||summary.totalDistanceNm!==entry.totalDistanceNm||summary.revision!==entry.revision||summary.name!==entry.name||summary.createdAt!==entry.createdAt||summary.updatedAt!==entry.updatedAt){plans.delete(id);unreadable++;}}for(const row of sessions){const plan=plans.get(row.planId);if(plan)plan.sessions.push(row);else unreadable++;}return{entries:[...plans.values()],unreadable};});
     },
     async close(){const current=connection;connection=null;if(current)try{(await current).close();}catch{/* A failed open has no connection to close. */}},

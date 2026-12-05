@@ -1,3 +1,4 @@
+import {confirmSearchAction} from './searchConfirmation';
 import {useContext,useRef,useState} from 'react';
 import {FirebaseAuthContext} from '../../hooks/useFirebaseAuth';
 import {getFirebaseClient} from '../../services/firebaseClient';
@@ -10,7 +11,13 @@ import {searchToLocal} from '../../services/searchAreaGeometry';
 
 const button='min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-xs font-bold text-[#003360] disabled:opacity-40';
 const time=(at:number)=>new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-export function SearchShareControl({planId,sessionId=null,disabled=false}:{planId:string;sessionId?:string|null;disabled?:boolean}){
+type ShareProps={planId:string;sessionId?:string|null;disabled?:boolean};
+export function SearchShareControl(props:ShareProps){
+ const auth=useContext(FirebaseAuthContext);
+ // Visibility keeps the request owner alive; authentication defines its boundary.
+ return <SearchShareSession key={auth?.status==='ready'?auth.user?.uid:'unavailable'} {...props}/>;
+}
+function SearchShareSession({planId,sessionId=null,disabled=false}:ShareProps){
  const auth=useContext(FirebaseAuthContext),[preview,setPreview]=useState<{plan:StoredSearchPlan;rows:SearchGpsSession[];existing:SharedSearchHistory|null;uid:string}|null>(null),[vessel,setVessel]=useState<''|'101'|'103'>(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(false);
  const pending=useRef<SharedSearchCommand|null>(null),lock=useRef(false);
  const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'공유 요청 실패');}finally{lock.current=false;setBusy(false);}};
@@ -45,8 +52,8 @@ export function SearchShareControl({planId,sessionId=null,disabled=false}:{planI
   {existing&&<p>{deleted?'삭제된 공유본 · 재게시 불가':`공유됨 · revision ${existing.revision}${changed?' · 변경사항 있음':''}`}</p>}
   <div className="flex flex-wrap gap-2">
    {retry?<button type="button" className={button} disabled={busy} onClick={()=>void submit(pending.current!.action)}>동일 요청 재시도</button>:<>
-    <button type="button" className={button} disabled={busy||!input||deleted||!!existing&&!changed} onClick={()=>{if(window.confirm(existing?'미리보기의 내용으로 공유본을 갱신할까요?':'미리보기의 수색구역을 승인된 직원에게 게시할까요?'))void submit(existing?'update':'publish');}}>{existing?'공유본 갱신':'확인 후 게시'}</button>
-    {existing&&!deleted&&<button type="button" className={button} disabled={busy} onClick={()=>{if(window.confirm('공유본을 삭제할까요? 로컬 기록은 유지됩니다. 삭제한 공유본은 재게시할 수 없습니다.'))void submit('delete');}}>공유본 삭제</button>}
+    <button type="button" className={button} disabled={busy||!input||deleted||!!existing&&!changed} onClick={async()=>{if(await confirmSearchAction(existing?'미리보기의 내용으로 공유본을 갱신할까요?':'미리보기의 수색구역을 승인된 직원에게 게시할까요?',existing?'공유본 갱신':'확인 후 게시'))void submit(existing?'update':'publish');}}>{existing?'공유본 갱신':'확인 후 게시'}</button>
+    {existing&&!deleted&&<button type="button" className={button} disabled={busy} onClick={async()=>{if(await confirmSearchAction('공유본을 삭제할까요? 로컬 기록은 유지됩니다. 삭제한 공유본은 재게시할 수 없습니다.','공유본 삭제'))void submit('delete');}}>공유본 삭제</button>}
    </>}
    <button type="button" className={button} disabled={busy} onClick={()=>{setPreview(null);pending.current=null;setRetry(false);}}>미리보기 닫기</button>
   </div>

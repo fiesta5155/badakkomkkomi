@@ -264,7 +264,10 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 ## 수색지원 4-3단계: 저장·반출 (로컬)
 
 - [src/services/searchPlanRecord.ts](../../src/services/searchPlanRecord.ts): 버전·좌표·항적 무결성·기록 요약 및 향후 GPS 세션 연결 타입
-- [src/services/searchPlanRepository.ts](../../src/services/searchPlanRepository.ts): 독립 IndexedDB plans/summaries/meta의 원자적 저장과 revision 충돌 방지
+- [src/services/searchPlanRepository.ts](../../src/services/searchPlanRepository.ts): 독립 IndexedDB의 원자적 저장과 revision 충돌 방지. v3의 performedAreas는 기존 계획·GPS를 변환하지 않고 명시적으로 확정한 수행구역만 저장
+- [src/services/performedSearchArea.ts](../../src/services/performedSearchArea.ts): 축 정렬 수행 직사각형·GPS 범위 초안·메모 검증 및 로컬/공용 중복 처리
+- [src/services/performedSearchSharing.ts](../../src/services/performedSearchSharing.ts): sharedPerformedSearchAreas의 승인 직원 조회·작성자 UID 트랜잭션·tombstone, GPS 원본과 로컬 연결 ID 업로드 금지
+- [src/hooks/usePerformedSearch.ts](../../src/hooks/usePerformedSearch.ts): 수행구역 편집·저장·공유 재시도와 계정 격리, 레이어 OFF 시 GPS 표시 해제
 - [src/services/searchPlanExport.ts](../../src/services/searchPlanExport.ts): WGS84 GeoJSON 세 객체와 동종 레이어별 ZIP
 - [src/hooks/useSearchPlanLibrary.ts](../../src/hooks/useSearchPlanLibrary.ts): 저장·복원·기록 관리·지연 응답 보호
 - [src/components/notebook/SearchPlanLibraryPanel.tsx](../../src/components/notebook/SearchPlanLibraryPanel.tsx): 확정 계획 저장 및 간결한 수색기록함
@@ -279,6 +282,12 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/services/searchGpsModel.ts](../../src/services/searchGpsModel.ts): 회차 스키마·품질·중단 구간·연속 거리 검증
 - [src/services/sharedSearchHistoryModel.ts](../../src/services/sharedSearchHistoryModel.ts): 공용 수색이력 화이트리스트·구역 검증·결정적 ID
 - [src/services/sharedSearchHistoryService.ts](../../src/services/sharedSearchHistoryService.ts): 독립 직원 승인·게시·갱신·삭제 표식·낙관적 충돌 검증
+- [src/services/searchHistoryMapModel.ts](../../src/services/searchHistoryMapModel.ts): 회차별 로컬·공용 공통 지도 모델, 원본 식별자와 정확한 꼭짓점 일치 시 중복 제거
+- [src/services/searchRecordManagement.ts](../../src/services/searchRecordManagement.ts): 공용 원본 ID와 이 기기 관리 링크를 구분하고 로컬 계획·회차 연결 검증을 위한 대상을 제공
+- [src/services/sharedSearchMapStore.ts](../../src/services/sharedSearchMapStore.ts): 메모리 전용 조회 상태·계정 격리·세대별 늦은 응답 폐기·오프라인/권한/마지막 정상 자료 상태
+- [src/hooks/useSharedSearchMap.ts](../../src/hooks/useSharedSearchMap.ts): 지도 레이어 ON 게이트와 사용자 새로고침, 게시·갱신·삭제 후 로컬 알림 처리. 상시 Firestore 구독 없음
+- 공용 목록은 정상 기록과 문서 검증 실패 수를 분리하며, 페이지 커서는 원본 쿼리의 마지막 문서를 사용합니다. 조회 권한·네트워크 오류는 문서 오류로 집계하지 않습니다.
+- 불량 공유본은 관리자 전용 최소 메타데이터 경로로 조회합니다. 명시적 삭제는 원본 전체 변경 지문과 관리자 승인을 재확인하고, 원자적 삭제 및 불변 `sharedSearchHistoryDeletions/{id}` 원장으로 재생성을 차단합니다. 형상 자동 수정과 공용 지도 연동은 하지 않습니다.
 - [src/components/notebook/SearchShareControl.tsx](../../src/components/notebook/SearchShareControl.tsx): 수색기록함의 명시적 공유 미리보기
 - [src/components/notebook/SharedSearchHistoryManager.tsx](../../src/components/notebook/SharedSearchHistoryManager.tsx): 공유본 조회·관리, 지도 병합 없음
 - [src/services/searchGpsRecorder.ts](../../src/services/searchGpsRecorder.ts): 단일 watcher·MOB 우선·체크포인트·수동 복구 생명주기
@@ -305,6 +314,15 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/services/searchRecordingPlan.ts](../../src/services/searchRecordingPlan.ts): GPS 시작과 분리된 명시적 계획 저장·갱신·취소 정책
 - [src/services/searchGpsTime.ts](../../src/services/searchGpsTime.ts): 잘못된 시간 값을 정상 0으로 숨기지 않는 GPS 시간 표시
 - [src/components/notebook/SearchEmergencyControl.tsx](../../src/components/notebook/SearchEmergencyControl.tsx): 기존 MOB 버튼의 모달 포인터·키보드 접근 유지
+- [src/components/notebook/searchConfirmation.ts](../../src/components/notebook/searchConfirmation.ts): 수색·공유·복구 확인을 native dialog로 표시하여 동일 MOB 버튼의 긴급 진입 경계 유지
+
+5B-1 긴급 경로는 native dialog/기록함을 언마운트하지 않고 MOB 활성 동안 표시만 보류한다. 진행 중 공유·복구 요청은 기존 operationId 및 결과를 유지한다. searchAreaState는 미확정 구역과 항적 입력을 메모리에 보류하고, SearchAreaPanel은 원래 정밀도의 좌표 문자열을 보존하여 종료/준비 만료 후 복원·버리기 선택을 제공한다. 기존 단일 GPS recorder, MOB 5초 준비·만료 및 종료 후 수동 GPS 재개를 유지하며 GPS Dock 배치는 변경하지 않는다.
+
+5B-2는 [SearchGpsDock](../../src/components/notebook/SearchGpsDock.tsx)을 추가하여 기존 SearchGpsControls를 패널 스크롤에서 분리한다. SearchAreaPanel의 기존 library와 App의 단일 recorder를 재사용하며, MOB Host의 실제 모달 경계를 공유한다. 모달/설정/이력 상세에 Dock 높이를 예약하고 두 지도 구역 fit padding을 보정한다. GPS 종료 확인은 승인 전 기록 유지, MOB 진입 시 확인만 취소, 중복 실행 방지 및 기존 저장 재시도를 유지한다. [5개 폭·두 지도 Dock 회귀](../../src/tests/searchGpsDock.browser.mjs)를 제공한다. 설정 패널 단계별 접기와 기록함 재구성은 포함하지 않는다.
+
+5B-3의 SearchAreaPanel은 기본 접힘 손잡이와 세 개의 독립 native details로 설정을 표시한다. 접기 상태는 DOM 표시 상태로만 유지하고 기존 controller·좌표 메모리·library·GPS recorder를 재사용한다. SearchTrackSettings는 구역 입력과 항적 입력을 구분하여 같은 필드를 중복 표시하지 않는다. 명시적인 구역 확인은 controller.focus로 기존 fit 경로를 사용하며 접기 이벤트는 fit을 호출하지 않는다. [useSearchKeyboardInset](../../src/hooks/useSearchKeyboardInset.ts)은 Dock의 visualViewport 여백을 제공하고 설정 내부 스크롤은 포커스된 입력칸을 드러낸다. [설정 패널 회귀](../../src/tests/searchSettings.browser.mjs)를 포함하며 수색 계산·GPS 모델·Firestore·상단 메뉴·좌표 편집 구조는 변경하지 않는다.
+
+5B-4A는 App의 일반 모달 표시와 지도 위치 선택을 구분하여 전자는 searchAreaState.suspendForModal로 초안을 보존한다. SearchAreaPanel의 library와 SearchPlanLibraryPanel의 공유 요청 소유자는 표시 여부와 독립적으로 유지하며, 숨긴 포털은 inert이고 활성 모달만 긴급 Host로 등록한다. 저장 진입은 GPS 회차 선택을 해제하며 불러오기·비교는 미확정 좌표 입력도 확인한다. [소유권 회귀](../../src/tests/searchOwnership.browser.mjs) 및 [초안 계약](../../src/tests/searchMobDraft.test.ts)을 제공한다. 설정 통합과 레이어 UI 변경은 후속 단계이다. 공유 UI 상태는 인증 상태·UID별 세션으로 분리하여 이전 계정의 안내·미리보기·재시도가 새 계정에 남지 않도록 한다.
 - [src/tests/searchCoreFixes.test.ts](../../src/tests/searchCoreFixes.test.ts): 계획 보존·명시적 선택·시간 방어 회귀
 - [src/tests/searchCoreFixes.browser.mjs](../../src/tests/searchCoreFixes.browser.mjs): MOB 접근·계획 ID·저장 실패·완료 비교 및 새로고침 회귀
 
@@ -333,3 +351,13 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/tests/searchHistory.test.ts](../../src/tests/searchHistory.test.ts), [src/tests/searchHistory.browser.mjs](../../src/tests/searchHistory.browser.mjs): 기본 OFF·선박 미지정·완료/미완료·중복·캐시·두 지도·320/390/430/1280px 검증입니다.
 
 기존 plans/summaries/gpsSessions 저장소와 버전은 유지하며 별도 폴리곤은 저장하지 않습니다. 새 GPS 기록 시작 시에만 선택 선박(101/103)을 선택적으로 저장합니다. 기존 회차의 누락 선박은 미지정으로 유지하고 수정하지 않습니다. 레이어는 현재 저장 계획 구역이며 실제 수색 완료 면적을 의미하지 않습니다. 계획 변경 전 회차는 상세에서 저장 버전 차이를 표시합니다. 미완료 회차만 있는 계획은 제외하며 GPS가 전혀 없는 계획은 옵션으로 표시합니다. 이 기기·브라우저의 로컬 기록만 조회하며 Firebase 공유는 없습니다. 날짜변경선을 가로지르는 구역과 손상된 기록은 표시하지 않고 원본을 보존합니다.
+
+
+### 수색 설정 통합 5B-4B
+
+5B-4B는 수색 설정의 내부 구역·계획 항적 접힘을 하나의 입력 흐름으로 통합한다. 동일 controller의 간격·방향·필수 속력과 읽기 전용 거리·시간 요약, 기존 좌표 상세 입력·편집·지도 확인·비교를 표시한다. 기록 및 반출은 기존 details 진입으로 유지하며 GPS Dock·library·좌표 메모리의 소유자는 이동하지 않는다. 경로 계산·데이터 스키마·Firestore·상단 MOB·레이어 화면은 변경하지 않는다. [통합 회귀](../../src/tests/searchUnifiedSettings.browser.mjs)를 제공하고 기존 [설정 회귀 진입점](../../src/tests/searchSettings.browser.mjs)을 유지한다.
+
+
+### 레이어 수색기록 관리 5B-5A
+
+5B-5A는 기본 레이어 목록의 수색이력 카드에 기록 관리 버튼을 연결한다. OFF에서도 기존 SearchAreaPanel의 library를 열며 지도 표시·공용 지도 조회를 자동 활성화하지 않는다. 지도 상세의 로컬/병합 기록은 계획 및 GPS 회차 ID를 IndexedDB에서 다시 확인한 뒤 기존 목록을 강조한다. 공용 전용 기록이나 확인 불가 링크는 전체 관리로 이동하며 원본 ID로 로컬 기록을 추정하지 않는다. 조회만으로 계획을 불러오거나 편집 revision을 바꾸지 않고, 명시적 불러오기·비교에서만 지도 상세를 닫는다. GPS 회차 화면은 목록 전환 시 표시만 숨겨 공유 요청 소유자를 유지한다. 기존 수색 설정·기록·반출 진입은 제거하지 않는다. [연결 계약](../../src/tests/searchRecordManagement.test.ts)과 [두 지도 UI 회귀](../../src/tests/searchLayerManagement.browser.mjs)를 제공한다. 공용 조회·권한·revision/tombstone 및 반출 생성 서비스는 변경하지 않는다.

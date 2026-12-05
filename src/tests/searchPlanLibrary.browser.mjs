@@ -1,3 +1,5 @@
+import {openSearchRecordManagement} from './browserSearchSettings.mjs';
+import {installSearchConfirmations} from './browserSearchConfirmations.mjs';
 // Planned search tracks: real Leaflet, synthetic Kakao/GPS/Firebase; no production writes.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +15,7 @@ try { for(const engine of (process.env.QA_ENGINE ? [process.env.QA_ENGINE] : ['l
    window.qaEngine=engine;window.qaGps=[];
    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,fail,options){window.qaGps.push({ok,fail,options});},watchPosition(ok,fail,options){const watches=window.qaWatches??=[];const id=watches.length;watches.push({ok,fail,options,active:true});return id;},clearWatch(id){window.qaWatches[id].active=false;}}});
  },engine);
+ await installSearchConfirmations(page,()=>acceptDialog);
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.fallback():r.abort());
  await page.route('**/src/main.tsx*',r=>r.fulfill({contentType:'application/javascript',body:fixture.replace('React.createElement(App)', 'React.createElement(React.StrictMode,null,React.createElement(App))')}));
  await page.route('**/src/components/MapView.tsx*',r=>r.fulfill({contentType:'application/javascript',body:mapView}));
@@ -25,7 +28,7 @@ try { for(const engine of (process.env.QA_ENGINE ? [process.env.QA_ENGINE] : ['l
  await page.goto(origin+'/?screen=notebook',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.qaMapProps);
  const result=()=>page.evaluate(()=>window.qaMapProps.searchArea?.getTrack());
  const mapClick=(lat,lng)=>page.evaluate(({lat,lng})=>{if(window.qaEngine==='leaflet')window.qaLeafletMap.fire('click',{latlng:{lat,lng},originalEvent:new MouseEvent('click')});else window.qaKakaoMap.qaListeners.click({latLng:{getLat:()=>lat,getLng:()=>lng}});},{lat,lng});
- const row=id=>page.locator(`[data-search-record-id="${id}"]`),dialog=()=>page.getByRole('dialog');
+ const row=id=>page.locator(`[data-search-record-id="${id}"]`),dialog=()=>page.locator('[role="dialog"][aria-modal="true"]');
  const entries=()=>page.evaluate(async()=>{const {searchPlanRepository:r}=await import('/src/services/searchPlanRepository.ts');return(await r.list()).entries;});
  await page.getByRole('button',{name:'수색지원',exact:true}).click();await page.getByRole('button',{name:'평행선 수색',exact:true}).click();await mapClick(34.815,128.545);await mapClick(34.825,128.559);
  for(const[name,value]of [['수색 간격 NM','.1'],['수색 방향 °T','27'],['수색 속력 kn','6']])await page.getByRole('spinbutton',{name,exact:true}).fill(value);
@@ -42,7 +45,7 @@ try { for(const engine of (process.env.QA_ENGINE ? [process.env.QA_ENGINE] : ['l
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:`.dev/docs/search-library-stage4-3/${engine}-${width}-records.png`});
  await row(copyId).getByRole('button',{name:'삭제',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-search-record-id]').length===1);
  await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).click();await page.getByRole('button',{name:'수정',exact:true}).click();await page.getByRole('spinbutton',{name:'수색 속력 kn',exact:true}).fill('12');
- await page.getByRole('button',{name:'수색기록함',exact:true}).click();acceptDialog=false;await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).waitFor({state:'visible'});assert.equal((await result()).plan.settings.speedKn,12);acceptDialog=true;
+ await openSearchRecordManagement(page);acceptDialog=false;await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).waitFor({state:'visible'});assert.equal((await result()).plan.settings.speedKn,12);acceptDialog=true;
  await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await dialog().waitFor({state:'hidden'});assert.equal((await result()).plan.settings.speedKn,6);assert.equal((await result()).plan.confirmed,true);
  await page.getByRole('button',{name:'수정',exact:true}).click();await page.getByRole('spinbutton',{name:'수색 속력 kn',exact:true}).fill('9');await page.getByRole('button',{name:'구역 확정',exact:true}).click();await page.getByRole('button',{name:'계획 저장',exact:true}).click();assert.equal(await page.getByRole('radio',{name:'기존 계획 갱신',exact:true}).isChecked(),true);await dialog().getByRole('button',{name:'저장',exact:true}).click();await row(id).waitFor();assert.equal((await entries())[0].revision,3);assert.equal((await entries()).length,1);
  await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).click();const saved=(await result()).plan;await page.reload();await page.waitForFunction(id=>window.qaMapProps?.searchArea?.getTrack()?.plan?.id===id,id);assert.deepEqual((await result()).plan.waypoints,saved.waypoints);assert.equal((await result()).plan.settings.speedKn,9);assert.equal(await page.evaluate(()=>window.qaGps.length),0);assert.equal(await page.getByRole('button',{name:'수정',exact:true}).count(),1);
@@ -51,12 +54,12 @@ try { for(const engine of (process.env.QA_ENGINE ? [process.env.QA_ENGINE] : ['l
  // Clear only the isolated QA active pointer: saved records remain accessible
  // through the search menu even when no area is restored after reload.
  await page.evaluate(async()=>{const {SEARCH_PLAN_DB}=await import('/src/services/searchPlanRepository.ts');await new Promise((resolve,reject)=>{const r=indexedDB.open(SEARCH_PLAN_DB);r.onsuccess=()=>{const db=r.result,tx=db.transaction('meta','readwrite');tx.objectStore('meta').delete('active');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};});});
- await page.reload();await page.waitForFunction(()=>!!window.qaMapProps);await page.getByRole('button',{name:'수색지원',exact:true}).click();await page.getByRole('button',{name:'수색기록함',exact:true}).click();await row(id).waitFor();await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await dialog().waitFor({state:'hidden'});assert.equal((await result()).plan.id,id);assert.equal(await page.evaluate(()=>window.qaGps.length),0);
+ await page.reload();await page.waitForFunction(()=>!!window.qaMapProps);await page.getByRole('button',{name:'수색지원',exact:true}).click();await openSearchRecordManagement(page);await row(id).waitFor();await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await dialog().waitFor({state:'hidden'});assert.equal((await result()).plan.id,id);assert.equal(await page.evaluate(()=>window.qaGps.length),0);
  if(engine==='leaflet'&&width===390){
   const beforeQuota=await entries();await page.getByRole('button',{name:'계획 저장',exact:true}).click();await page.getByRole('radio',{name:'새 계획으로 저장',exact:true}).check();
   await page.evaluate(()=>{window.qaOriginalAdd=IDBObjectStore.prototype.add;IDBObjectStore.prototype.add=function(...args){if(this.name==='summaries')throw new DOMException('QA quota','QuotaExceededError');return window.qaOriginalAdd.apply(this,args);};});
   await dialog().getByRole('button',{name:'저장',exact:true}).click();await page.getByRole('alert').filter({hasText:'저장 공간이 부족'}).waitFor();await page.evaluate(()=>{IDBObjectStore.prototype.add=window.qaOriginalAdd;});assert.deepEqual(await entries(),beforeQuota);assert.equal((await result()).plan.id,id);await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).click();
-  await page.getByRole('spinbutton',{name:'수색 속력 kn',exact:true}).fill('');await page.getByRole('button',{name:'수색기록함',exact:true}).click();acceptDialog=false;await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).waitFor();assert.equal((await result()).status,'incomplete');acceptDialog=true;await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await dialog().waitFor({state:'hidden'});assert.equal((await result()).status,'ready');
+  await page.getByRole('spinbutton',{name:'수색 속력 kn',exact:true}).fill('');await openSearchRecordManagement(page);acceptDialog=false;await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).waitFor();assert.equal((await result()).status,'incomplete');acceptDialog=true;await row(id).getByRole('button',{name:'불러오기',exact:true}).click();await dialog().waitFor({state:'hidden'});assert.equal((await result()).status,'ready');
   // Delay a real saved-record read across a new editor action. The late
   // startup restore must never overwrite the new unconfirmed plan.
   await page.route('**/src/services/searchPlanRepository.ts*',async r=>{const response=await r.fetch(),body=await response.text();await r.fulfill({response,body:body+'\nconst qaGet=searchPlanRepository.get;let qaDelayed=false;searchPlanRepository.get=async(...args)=>{if(!qaDelayed){qaDelayed=true;await new Promise(resolve=>window.qaResolveAuto=resolve);}return qaGet(...args);};'});});

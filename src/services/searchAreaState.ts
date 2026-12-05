@@ -1,12 +1,13 @@
 import {createSearchPlan,isSearchCoordinate,normalizeSearchBearing,searchPlanFromCorners,validSearchPlan,type SearchCoordinate,type SearchDrag,type SearchMethod,type SearchPlan} from './searchAreaGeometry.ts';
 import {EMPTY_SEARCH_TRACK_INPUTS,generateSearchTrack,type SearchTrackInputs,type SearchTrackResult} from './searchTracks.ts';
 import {searchAreaSnapshot,validatedTrackSnapshot} from './searchPlanRecord.ts';
-export interface SearchAreaState {menuOpen:boolean;editing:boolean;method:SearchMethod|null;anchor:SearchCoordinate|null;draft:SearchPlan|null;confirmed:SearchPlan|null;error:string;focusRevision:number}
+export interface SearchAreaState {menuOpen:boolean;editing:boolean;method:SearchMethod|null;anchor:SearchCoordinate|null;draft:SearchPlan|null;confirmed:SearchPlan|null;error:string;focusRevision:number;coordinateInputOpen:boolean;mobDraftPending:boolean}
 export function createSearchAreaController(options:{now?:()=>string;id?:()=>string}={}){
-  let state:SearchAreaState={menuOpen:false,editing:false,method:null,anchor:null,draft:null,confirmed:null,error:'',focusRevision:0};
+  let state:SearchAreaState={menuOpen:false,editing:false,method:null,anchor:null,draft:null,confirmed:null,error:'',focusRevision:0,coordinateInputOpen:false,mobDraftPending:false};
   let preview:SearchPlan|null=null;
   let previewInputs:SearchTrackInputs|null=null,previewInputsAt:string|null=null;
   let inputs={...EMPTY_SEARCH_TRACK_INPUTS},draftInputs:SearchTrackInputs|null=null,inputsAt:string|null=null,draftInputsAt:string|null=null;
+  let mobDraft:{state:SearchAreaState;inputs:SearchTrackInputs;draftInputs:SearchTrackInputs|null;inputsAt:string|null;draftInputsAt:string|null}|null=null;
   const trackListeners=new Set<()=>void>();
   let cachedArea:SearchPlan|null|undefined,cachedInputs:SearchTrackInputs|undefined,cachedAt:string|null|undefined,cachedTrack:SearchTrackResult;
   const now=options.now??(()=>new Date().toISOString());
@@ -25,15 +26,32 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
     if(delta===0)return null;
     return {...selected,directionDeg:String(normalizeSearchBearing(direction+delta))};
   };
-  const cancel=()=>{draftInputs=null;draftInputsAt=null;publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,error:''});};
+  const cancel=()=>{draftInputs=null;draftInputsAt=null;publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,error:'',coordinateInputOpen:false});};
   return {
     getSnapshot:()=>state,
     subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
+    setCoordinateInputOpen(value:boolean){if(state.coordinateInputOpen!==value)publish({...state,coordinateInputOpen:value});},
+    // Covering the workspace is not cancelling its draft. A new snapshot still
+    // invalidates a delayed plan-to-GPS intent, without applying edit buffers.
+    suspendForModal(){publish({...state,menuOpen:false});},
+    suspendForMob(){
+      if(mobDraft)return;
+      // Invalidate delayed plan-to-GPS start intents without touching sent sharing requests.
+      if(!state.editing&&!state.coordinateInputOpen){publish({...state,menuOpen:false});return;}
+      mobDraft={state:{...state,draft:preview??state.draft},inputs,draftInputs:previewInputs??draftInputs,inputsAt,draftInputsAt:previewInputs?previewInputsAt:draftInputsAt};
+      draftInputs=null;draftInputsAt=null;
+      publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,error:'',coordinateInputOpen:false,mobDraftPending:true});
+    },
+    resolveMobDraft(restore:boolean){
+      if(!mobDraft)return;const saved=mobDraft;mobDraft=null;
+      if(restore){inputs=saved.inputs;inputsAt=saved.inputsAt;draftInputs=saved.draftInputs;draftInputsAt=saved.draftInputsAt;publish({...saved.state,menuOpen:false,mobDraftPending:false,focusRevision:state.focusRevision+1});}
+      else publish({...state,coordinateInputOpen:false,mobDraftPending:false});
+    },
     getInputs:()=>previewInputs??draftInputs??inputs,
     restore(value:unknown,options:{focus?:boolean}={}){
       const plan=validatedTrackSnapshot(value);if(!plan)return false;
       inputs={spacingNm:String(plan.settings.spacingNm),directionDeg:String(plan.settings.directionDeg),speedKn:String(plan.settings.speedKn)};inputsAt=plan.updatedAt;draftInputs=null;draftInputsAt=null;
-      publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,confirmed:searchAreaSnapshot(plan),error:'',focusRevision:state.focusRevision+(options.focus===false?0:1)});return true;
+      publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,confirmed:searchAreaSnapshot(plan),error:'',coordinateInputOpen:false,focusRevision:state.focusRevision+(options.focus===false?0:1)});return true;
     },
     subscribeTrack(fn:()=>void){trackListeners.add(fn);return()=>{trackListeners.delete(fn);};},
     getTrack:()=>{
@@ -53,7 +71,8 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
     subscribePreview(fn:()=>void){liveListeners.add(fn);return()=>{liveListeners.delete(fn);};},
     openMenu(){if(!state.menuOpen)publish({...state,menuOpen:true});},
     closeMenu(){if(state.menuOpen)publish({...state,menuOpen:false});},
-    start(method:SearchMethod){beginInputs();publish({...state,menuOpen:false,editing:true,method,anchor:null,draft:null,error:''});},
+    focus(){if(currentArea())publish({...state,focusRevision:state.focusRevision+1});},
+    start(method:SearchMethod){if(mobDraft)return;beginInputs();publish({...state,menuOpen:false,editing:true,method,anchor:null,draft:null,error:'',coordinateInputOpen:false});},
     select(lat:number,lng:number){
       if(!state.editing||state.draft||!isSearchCoordinate({lat,lng}))return;
       const at=(options.now??(()=>new Date().toISOString()))();
@@ -74,7 +93,7 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
     },
     confirm(){if(preview||!validSearchPlan(state.draft))return;inputs=draftInputs??inputs;inputsAt=draftInputsAt??inputsAt;draftInputs=null;draftInputsAt=null;publish({...state,editing:false,anchor:null,method:null,draft:null,confirmed:{...state.draft,confirmed:true,updatedAt:now()},error:''});},
     edit(){if(state.confirmed){beginInputs();publish({...state,menuOpen:false,editing:true,method:state.confirmed.method,anchor:null,draft:{...state.confirmed,confirmed:false},error:''});}},
-    reset(){if(state.editing)publish({...state,anchor:null,draft:null,error:''});},
+    reset(){if(state.editing)publish({...state,anchor:null,draft:null,error:'',coordinateInputOpen:false});},
     cancel,
     leave:cancel,
   };

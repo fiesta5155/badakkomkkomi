@@ -1,3 +1,5 @@
+import {openSearchRecordManagement} from './browserSearchSettings.mjs';
+import {installSearchConfirmations} from './browserSearchConfirmations.mjs';
 // Planned search tracks: real Leaflet, synthetic Kakao/GPS/Firebase; no production writes.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +15,7 @@ try { for(const engine of (process.env.QA_ENGINE ? [process.env.QA_ENGINE] : ['l
    window.qaEngine=engine;window.qaGps=[];
    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,fail,options){window.qaGps.push({ok,fail,options});},watchPosition(ok,fail,options){const watches=window.qaWatches??=[];const id=watches.length;watches.push({ok,fail,options,active:true});return id;},clearWatch(id){window.qaWatches[id].active=false;}}});
  },engine);
+ await installSearchConfirmations(page,()=>acceptDialog);
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.fallback():r.abort());
  await page.route('**/src/main.tsx*',r=>r.fulfill({contentType:'application/javascript',body:fixture.replace('React.createElement(App)', 'React.createElement(React.StrictMode,null,React.createElement(App))')}));
  await page.route('**/src/components/MapView.tsx*',r=>r.fulfill({contentType:'application/javascript',body:mapView}));
@@ -45,7 +48,7 @@ try { for(const engine of (process.env.QA_ENGINE ? [process.env.QA_ENGINE] : ['l
  await page.reload();await page.getByRole('button',{name:'기록 복구',exact:true}).waitFor();assert.equal(await liveWatches(),0);await page.getByRole('button',{name:'기록 복구',exact:true}).click();await page.getByRole('button',{name:'기록 재개',exact:true}).waitFor();assert.equal((await get()).session.status,'interrupted',JSON.stringify(await get()));assert.equal(await liveWatches(),0);await page.getByRole('button',{name:'기록 재개',exact:true}).click();await page.waitForFunction(()=>window.qaWatches?.some(w=>w.active));await fix(34.85);await page.clock.runFor(1000);await fix(34.8501);await page.clock.runFor(80);assert.equal((await render()).length,4);
  acceptDialog=false;await page.getByRole('button',{name:'기록 종료',exact:true}).click();assert.equal((await get()).session.status,'recording');acceptDialog=true;await page.getByRole('button',{name:'기록 종료',exact:true}).click();await page.waitForFunction(()=>window.qaMapProps.searchGps.getSnapshot().session.status==='completed'&&!window.qaMapProps.searchGps.getSnapshot().busy);assert.equal(await liveWatches(),0);assert.equal((await get()).error,'');
  await page.screenshot({path:'.dev/docs/search-gps-stage4-4/'+engine+'-'+width+'-completed.png'});
- await page.getByRole('button',{name:'수색기록함',exact:true}).click();await page.getByRole('button',{name:'GPS 기록',exact:true}).first().click();await page.locator('[data-gps-session-id]').waitFor();await page.getByRole('checkbox',{name:'회차 1 선택',exact:true}).check();
+ await openSearchRecordManagement(page);await page.getByRole('button',{name:'GPS 기록',exact:true}).first().click();await page.locator('[data-gps-session-id]').waitFor();await page.getByRole('checkbox',{name:'회차 1 선택',exact:true}).check();
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'선택 회차 반출',exact:true}).click();const downloaded=await download,{readFile}=await import('node:fs/promises');const actual=JSON.parse(await readFile(await downloaded.path(),'utf8'));assert.equal(actual.features[0].geometry.type,'MultiLineString');assert.equal(actual.features[0].geometry.coordinates.length,4);assert.equal(actual.features[0].properties.session_id,sessionId);
  await page.getByRole('button',{name:'계획 목록',exact:true}).click();await page.getByRole('checkbox',{name:/전체 선택/}).check();const zipDownload=page.waitForEvent('download');await page.getByRole('button',{name:'ZIP 반출',exact:true}).click();const zip=await zipDownload;await zip.saveAs('.dev/docs/search-gps-stage4-4/'+engine+'-'+width+'.zip');const {unzipSync,strFromU8}=await import('fflate'),files=unzipSync(await readFile(await zip.path()));assert.equal(Object.keys(files).length,4);assert.equal(JSON.parse(strFromU8(files['actual_tracks.geojson'])).features.length,1);
  await page.getByRole('button',{name:'삭제',exact:true}).click();await page.getByRole('alert').filter({hasText:'연결된 GPS 기록'}).waitFor();assert.equal(await page.locator('[data-search-record-id]').count(),1);await page.getByRole('button',{name:'수색기록함 닫기',exact:true}).click();

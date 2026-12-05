@@ -70,6 +70,7 @@ interface LayerControlModalProps {
   onToggleHazardInformation: () => void;
   onOpenNavigationalWarnings?: () => void;
   onOpenRockDocking?: () => void;
+  onManageSearchRecords?:()=>void;
   historyVisible?: boolean;
   onToggleHistory?: () => void;
   historyControls?: ReactNode;
@@ -184,7 +185,7 @@ export function LayerControlModal({
   onToggleHazardInformation,
   onOpenNavigationalWarnings,
   onOpenRockDocking,
-  rockDockingCount, historyVisible, onToggleHistory, historyControls, historyCount,
+  rockDockingCount, historyVisible, onToggleHistory, historyControls, historyCount,onManageSearchRecords,
   portNamesVisible,
   portNamesCount,
   onTogglePortNames,
@@ -1026,7 +1027,7 @@ export function LayerControlModal({
             layers={draftLayers} onToggleLayer={handleToggleMapInformation}
             showHazardInformation={showHazardInformation} onToggleHazardInformation={onToggleHazardInformation}
             onOpenNavigationalWarnings={onOpenNavigationalWarnings}
-            onOpenRockDocking={onOpenRockDocking} rockDockingCount={rockDockingCount} historyVisible={historyVisible} onToggleHistory={onToggleHistory} historyControls={historyControls} historyCount={historyCount}
+            onOpenRockDocking={onOpenRockDocking} rockDockingCount={rockDockingCount} onManageSearchRecords={onManageSearchRecords} historyVisible={historyVisible} onToggleHistory={onToggleHistory} historyControls={historyControls} historyCount={historyCount}
             portNamesVisible={portNamesVisible} portNamesCount={portNamesCount} onTogglePortNames={onTogglePortNames}
             permitVisible={permitVisible} permitCount={permitCount} onTogglePermits={onTogglePermits}
             showPorpoiseLayer={showPorpoiseLayer} onTogglePorpoiseLayer={onTogglePorpoiseLayer}
@@ -1040,6 +1041,7 @@ export function LayerControlModal({
              ================================================================ */}
           {detailed && activeTab === 'list' && (
             <div className="space-y-3">
+              {onManageSearchRecords && <button type="button" onClick={onManageSearchRecords} className="min-h-11 w-full rounded-2xl border border-sky-200 bg-white px-3.5 text-left text-sm font-black text-[#003360] hover:bg-sky-50">수색이력</button>}
               {/* 상단 빠른 파일 등록 & 실무 샘플 원클릭 테스트 바 */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300 bg-[#f0f9ff] p-3">
                 <div className="text-xs text-[#003360]">

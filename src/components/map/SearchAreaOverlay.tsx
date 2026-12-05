@@ -1,5 +1,5 @@
 import {useEffect,useRef,useSyncExternalStore} from 'react';
-import {dragSearchPlan,isSearchCoordinate,type SearchCoordinate,type SearchDrag,type SearchPlan} from '../../services/searchAreaGeometry';
+import {createSearchResizeSnapState,dragSearchPlanWithSnap,isSearchCoordinate,type SearchCoordinate,type SearchDrag,type SearchPlan,type SearchResizeSnapState} from '../../services/searchAreaGeometry';
 import type {SearchAreaController} from '../../services/searchAreaState';
 export interface SearchAreaMapAdapter {
   project(point:SearchCoordinate):{x:number;y:number};
@@ -7,6 +7,7 @@ export interface SearchAreaMapAdapter {
   subscribe(draw:()=>void):()=>void;
   lock():()=>void;
   fit(plan:SearchPlan):void;
+  fitRectangle?(corners:readonly SearchCoordinate[]):void;
 }
 // The same SVG editor is projected by each SDK. Pixel positions are disposable;
 // only metric geographic plans leave this component. No React root update per move.
@@ -22,7 +23,7 @@ export function SearchAreaOverlay({controller,adapter}:{controller:SearchAreaCon
   },[adapter,state.draft,state.confirmed,state.focusRevision]);
   useEffect(()=>{
     const root=svg.current;if(!root)return;
-    type Drag={id:number;action:SearchDrag;start:SearchCoordinate;base:SearchPlan;latest:SearchPlan;unlock:()=>void};
+    type Drag={id:number;action:SearchDrag;start:SearchCoordinate;base:SearchPlan;latest:SearchPlan;snap:SearchResizeSnapState;unlock:()=>void};
     let drag:Drag|null=null,frame=0,pending:{x:number;y:number}|null=null;
     const visible=()=>{const s=controller.getSnapshot();return s.draft??s.confirmed;};
     const draw=(plan:SearchPlan|null=drag?.latest??visible())=>{
@@ -46,7 +47,7 @@ export function SearchAreaOverlay({controller,adapter}:{controller:SearchAreaCon
     const paint=()=>{
       frame=0;if(!drag||!pending)return;
       try{const point=adapter.unproject(pending);if(!isSearchCoordinate(point))return;
-        const next=dragSearchPlan(drag.base,drag.action,drag.start,point);
+        const next=dragSearchPlanWithSnap(drag.base,drag.action,drag.start,point,drag.snap);
         if(next){drag.latest=next;draw(next);controller.preview(next,drag.action);}
       }catch{/* Invalid projection leaves the last valid geographic plan intact. */}
       pending=null;
@@ -67,7 +68,7 @@ export function SearchAreaOverlay({controller,adapter}:{controller:SearchAreaCon
       try{const start=adapter.unproject(local(e));if(!isSearchCoordinate(start))return;
         e.preventDefault();e.stopPropagation();
         const operation:SearchDrag=action==='move'||action==='rotate'?action:Number(action) as 0|1|2|3;
-        drag={id:e.pointerId,action:operation,start,base:s.draft,latest:s.draft,unlock:adapter.lock()};
+        drag={id:e.pointerId,action:operation,start,base:s.draft,latest:s.draft,snap:createSearchResizeSnapState(s.draft),unlock:adapter.lock()};
         root.setPointerCapture(e.pointerId);
       }catch{end(false);}
     };

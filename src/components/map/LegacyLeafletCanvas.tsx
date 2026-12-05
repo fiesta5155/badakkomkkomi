@@ -1,6 +1,8 @@
-import {createPortal} from 'react-dom';
-import {SearchHistoryLabels,type HistoryLabelAdapter} from './SearchHistoryLabels';
-import {EMPTY_SEARCH_HISTORY,SEARCH_HISTORY_LAYER_ID,type SearchHistoryItem} from '../../services/searchHistory';
+import {PerformedAreaOverlay,type PerformedMapEditor} from './PerformedAreaOverlay';
+import type {HistoryGpsTrack} from '../../hooks/usePerformedSearch';
+
+
+import {SEARCH_HISTORY_LAYER_ID,type SearchHistoryRenderable as SearchHistoryItem} from '../../services/searchHistory';
 import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
 import { calculateMobNavigation } from '../../services/mobNavigation';
 import type { SearchAreaController } from '../../services/searchAreaState';
@@ -48,6 +50,8 @@ import {
 export interface LegacyLeafletCanvasProps {
   searchGps?: SearchGpsRecorder | null;
   searchArea?: SearchAreaController | null;
+  performedEditor?:PerformedMapEditor|null;
+  historyGpsTracks?:readonly HistoryGpsTrack[];
   searchEditing?: boolean;
   permitFocus?: PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
@@ -413,6 +417,17 @@ const RockDockingMarker = memo(function RockDockingMarker({ point, onSelect }: {
 });
 
 function LeafletSearchGps({controller}:{controller:SearchGpsRecorder}){const map=useMap();useEffect(()=>{const pane=map.getPane('bada-search-gps')??map.createPane('bada-search-gps');pane.style.zIndex=String(SEARCH_MAP_LAYERS.actualGps);pane.style.pointerEvents='none';let previous:ReturnType<typeof controller.getDisplayTracks>|null=null;const lines:L.Polyline[]=[],update=()=>{const tracks=controller.getDisplayTracks();if(previous===tracks)return;previous=tracks;const paths=tracks.flatMap(track=>track.paths.map(path=>({track,path})));while(lines.length>paths.length)lines.pop()?.remove();paths.forEach(({track,path},i)=>{const points=path.map(p=>[p.lat,p.lng] as [number,number]),style={color:track.color,weight:2,dashArray:track.dash??undefined};if(lines[i]){lines[i].setLatLngs(points);lines[i].setStyle(style);}else lines[i]=L.polyline(points,{...style,pane:'bada-search-gps',interactive:false,className:'search-actual-gps'}).addTo(map);const node=lines[i].getElement();if(node){node.setAttribute('data-session-id',track.sessionId);node.setAttribute('data-session-label',track.label);}lines[i].bringToFront();});};const stop=controller.subscribe(update);update();return()=>{stop();lines.forEach(line=>line.remove());};},[controller,map]);return null;}
+function useLeafletSearchAdapter(){const map=useMap();
+  const adapter=useMemo<SearchAreaMapAdapter>(()=>({
+    fitRectangle:corners=>{map.invalidateSize({pan:false});map.fitBounds(corners.map(p=>[p.lat,p.lng] as [number,number]),{animate:false,paddingTopLeft:[40,180],paddingBottomRight:[40,280],maxZoom:18});},
+    project:p=>map.latLngToContainerPoint([p.lat,p.lng]),
+    unproject:p=>{const point=map.containerPointToLatLng([p.x,p.y]);return{lat:point.lat,lng:point.lng};},
+    subscribe:draw=>{map.on('move zoom resize viewreset',draw);return()=>{map.off('move zoom resize viewreset',draw);};},
+    lock:()=>{map.stop();const handlers=[map.dragging,map.touchZoom,map.doubleClickZoom,map.scrollWheelZoom,map.boxZoom,map.keyboard];const enabled=handlers.filter(h=>h.enabled());enabled.forEach(h=>h.disable());return()=>enabled.forEach(h=>h.enable());},
+    fit:plan=>{map.invalidateSize({pan:false});const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.fitBounds(plan.corners.map(p=>[p.lat,p.lng] as [number,number]),{animate:false,paddingTopLeft:[38,210],paddingBottomRight:[48,Math.min(window.innerHeight*.6,Math.max(190,Math.ceil(window.innerHeight*.35)+44)+dock)],maxZoom:17});},
+  }),[map]);
+return adapter;}
+function LeafletPerformed({editor,tracks}:{editor:PerformedMapEditor|null;tracks:readonly HistoryGpsTrack[]}){const adapter=useLeafletSearchAdapter();return <PerformedAreaOverlay adapter={adapter} editor={editor} tracks={tracks}/>;}
 function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps?:SearchGpsRecorder|null}){
   const map=useMap();
   useEffect(()=>{
@@ -428,20 +443,13 @@ function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps
     },path=>{const points=path.map(p=>[p.lat,p.lng] as [number,number]);outline.setLatLngs(points);track.setLatLngs(points);},gps);
     return()=>{unsubscribe();area.remove();outline.remove();track.remove();basis?.remove();};
   },[controller,map,gps]);
-  const adapter=useMemo<SearchAreaMapAdapter>(()=>({
-    project:p=>map.latLngToContainerPoint([p.lat,p.lng]),
-    unproject:p=>{const point=map.containerPointToLatLng([p.x,p.y]);return{lat:point.lat,lng:point.lng};},
-    subscribe:draw=>{map.on('move zoom resize viewreset',draw);return()=>{map.off('move zoom resize viewreset',draw);};},
-    lock:()=>{map.stop();const handlers=[map.dragging,map.touchZoom,map.doubleClickZoom,map.scrollWheelZoom,map.boxZoom,map.keyboard];const enabled=handlers.filter(h=>h.enabled());enabled.forEach(h=>h.disable());return()=>enabled.forEach(h=>h.enable());},
-    fit:plan=>{map.invalidateSize({pan:false});map.fitBounds(plan.corners.map(p=>[p.lat,p.lng] as [number,number]),{animate:false,paddingTopLeft:[38,210],paddingBottomRight:[48,Math.max(190,Math.ceil(window.innerHeight*.35)+44)],maxZoom:17});},
-  }),[map]);
+  const adapter=useLeafletSearchAdapter();
   return <SearchAreaOverlay controller={controller} adapter={adapter}/>;
 }
 
-function LeafletHistoryLabels({items}:{items:readonly SearchHistoryItem[]}){const map=useMap();const [pane]=useState(()=>{const p=map.getPane('bada-search-history-labels')??map.createPane('bada-search-history-labels');p.style.zIndex='405';p.style.pointerEvents='none';return p;});const adapter=useMemo<HistoryLabelAdapter>(()=>({project:p=>map.latLngToContainerPoint([p.lat,p.lng]),offset:()=>map.containerPointToLayerPoint([0,0]),size:()=>{const s=map.getSize();return{width:s.x,height:s.y};},subscribe:fn=>{map.on('move zoom resize',fn);return()=>{map.off('move zoom resize',fn);};}}),[map]);return createPortal(<SearchHistoryLabels items={items} adapter={adapter}/>,pane);}
 export function LegacyLeafletCanvas({
   searchGps = null,
-  searchArea = null,
+  searchArea = null, performedEditor=null, historyGpsTracks=[],
   searchEditing = false,
   permitFocus,
   onSelectPermit,
@@ -450,7 +458,7 @@ export function LegacyLeafletCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, searchHistoryItems=EMPTY_SEARCH_HISTORY,
+  onSelectWarning, onSelectHistory,
   baseMapType,
   overlayMapTypes,
   activeMainTab,
@@ -495,7 +503,7 @@ export function LegacyLeafletCanvas({
   zoomStepTrigger,
   isMapFocused,
 }: LegacyLeafletCanvasProps) {
-  const mapPicking=mobState.selecting||searchEditing;
+  const mapPicking=mobState.selecting||searchEditing||!!performedEditor;
   const historyClick=useRef({blocked:false,onSelectHistory});
   useLayoutEffect(()=>{historyClick.current={blocked:isMapFocused||mapPicking||isPorpoiseAddMode||isReportPickMode,onSelectHistory};},[isMapFocused,mapPicking,isPorpoiseAddMode,isReportPickMode,onSelectHistory]);
   const mobIcons = useMemo(() => [false,true].map(temporary => { const spec=buildMobMarkerSpec(temporary);return L.divIcon({className:'mob-map-marker',html:spec.html,iconSize:[spec.width,spec.height],iconAnchor:[spec.anchorX,spec.anchorY]}); }), []);
@@ -575,7 +583,7 @@ export function LegacyLeafletCanvas({
         isPorpoiseAddMode={isPorpoiseAddMode}
         isReportPickMode={isReportPickMode || mapPicking}
         onMapClickForPorpoise={onMapClickForPorpoise}
-        onMapClickForReport={searchEditing ? (lat,lng)=>searchArea?.select(lat,lng) : mobState.selecting ? (onMapClickForMob ?? (() => {})) : onMapClickForReport}
+        onMapClickForReport={performedEditor ? (lat,lng)=>performedEditor.onPick({lat,lng}) : searchEditing ? (lat,lng)=>searchArea?.select(lat,lng) : mobState.selecting ? (onMapClickForMob ?? (() => {})) : onMapClickForReport}
         onMapClickForRoute={onMapClickForRoute}
         onUpdateWeatherCoords={onUpdateWeatherCoords}
         onZoomChange={setCurrentZoom}
@@ -587,8 +595,8 @@ export function LegacyLeafletCanvas({
         routeBoundsPositions={polylinePositions}
       />
 
+      {!isMapFocused&&activeMainTab==='notebook'&&(performedEditor||historyGpsTracks.length>0)&&<LeafletPerformed editor={performedEditor} tracks={historyGpsTracks}/>}
       {searchGps&&activeMainTab==='notebook'&&<LeafletSearchGps controller={searchGps}/>}
-      {!isMapFocused&&activeMainTab==='notebook'&&searchHistoryItems.length>0&&<LeafletHistoryLabels items={searchHistoryItems}/>}
       {searchArea && !isMapFocused && activeMainTab === 'notebook' && <LeafletSearchArea controller={searchArea} gps={searchGps}/>}
       <PermitBoundsEffect target={activeMainTab === 'notebook' ? permitFocus : null} />
       <PermitBoundsEffect target={activeMainTab === 'notebook' ? warningFocus : null} />

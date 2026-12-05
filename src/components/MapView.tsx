@@ -1,4 +1,6 @@
-import {EMPTY_SEARCH_HISTORY,type SearchHistoryItem} from '../services/searchHistory';
+import type {PerformedMapEditor} from './map/PerformedAreaOverlay';
+import type {HistoryGpsTrack} from '../hooks/usePerformedSearch';
+import {EMPTY_SEARCH_HISTORY,type SearchHistoryRenderable as SearchHistoryItem} from '../services/searchHistory';
 import type {SearchGpsRecorder} from '../services/searchGpsRecorder';
 import { EMPTY_MOB_MAP, type MobMapState } from '../services/mobSupport';
 import type { SearchAreaController } from '../services/searchAreaState';
@@ -80,6 +82,8 @@ interface UserGpsLocation {
 export interface MapViewProps {
   searchGps?: SearchGpsRecorder | null;
   searchArea?: SearchAreaController | null;
+  performedEditor?:PerformedMapEditor|null;
+  historyGpsTracks?:readonly HistoryGpsTrack[];
   searchEditing?: boolean;
   permitFocus?: import('../services/activityPermitModel').PermitMapFocus | null;
   onSelectPermit?: (id: string) => void;
@@ -150,7 +154,7 @@ export interface MapViewProps {
 
 export function MapView({
   searchGps = null,
-  searchArea = null,
+  searchArea = null, performedEditor=null, historyGpsTracks=[],
   searchEditing = false,
   permitFocus,
   onSelectPermit,
@@ -404,6 +408,7 @@ export function MapView({
         <KakaoMapCanvas
           searchGps={searchGps}
           searchArea={searchArea}
+          performedEditor={performedEditor} historyGpsTracks={historyGpsTracks}
           searchEditing={searchEditing}
           mobState={mobState}
           onMapClickForMob={onMapClickForMob}
@@ -473,6 +478,7 @@ export function MapView({
           <LegacyLeafletCanvas
             searchGps={searchGps}
           searchArea={searchArea}
+          performedEditor={performedEditor} historyGpsTracks={historyGpsTracks}
             searchEditing={searchEditing}
             mobState={mobState}
             onMapClickForMob={onMapClickForMob}
