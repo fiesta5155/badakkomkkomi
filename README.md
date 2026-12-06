@@ -334,7 +334,7 @@ GeoJSON은 WGS84 `[경도, 위도]`이며 Polygon 외곽은 반시계 방향의 
 
 - [src/services/searchGpsModel.ts](src/services/searchGpsModel.ts): GPS 회차·품질·중단 구간·거리 검증 및 연속 구간 분리
 - [src/services/sharedSearchHistoryModel.ts](src/services/sharedSearchHistoryModel.ts): 직원 공용 수색이력 스키마·공유 전 검증·결정적 ID
-- [src/services/sharedSearchHistoryService.ts](src/services/sharedSearchHistoryService.ts): 승인 조회·공유본 트랜잭션·revision·재시도·삭제 표식
+- [src/services/sharedSearchHistoryService.ts](src/services/sharedSearchHistoryService.ts): Google 로그인·본인 프로필 및 기존 calendarAdmins 기반 권한 판별, 공유본 트랜잭션·revision·재시도·삭제 표식
 - [src/services/searchHistoryMapModel.ts](src/services/searchHistoryMapModel.ts): 가짜 계획·세션 없이 로컬·공용 지도 모델 변환, 정확한 원본/구역 중복 처리와 선박·출처 필터
 - [src/services/searchRecordManagement.ts](src/services/searchRecordManagement.ts): 지도 기록에서 검증 가능한 로컬 관리 링크만 선택하며 공용 원본 ID로 로컬 기록을 추정하지 않음
 - [src/services/sharedSearchMapStore.ts](src/services/sharedSearchMapStore.ts): 계정별 메모리 전용 공용 지도 조회 상태, OFF/계정 변경 응답 무효화, 마지막 정상 조회 및 오류 구분

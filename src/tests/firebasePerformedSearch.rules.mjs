@@ -40,8 +40,8 @@ it('trusted existing admin edits another author without changing ownership, retr
  await assertFails(updateDoc(doc(a,col,id()),{authorUid:'calendarAdmin',revision:3,updatedByUid:'calendarAdmin',lastOperationId:crypto.randomUUID(),updatedAt:serverTimestamp()}));await assertFails(setDoc(doc(a,col,performedSharedId('owner','00000000-0000-4000-8000-000000000009')),{...raw(),recordId:'00000000-0000-4000-8000-000000000009',updatedByUid:'calendarAdmin'}));
  await writePerformedShare(a,{...update,input:changed,expected:changed,action:'delete',operationId:crypto.randomUUID()});assert.equal((await listPerformedShares(a,'calendarAdmin')).records.length,0);await assertFails(deleteDoc(doc(a,col,id())));
 });
-it('account switching cannot replay another actor command, and performed access does not relax legacy collections',async()=>{
- const c=command();await writePerformedShare(db('owner'),c);await assert.rejects(writePerformedShare(db('other'),c));await assertFails(getDocs(collection(db('other'),'sharedSearchHistories')));await assertFails(setDoc(doc(db('other'),'searchHistoryMembers','other'),{enabled:true,role:'admin'}));
+it('account switching cannot replay another actor command; both search collections use login without client admin grants',async()=>{
+ const c=command();await writePerformedShare(db('owner'),c);await assert.rejects(writePerformedShare(db('other'),c));await assertSucceeds(getDocs(collection(db('other'),'sharedSearchHistories')));await assertFails(setDoc(doc(db('other'),'searchHistoryMembers','other'),{enabled:true,role:'admin'}));
  const noProfile=db('noProfile');await assertSucceeds(setDoc(doc(noProfile,'users','noProfile'),{uid:'noProfile',realName:'외부',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));await writePerformedShare(noProfile,{...command(),uid:'noProfile'});assert.ok((await listPerformedShares(noProfile,'noProfile')).records.some(r=>r.authorUid==='noProfile'));
 });
 it('bad individual documents are isolated while normal records remain readable',async()=>{

@@ -23,7 +23,7 @@ function SearchShareSession({planId,sessionId=null,disabled=false}:ShareProps){
  const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'공유 요청 실패');}finally{lock.current=false;setBusy(false);}};
  const client=()=>{const c=getFirebaseClient();if(!c||!auth?.user||auth.status!=='ready'||c.auth.currentUser?.uid!==auth.user.uid)throw Error('Google 로그인과 유효한 직원 프로필이 필요합니다.');return{...c,uid:auth.user.uid};};
  const open=()=>run(async()=>{
-  const c=client();if(!await readSearchMembership(c.db,c.uid))throw Error('수색이력 직원 승인이 필요합니다. 관리자에게 승인을 요청하세요.');
+  const c=client();if(!await readSearchMembership(c.db,c.uid))throw Error('공유하려면 Google 로그인과 이름 등록을 완료하세요.');
   const plan=await searchPlanRepository.get(planId),rows=await searchPlanRepository.listGps(planId);
   const existing=await readSharedSearch(c.db,sharedSearchId(c.uid,{sourceType:sessionId?'gps_session':'plan_only',sourcePlanId:planId,sourceSessionId:sessionId}));
   // Validate before offering a vessel choice; only the missing-vessel error is deferred.

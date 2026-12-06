@@ -18,9 +18,9 @@ function SharedManagerSession({auth}:{auth:React.ContextType<typeof FirebaseAuth
  const client=()=>{const c=getFirebaseClient();if(!c||auth?.status!=='ready'||!uid||c.auth.currentUser?.uid!==uid)throw Error('Google 로그인과 직원 프로필이 필요합니다.');return{...c,uid};};
  const active=()=>live.current&&!!uid&&getFirebaseClient()?.auth.currentUser?.uid===uid;
  const clear=()=>{setPage(null);setRole(null);setRecovery(null);setRetry(null);setRecoveryRetry(null);};
- const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn();}catch(e){if(live.current){if(isSharedSearchAccessError(e)){clear();setError('직원 승인 또는 관리자 권한을 확인할 수 없습니다. 다시 로그인하거나 승인을 확인하세요.');}else setError(e instanceof Error&&!('code'in e)?e.message:'요청에 실패했습니다. 네트워크 상태를 확인하고 다시 시도하세요. 이전 조회 결과는 최신 상태가 아닐 수 있습니다.');}}finally{lock.current=false;if(live.current)setBusy(false);}};
+ const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn();}catch(e){if(live.current){if(isSharedSearchAccessError(e)){clear();setError('Google 로그인·계정 정보 또는 해당 작업의 관리자 권한을 확인하세요.');}else setError(e instanceof Error&&!('code'in e)?e.message:'요청에 실패했습니다. 네트워크 상태를 확인하고 다시 시도하세요. 이전 조회 결과는 최신 상태가 아닐 수 있습니다.');}}finally{lock.current=false;if(live.current)setBusy(false);}};
  const load=(afterId?:string)=>run(async()=>{
-  const c=client(),member=await readSearchMembership(c.db,c.uid);if(!member){clear();throw Error('수색이력 직원 승인이 필요합니다.');}
+  const c=client(),member=await readSearchMembership(c.db,c.uid);if(!member){clear();throw Error('공용 조회를 하려면 Google 로그인과 이름 등록을 완료하세요.');}
   const next=await listSharedSearchPage(c.db,afterId);if(!active())return;
   setPage(next);setCursor(afterId);setRole(member);setRetry(null);setNotice('');setRecovery(null);setRecoveryRetry(null);
  });

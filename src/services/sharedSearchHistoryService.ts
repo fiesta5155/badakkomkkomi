@@ -1,6 +1,7 @@
 import {Bytes,DocumentReference,GeoPoint,Timestamp,VectorValue,collection,doc,documentId,getDocFromServer,getDocsFromServer,limit,orderBy,query,runTransaction,serverTimestamp,startAfter,type Firestore} from 'firebase/firestore';
 import {parseSharedSearch,sharedSearchId,sharedSearchPayload,sameSharedSearch,type SharedSearchInput,type SharedSearchHistory} from './sharedSearchHistoryModel.ts';
 import {isSearchPlanId} from './searchPlanRecord.ts';
+import {loadUserProfile} from './userProfileService.ts';
 const online=()=>{if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('오프라인에서는 공용 기록을 조회·게시·갱신·삭제할 수 없습니다.');};
 const sharedChangeListeners=new Set<()=>void>();
 const sharedDeniedListeners=new Set<(uid:string)=>void>();
@@ -9,8 +10,10 @@ function sharedSearchDenied(uid:string){for(const listener of sharedDeniedListen
 export function subscribeSharedSearchChanges(listener:()=>void){sharedChangeListeners.add(listener);return()=>{sharedChangeListeners.delete(listener);};}
 function sharedSearchChanged(){for(const listener of sharedChangeListeners)try{listener();}catch{/* A view cannot fail a committed mutation. */}}
 export async function readSearchMembership(db:Firestore,uid:string):Promise<'staff'|'admin'|null>{
- online();try{const snap=await getDocFromServer(doc(db,'searchHistoryMembers',uid)),p=snap.data();
- const role=p?.enabled===true&&(p.role==='staff'||p.role==='admin')?p.role:null;if(!role)sharedSearchDenied(uid);return role;
+ // Keep the existing role API; "staff" now means an authenticated profile,
+ // not a separate approval document. Administration uses the trusted existing UID registry.
+ online();try{if(!await loadUserProfile(db,uid)){sharedSearchDenied(uid);return null;}
+ const snap=await getDocFromServer(doc(db,'calendarAdmins',uid));return snap.exists()&&snap.data().enabled===true?'admin':'staff';
  }catch(error){if(isSharedSearchAccessError(error))sharedSearchDenied(uid);throw error;}
 }
 export async function readSharedSearch(db:Firestore,id:string){online();const snap=await getDocFromServer(doc(db,'sharedSearchHistories',id));return snap.exists()?parseSharedSearch(id,snap.data()):null;}
@@ -67,8 +70,8 @@ export function canonicalSharedDocument(value:unknown):string{
 export async function sharedDocumentFingerprint(value:unknown){const bytes=new TextEncoder().encode(canonicalSharedDocument(value)),hash=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');}
 export interface InvalidSharedSearch {id:string;reason:string;authorUid:string|null;createdAt:{seconds:number;nanoseconds:number}|null;revision:number|null;fingerprint:string|null;recoverable:boolean;unavailableReason:string|null}
 export interface InvalidSharedSearchPage {documents:InvalidSharedSearch[];validCount:number;invalidCount:number;scannedCount:number;nextCursor:string|null}
-export class SharedSearchAccessError extends Error {readonly code='permission-denied';constructor(){super('수색 관리자 승인이 필요합니다. 권한을 다시 확인하세요.');}}
-async function requireSearchAdmin(db:Firestore,uid:string){if(await readSearchMembership(db,uid)!=='admin')throw new SharedSearchAccessError();}
+export class SharedSearchAccessError extends Error {readonly code='permission-denied';constructor(message='공용 수색이력 접근 권한을 확인하세요. Google 로그인·계정 정보를 확인하세요.'){super(message);}}
+async function requireSearchAdmin(db:Firestore,uid:string){if(await readSearchMembership(db,uid)!=='admin')throw new SharedSearchAccessError('관리자 권한이 필요합니다. 계정 권한을 다시 확인하세요.');}
 export function isSharedSearchAccessError(error:unknown){const code=error&&typeof error==='object'&&'code'in error?String(error.code):'';return code==='permission-denied'||code==='unauthenticated';}
 export async function listInvalidSharedSearch(db:Firestore,uid:string,afterId?:string):Promise<InvalidSharedSearchPage>{
  online();await requireSearchAdmin(db,uid);const snap=await getDocsFromServer(sharedQuery(db,afterId));
@@ -88,10 +91,10 @@ export async function recoverInvalidSharedSearch(db:Firestore,command:SharedSear
  online();const {id,uid,fingerprint,operationId}=command;
  if(!id||id.includes('/')||id.length>1500||!/^[a-f0-9]{64}$/.test(fingerprint)||!isSearchPlanId(operationId))throw Error('복구 요청 식별자를 다시 확인하세요.');
  await requireSearchAdmin(db,uid);
- const ref=doc(db,'sharedSearchHistories',id),marker=doc(db,'sharedSearchHistoryDeletions',id),member=doc(db,'searchHistoryMembers',uid);
+ const ref=doc(db,'sharedSearchHistories',id),marker=doc(db,'sharedSearchHistoryDeletions',id),member=doc(db,'calendarAdmins',uid);
  await runTransaction(db,async tx=>{
   online();const [approval,snap,deleted]=await Promise.all([tx.get(member),tx.get(ref),tx.get(marker)]);
-  if(approval.data()?.enabled!==true||approval.data()?.role!=='admin')throw new SharedSearchAccessError();
+  if(approval.data()?.enabled!==true)throw new SharedSearchAccessError('관리자 권한이 필요합니다. 계정 권한을 다시 확인하세요.');
   if(deleted.exists()){const d=deleted.data();if(!snap.exists()&&d.operationId===operationId&&d.deletedByUid===uid&&d.sourceFingerprint===fingerprint)return;throw Error('다른 복구 요청이 반영되었습니다. 목록을 다시 조회하세요.');}
   if(!snap.exists())throw Error('이미 삭제되었거나 없는 문서입니다. 목록을 다시 조회하세요.');
   if(await sharedDocumentFingerprint(snap.data())!==fingerprint)throw Error('문서가 변경되었습니다. 다시 조회하고 삭제 대상을 확인하세요.');
@@ -107,6 +110,7 @@ export interface SharedSearchCommand {id:string;uid:string;operationId:string;ex
 export async function writeSharedSearch(db:Firestore,command:SharedSearchCommand){
  online();const {id,uid,operationId,expected,action}=command,input=sharedSearchPayload(command.input);
  if(!['publish','update','delete'].includes(action)||!isSearchPlanId(operationId)||sharedSearchId(expected?.authorUid??uid,input)!==id||action==='publish'&&expected||action!=='publish'&&(!expected||expected.id!==id)||action==='delete'&&expected&&!sameSharedSearch(expected,input))throw Error('공유 요청을 다시 확인하세요.');
+ const role=await readSearchMembership(db,uid);if(!role)throw new SharedSearchAccessError();if(expected&&expected.authorUid!==uid&&role!=='admin')throw new SharedSearchAccessError('작성자 또는 관리자만 수정·삭제할 수 있습니다.');
  const ref=doc(db,'sharedSearchHistories',id);
  await runTransaction(db,async tx=>{
   online();const snap=await tx.get(ref),current=snap.exists()?parseSharedSearch(id,snap.data()):null;

@@ -306,25 +306,16 @@ service cloud.firestore {
       }
     }
 
-    // 수색이력 권한은 calendarAdmins와 독립적이다.
+    // 모든 수색 공유는 기존 Google 로그인·프로필과 신뢰된 관리자 UID를 사용한다.
     function searchStaff() {
-      return request.auth != null && isSelf(request.auth.uid)
-        && searchProfile(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-        && searchMember(get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data);
-    }
-    function searchProfile(p) {
-      return p.uid == request.auth.uid && p.realName is string && p.realName.matches('^[가-힣]{2}$');
-    }
-    function searchMember(m) {
-      return m.enabled == true && m.role in ['staff','admin'];
+      return calendarUser();
     }
     function searchEditor() {
       return resource.data.authorUid == request.auth.uid
-        || get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data.role == 'admin';
+        || calendarAdmin();
     }
     function searchAdmin() {
-      return searchStaff()
-        && get(/databases/$(database)/documents/searchHistoryMembers/$(request.auth.uid)).data.role == 'admin';
+      return searchStaff() && calendarAdmin();
     }
     function validSearchDeletion(d,id) {
       return d.keys().hasAll(['schemaVersion','recordId','deletedByUid','deletedAt','operationId','sourceFingerprint'])

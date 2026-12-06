@@ -4,7 +4,7 @@ import {doc,setDoc,getDoc,updateDoc,deleteDoc,writeBatch,Timestamp,serverTimesta
 import {plan} from './sharedSearchFixtures.mjs';import {prepareSharedSearch,sharedSearchId} from '../services/sharedSearchHistoryModel.ts';
 import {listSharedSearchPage,listInvalidSharedSearch,recoverInvalidSharedSearch,sharedDocumentFingerprint,writeSharedSearch} from '../services/sharedSearchHistoryService.ts';
 let env;before(async()=>{assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8085');env=await initializeTestEnvironment({projectId:'demo-bada-profile',firestore:{host:'127.0.0.1',port:8085,rules:fs.readFileSync('firestore.rules','utf8')}});});
-beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{for(const uid of ['owner','other','admin','calendarAdmin']){await setDoc(doc(c.firestore(),'users',uid),{uid,realName:'범진'});await setDoc(doc(c.firestore(),'searchHistoryMembers',uid),{enabled:true,role:uid==='admin'?'admin':'staff'});}await setDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:true});});});after(async()=>env?.cleanup());
+beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{for(const uid of ['owner','other','admin','calendarAdmin','legacyAdmin']){await setDoc(doc(c.firestore(),'users',uid),{uid,realName:'범진'});await setDoc(doc(c.firestore(),'searchHistoryMembers',uid),{enabled:true,role:['admin','legacyAdmin'].includes(uid)?'admin':'staff'});}await setDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:true});await setDoc(doc(c.firestore(),'calendarAdmins','admin'),{enabled:true});});});after(async()=>env?.cleanup());
 const dbFor=uid=>env.authenticatedContext(uid,{firebase:{sign_in_provider:'google.com'}}).firestore();
 const input=()=>prepareSharedSearch(plan(),[],null,'101');
 async function seedGood(n=1){const rows=[];await env.withSecurityRulesDisabled(async c=>{for(let i=1;i<=n;i++){const p={...input(),sourcePlanId:`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`},id=sharedSearchId('owner',p),value={...p,authorUid:'owner',updatedByUid:'owner',revision:1,recordStatus:'published',lastOperationId:crypto.randomUUID(),createdAt:Timestamp.now(),updatedAt:Timestamp.now()};await setDoc(doc(c.firestore(),'sharedSearchHistories',id),value);rows.push({id,value});}});return rows;}
@@ -29,9 +29,9 @@ it('rule-accepted geometry mismatch can be recovered by an admin without parsing
  await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'sharedSearchHistories',id),p));const db=dbFor('admin'),row=(await listInvalidSharedSearch(db,'admin')).documents[0];assert.match(row.reason,/중심/);assert.equal(row.authorUid,'owner');assert.ok(row.createdAt);
  await recoverInvalidSharedSearch(db,await recoveryCommand(db,id));const page=await listSharedSearchPage(db);assert.equal(page.validCount,1);assert.equal(page.invalidCount,0);assert.equal((await getDoc(doc(db,'sharedSearchHistories',id))).exists(),false);assert.equal((await getDoc(doc(db,'sharedSearchHistoryDeletions',id))).data().recordId,id);
 });
-it('staff and calendar-only admins cannot list recovery diagnostics, delete corrupt records, or forge recovery receipts',async()=>{
+it('ordinary users and legacy-only search admins cannot list recovery diagnostics, delete corrupt records, or forge recovery receipts',async()=>{
  await seedBad();const admin=dbFor('admin'),cmd=await recoveryCommand(admin,'corrupt');
- for(const uid of ['owner','other','calendarAdmin']){const db=dbFor(uid);await assert.rejects(listInvalidSharedSearch(db,uid),/관리자/);await assert.rejects(recoverInvalidSharedSearch(db,{...cmd,uid}),/관리자/);await assertFails(getDoc(doc(db,'sharedSearchHistoryDeletions','corrupt')));
+ for(const uid of ['owner','other','legacyAdmin']){const db=dbFor(uid);await assert.rejects(listInvalidSharedSearch(db,uid),/관리자/);await assert.rejects(recoverInvalidSharedSearch(db,{...cmd,uid}),/관리자/);await assertFails(getDoc(doc(db,'sharedSearchHistoryDeletions','corrupt')));
   const batch=writeBatch(db);batch.set(doc(db,'sharedSearchHistoryDeletions','corrupt'),marker({...cmd,uid}));batch.delete(doc(db,'sharedSearchHistories','corrupt'));await assertFails(batch.commit());}
  assert.equal((await getDoc(doc(admin,'sharedSearchHistories','corrupt'))).exists(),true);
 });
@@ -52,10 +52,10 @@ it('lost acknowledgement retries use the same receipt without deleting or recrea
 it('account switching cannot reuse another administrators command or deletion identity',async()=>{
  await seedBad();const cmd=await recoveryCommand(dbFor('admin'),'corrupt');await assertFails(recoverInvalidSharedSearch(dbFor('other'),cmd));assert.equal((await listSharedSearchPage(dbFor('admin'))).invalidCount,1);
 });
-it('revoked administrator approval blocks recovery and ordinary list requests',async()=>{
- await seedBad();const db=dbFor('admin'),cmd=await recoveryCommand(db,'corrupt'),batch=writeBatch(db);batch.set(doc(db,'sharedSearchHistoryDeletions','corrupt'),marker(cmd));batch.delete(doc(db,'sharedSearchHistories','corrupt'));await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'searchHistoryMembers','admin'),{enabled:false}));
+it('revoked administrator authority blocks recovery but preserves ordinary login-based listing',async()=>{
+ await seedBad();const db=dbFor('admin'),cmd=await recoveryCommand(db,'corrupt'),batch=writeBatch(db);batch.set(doc(db,'sharedSearchHistoryDeletions','corrupt'),marker(cmd));batch.delete(doc(db,'sharedSearchHistories','corrupt'));await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'calendarAdmins','admin'),{enabled:false}));
  await assertFails(batch.commit());
- await assert.rejects(recoverInvalidSharedSearch(db,cmd),/관리자/);await assert.rejects(listInvalidSharedSearch(db,'admin'),/관리자/);await assertFails(listSharedSearchPage(db));
+ await assert.rejects(recoverInvalidSharedSearch(db,cmd),/관리자/);await assert.rejects(listInvalidSharedSearch(db,'admin'),/관리자/);assert.equal((await listSharedSearchPage(db)).invalidCount,1);
 });
 it('changed corrupt documents and documents that became valid are never deleted with stale confirmation',async()=>{
  const [good]=await seedGood();await seedBad('corrupt');const db=dbFor('admin'),cmd=await recoveryCommand(db,'corrupt');await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'sharedSearchHistories','corrupt'),{newValue:1}));await assert.rejects(recoverInvalidSharedSearch(db,cmd),/변경/);

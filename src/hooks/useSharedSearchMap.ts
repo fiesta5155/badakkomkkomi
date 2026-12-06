@@ -14,5 +14,5 @@ export function useSharedSearchMap(enabled:boolean){
  useEffect(()=>{const changed=()=>store.connectivityChanged();window.addEventListener('offline',changed);return()=>window.removeEventListener('offline',changed);},[store]);
  // Auth and visibility gate output synchronously, before effects invalidate pending requests.
  const visible=enabled&&uid!==null&&state.uid===uid;
- return visible?{...state,refresh:store.refresh}:{...state,uid,records:NO_SHARED,invalidCount:0,loaded:false,loading:false,fetchedAt:null,stale:false,status:enabled&&!uid?'permission' as const:'idle' as const,error:enabled&&!uid?'Google 로그인과 직원 승인이 필요합니다.':'',refresh:store.refresh};
+ return visible?{...state,refresh:store.refresh}:{...state,uid,records:NO_SHARED,invalidCount:0,loaded:false,loading:false,fetchedAt:null,stale:false,status:enabled&&!uid?'permission' as const:'idle' as const,error:enabled&&!uid?'공용 수색이력을 조회하려면 Google 로그인이 필요합니다.':'',refresh:store.refresh};
 }

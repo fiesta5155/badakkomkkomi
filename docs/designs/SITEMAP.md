@@ -266,7 +266,7 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/services/searchPlanRecord.ts](../../src/services/searchPlanRecord.ts): 버전·좌표·항적 무결성·기록 요약 및 향후 GPS 세션 연결 타입
 - [src/services/searchPlanRepository.ts](../../src/services/searchPlanRepository.ts): 독립 IndexedDB의 원자적 저장과 revision 충돌 방지. v3의 performedAreas는 기존 계획·GPS를 변환하지 않고 명시적으로 확정한 수행구역만 저장
 - [src/services/performedSearchArea.ts](../../src/services/performedSearchArea.ts): 축 정렬 수행 직사각형·GPS 범위 초안·메모 검증 및 로컬/공용 중복 처리
-- [src/services/performedSearchSharing.ts](../../src/services/performedSearchSharing.ts): sharedPerformedSearchAreas는 Google 로그인과 본인 프로필로 조회·등록하며 작성자 또는 기존 calendarAdmins 관리자만 갱신·tombstone 처리. 기존 수색 스냅샷 공유 권한은 유지하고 GPS 원본과 로컬 연결 ID 업로드 금지
+- [src/services/performedSearchSharing.ts](../../src/services/performedSearchSharing.ts): sharedPerformedSearchAreas는 Google 로그인과 본인 프로필로 조회·등록하며 작성자 또는 기존 calendarAdmins 관리자만 갱신·tombstone 처리. 수색 스냅샷 공유에도 동일한 계정 기준을 사용하며 GPS 원본과 로컬 연결 ID 업로드 금지
 - [src/hooks/usePerformedSearch.ts](../../src/hooks/usePerformedSearch.ts): 수행구역 편집·저장·공유 재시도와 계정 격리, 레이어 OFF 시 GPS 표시 해제
 - [src/services/searchPlanExport.ts](../../src/services/searchPlanExport.ts): WGS84 GeoJSON 세 객체와 동종 레이어별 ZIP
 - [src/hooks/useSearchPlanLibrary.ts](../../src/hooks/useSearchPlanLibrary.ts): 저장·복원·기록 관리·지연 응답 보호
@@ -281,7 +281,7 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 
 - [src/services/searchGpsModel.ts](../../src/services/searchGpsModel.ts): 회차 스키마·품질·중단 구간·연속 거리 검증
 - [src/services/sharedSearchHistoryModel.ts](../../src/services/sharedSearchHistoryModel.ts): 공용 수색이력 화이트리스트·구역 검증·결정적 ID
-- [src/services/sharedSearchHistoryService.ts](../../src/services/sharedSearchHistoryService.ts): 독립 직원 승인·게시·갱신·삭제 표식·낙관적 충돌 검증
+- [src/services/sharedSearchHistoryService.ts](../../src/services/sharedSearchHistoryService.ts): 별도 직원 승인 없이 Google 로그인·본인 프로필로 조회·게시하며 작성자 또는 기존 calendarAdmins 관리자만 갱신·삭제. revision·operationId·삭제 표식·불량 문서 복구 검증 유지
 - [src/services/searchHistoryMapModel.ts](../../src/services/searchHistoryMapModel.ts): 회차별 로컬·공용 공통 지도 모델, 원본 식별자와 정확한 꼭짓점 일치 시 중복 제거
 - [src/services/searchRecordManagement.ts](../../src/services/searchRecordManagement.ts): 공용 원본 ID와 이 기기 관리 링크를 구분하고 로컬 계획·회차 연결 검증을 위한 대상을 제공
 - [src/services/sharedSearchMapStore.ts](../../src/services/sharedSearchMapStore.ts): 메모리 전용 조회 상태·계정 격리·세대별 늦은 응답 폐기·오프라인/권한/마지막 정상 자료 상태

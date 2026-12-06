@@ -9,26 +9,28 @@ before(async()=>{assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:808
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{for(const uid of ['owner','other','admin','unapproved','disabled','calendarAdmin','malformed']){
  await setDoc(doc(c.firestore(),'users',uid),{uid,realName:uid==='malformed'?'invalid':'범진',createdAt:Timestamp.now(),updatedAt:Timestamp.now()});
  if(!['unapproved','calendarAdmin'].includes(uid))await setDoc(doc(c.firestore(),'searchHistoryMembers',uid),{enabled:uid!=='disabled',role:uid==='admin'?'admin':'staff'});
- }await setDoc(doc(c.firestore(),'searchHistoryMembers','noProfile'),{enabled:true,role:'staff'});await setDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:true});});});
+ }await setDoc(doc(c.firestore(),'searchHistoryMembers','noProfile'),{enabled:true,role:'staff'});await setDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:true});await setDoc(doc(c.firestore(),'calendarAdmins','admin'),{enabled:true});});});
 after(async()=>env?.cleanup());
 const dbFor=(uid,provider='google.com')=>env.authenticatedContext(uid,{firebase:{sign_in_provider:provider}}).firestore();
 const input=()=>prepareSharedSearch(plan(),[],null,'101');
 const command=(uid='owner',p=input())=>({uid,id:sharedSearchId(uid,p),operationId:crypto.randomUUID(),input:p,expected:null,action:'publish'});
 const raw=(c)=>({...c.input,authorUid:c.uid,updatedByUid:c.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),revision:1,recordStatus:'published',lastOperationId:c.operationId});
-it('denies non-Google, unapproved, disabled, missing/malformed profiles and calendar-only admin',async()=>{
+it('denies anonymous, non-Google and missing/malformed profiles while valid Google users need no staff approval',async()=>{
  const c=command();await writeSharedSearch(dbFor('owner'),c);
- for(const db of [env.unauthenticatedContext().firestore(),dbFor('unapproved'),dbFor('disabled'),dbFor('noProfile'),dbFor('malformed'),dbFor('calendarAdmin'),dbFor('owner','password')]){
+ for(const db of [env.unauthenticatedContext().firestore(),dbFor('noProfile'),dbFor('malformed'),dbFor('owner','password')]){
  await assertFails(getDoc(doc(db,'sharedSearchHistories',c.id)));await assertFails(getDocs(collection(db,'sharedSearchHistories')));await assertFails(setDoc(doc(db,'sharedSearchHistories',c.id),raw(c)));
  }
  assert.equal(await readSearchMembership(dbFor('owner'),'owner'),'staff');
  assert.equal((await listSharedSearch(dbFor('other'))).length,1);
  assert.equal((await listSharedSearch(dbFor('other'),c.id)).length,0);
+ for(const uid of ['unapproved','disabled','calendarAdmin']){await assertSucceeds(getDocs(collection(dbFor(uid),'sharedSearchHistories')));await writeSharedSearch(dbFor(uid),command(uid));}assert.equal(await readSearchMembership(dbFor('calendarAdmin'),'calendarAdmin'),'admin');
 });
-it('staff reads/publishes, only author edits/deletes, independent admin edits/deletes others',async()=>{
+it('ordinary users read/publish, only authors and trusted existing admins edit/tombstone others',async()=>{
  const c=command(),db=dbFor('owner');let row=await writeSharedSearch(db,c);await assertSucceeds(getDoc(doc(dbFor('other'),'sharedSearchHistories',c.id)));
  const update={...c,action:'update',expected:row,input:{...c.input,vessel:'103'},operationId:crypto.randomUUID()};
  await assertFails(writeSharedSearch(dbFor('other'),{...update,uid:'other'}));
  await assertFails(writeSharedSearch(dbFor('other'),{...update,uid:'other',action:'delete',input:row}));
+ const forged={vessel:'103',updatedByUid:'other',updatedAt:serverTimestamp(),revision:2,lastOperationId:crypto.randomUUID()};await assertFails(updateDoc(doc(dbFor('other'),'sharedSearchHistories',c.id),forged));await assertFails(updateDoc(doc(dbFor('other'),'sharedSearchHistories',c.id),{...forged,recordStatus:'deleted'}));
  row=await assertSucceeds(writeSharedSearch(dbFor('admin'),{...update,uid:'admin'}));assert.equal(row.updatedByUid,'admin');
  await assert.rejects(writeSharedSearch(db,{...update,operationId:crypto.randomUUID()}),/변경/);
  await assertSucceeds(writeSharedSearch(dbFor('admin'),{...update,uid:'admin',expected:row,input:row,action:'delete',operationId:crypto.randomUUID()}));
@@ -51,10 +53,16 @@ it('same session publish/retry yields one document, stale update conflicts and t
  await assert.rejects(writeSharedSearch(db,c),/삭제/);await assertFails(setDoc(doc(db,'sharedSearchHistories',c.id),raw(c)));
  assert.equal(s.status,'completed');assert.equal(p.revision,1);
 });
-it('failed publish retry succeeds with identical command after approval is restored',async()=>{
- const db=dbFor('unapproved'),c=command('unapproved');await assertFails(writeSharedSearch(db,c));
- await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'searchHistoryMembers','unapproved'),{enabled:true,role:'staff'}));
+it('failed publish retry succeeds with identical command after a missing profile is registered, without approval documents',async()=>{
+ const db=dbFor('noProfile'),c=command('noProfile');await assertFails(writeSharedSearch(db,c));
+ await setDoc(doc(db,'users','noProfile'),{uid:'noProfile',realName:'외부',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
  await writeSharedSearch(db,c);assert.equal((await readSharedSearch(db,c.id)).revision,1);
+});
+it('legacy approval documents never grant administrator rights; admin revocation removes only elevated rights',async()=>{
+ const c=command(),row=await writeSharedSearch(dbFor('owner'),c);await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'searchHistoryMembers','other'),{enabled:true,role:'admin'}));assert.equal(await readSearchMembership(dbFor('other'),'other'),'staff');
+ const patch={vessel:'103',revision:2,updatedByUid:'other',updatedAt:serverTimestamp(),lastOperationId:crypto.randomUUID()};await assertFails(updateDoc(doc(dbFor('other'),'sharedSearchHistories',c.id),patch));
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'calendarAdmins','admin'),{enabled:false}));assert.equal(await readSearchMembership(dbFor('admin'),'admin'),'staff');await assertSucceeds(getDoc(doc(dbFor('admin'),'sharedSearchHistories',c.id)));await assertFails(writeSharedSearch(dbFor('admin'),{...c,uid:'admin',expected:row,action:'delete',input:row,operationId:crypto.randomUUID()}));
+ await assertFails(setDoc(doc(dbFor('other'),'calendarAdmins','other'),{enabled:true}));
 });
 it('GPS snapshot geometry/time/revision cannot be changed even by admin',async()=>{
  const s=session(),c=command('owner',prepareSharedSearch(plan(),[s],s.id)),db=dbFor('owner');await writeSharedSearch(db,c);
