@@ -1,3 +1,4 @@
+import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import {useEffect} from 'react';
 import {X} from 'lucide-react';
 import type {SearchRecordManagementRequest} from '../../services/searchRecordManagement';
@@ -10,7 +11,7 @@ import type {SearchAreaController} from '../../services/searchAreaState';
 import {SearchTrackSettings} from './SearchTrackSettings';
 import {useSearchPlanLibrary} from '../../hooks/useSearchPlanLibrary';
 import {useSearchKeyboardInset} from '../../hooks/useSearchKeyboardInset';
-import {SearchPlanLibraryActions,SearchPlanLibraryPanel} from './SearchPlanLibraryPanel';
+import {SearchPlanLibraryActions,SearchPlanLibraryPanel,type SearchLibraryPresentation} from './SearchPlanLibraryPanel';
 export function SearchPatternIcon({method}:{method:SearchMethod}){
   return <svg viewBox="0 0 64 48" aria-hidden="true" className="h-7 w-9 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     {method==='parallel'?<path d="M8 40V8h12v32h12V8h12v32h12V8m-4 4 4-4 4 4"/>:<path d="M28 25v-7h8v15H20V10h24v31H12V3m-4 4 4-4 4 4"/>}
@@ -47,7 +48,7 @@ function SearchCoordinates({controller,memory,onMemoryChange}:{controller:Search
     </div>:<>{plan.corners.map((p,i)=><p key={i}>꼭지점 {i+1} ({'ABCD'[i]}) · {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</p>)}<button type="button" className={button+' mt-2'} disabled={dragging} onClick={start}>좌표 입력</button></>}
   </details>;
 }
-export function SearchAreaPanel({controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord}:{controller:SearchAreaController;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
+export function SearchAreaPanel({controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dragging=useSyncExternalStore(controller.subscribePreview,controller.isPreviewing);
   const library=useSearchPlanLibrary(controller,!hidden,gps,onActivateRecord);
@@ -99,6 +100,6 @@ export function SearchAreaPanel({controller,onChoose,onClose,managementRequest,o
     </section>}
     {!state.confirmed&&!state.editing&&library.error&&library.view==='closed'&&<p role="alert" className="rounded-xl bg-white p-2 text-xs text-rose-700">{library.error}</p>}
     </div>
-    <SearchPlanLibraryPanel performedManager={performedManager} onPerformedRecord={onPerformedRecord} library={library} gps={gps} hidden={!workspaceVisible||hidden&&!library.external}/>
+    <SearchPlanLibraryPanel onSharedPreview={onSharedPreview} performedManager={performedManager} onPerformedRecord={onPerformedRecord} library={library} gps={gps} hidden={!workspaceVisible||hidden&&!library.external}/>
   </>;
 }

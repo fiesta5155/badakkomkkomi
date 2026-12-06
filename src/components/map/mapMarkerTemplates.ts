@@ -5,9 +5,9 @@ import { getRouteLegLabelParts } from '../../services/routeLegLabelService.ts';
 import { ROCK_STATES, type RockMapPoint } from '../../services/rockDockingModel.ts';
 
 export function buildMobMarkerSpec(temporary: boolean): MarkerTemplateSpec {
-  const label=temporary?'MOB 임시':'MOB 확정';
-  return {width:88,height:44,anchorX:44,anchorY:22,xAnchorRatio:.5,yAnchorRatio:.5,
-    html:`<div data-mob-marker="${temporary?'temporary':'confirmed'}" role="img" aria-label="${label} 발생 추정 위치" style="pointer-events:none;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:4px;width:88px;height:44px;border:2px ${temporary?'dashed':'solid'} #dc2626;border-radius:22px;background:${temporary?'white':'#dc2626'};color:${temporary?'#dc2626':'white'};font-size:12px;font-weight:800;box-shadow:0 1px 4px #0003"><span style="width:16px;height:16px;border:3px solid currentColor;border-radius:50%;box-sizing:border-box"></span>${label}</div>`};
+  const label=temporary?'선택 위치':'사고 추정 위치';
+  return {width:132,height:44,anchorX:66,anchorY:22,xAnchorRatio:.5,yAnchorRatio:.5,
+    html:`<div data-mob-marker="${temporary?'temporary':'confirmed'}" role="img" aria-label="${label}" style="pointer-events:none;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:4px;width:132px;height:44px;border:2px ${temporary?'dashed':'solid'} #dc2626;border-radius:22px;background:${temporary?'white':'#dc2626'};color:${temporary?'#dc2626':'white'};font-size:12px;font-weight:800;box-shadow:0 1px 4px #0003"><span style="width:16px;height:16px;border:3px solid currentColor;border-radius:50%;box-sizing:border-box"></span>${label}</div>`};
 }
 
 export interface MarkerTemplateSpec {

@@ -1,3 +1,7 @@
+import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
+import {SharedSearchPreviewOverlay} from './SharedSearchPreviewOverlay';
+import {createPortal} from 'react-dom';
+import {SearchHistoryLabels,type HistoryLabelAdapter} from './SearchHistoryLabels';
 import {PerformedAreaOverlay,type PerformedMapEditor} from './PerformedAreaOverlay';
 import type {HistoryGpsTrack} from '../../hooks/usePerformedSearch';
 
@@ -48,6 +52,7 @@ import {
 } from './mapMarkerTemplates';
 
 export interface LegacyLeafletCanvasProps {
+  sharedSearchPreview?:SharedSearchHistory|null;
   searchGps?: SearchGpsRecorder | null;
   searchArea?: SearchAreaController | null;
   performedEditor?:PerformedMapEditor|null;
@@ -427,6 +432,8 @@ function useLeafletSearchAdapter(){const map=useMap();
     fit:plan=>{map.invalidateSize({pan:false});const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.fitBounds(plan.corners.map(p=>[p.lat,p.lng] as [number,number]),{animate:false,paddingTopLeft:[38,210],paddingBottomRight:[48,Math.min(window.innerHeight*.6,Math.max(190,Math.ceil(window.innerHeight*.35)+44)+dock)],maxZoom:17});},
   }),[map]);
 return adapter;}
+function LeafletHistoryLabels({items}:{items:readonly SearchHistoryItem[]}){const map=useMap();const adapter=useMemo<HistoryLabelAdapter>(()=>({project:p=>map.latLngToContainerPoint([p.lat,p.lng]),offset:()=>map.containerPointToLayerPoint([0,0]),size:()=>{const s=map.getSize();return{width:s.x,height:s.y};},subscribe:fn=>{map.on('move zoom resize',fn);return()=>{map.off('move zoom resize',fn);};}}),[map]);return createPortal(<SearchHistoryLabels items={items} adapter={adapter}/>,map.getPanes().tooltipPane);}
+function LeafletSharedPreview({preview,items}:{preview:SharedSearchHistory;items:readonly SearchHistoryItem[]}){const adapter=useLeafletSearchAdapter();return <SharedSearchPreviewOverlay preview={preview} adapter={adapter} historyItems={items}/>;}
 function LeafletPerformed({editor,tracks}:{editor:PerformedMapEditor|null;tracks:readonly HistoryGpsTrack[]}){const adapter=useLeafletSearchAdapter();return <PerformedAreaOverlay adapter={adapter} editor={editor} tracks={tracks}/>;}
 function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps?:SearchGpsRecorder|null}){
   const map=useMap();
@@ -448,6 +455,7 @@ function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps
 }
 
 export function LegacyLeafletCanvas({
+  sharedSearchPreview=null,
   searchGps = null,
   searchArea = null, performedEditor=null, historyGpsTracks=[],
   searchEditing = false,
@@ -458,7 +466,7 @@ export function LegacyLeafletCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory,
+  onSelectWarning, onSelectHistory, searchHistoryItems=[],
   baseMapType,
   overlayMapTypes,
   activeMainTab,
@@ -596,6 +604,8 @@ export function LegacyLeafletCanvas({
       />
 
       {!isMapFocused&&activeMainTab==='notebook'&&(performedEditor||historyGpsTracks.length>0)&&<LeafletPerformed editor={performedEditor} tracks={historyGpsTracks}/>}
+      {activeMainTab==='notebook'&&sharedSearchPreview&&<LeafletSharedPreview preview={sharedSearchPreview} items={searchHistoryItems}/>}
+      {activeMainTab==='notebook'&&searchHistoryItems.length>0&&<LeafletHistoryLabels items={searchHistoryItems}/>}
       {searchGps&&activeMainTab==='notebook'&&<LeafletSearchGps controller={searchGps}/>}
       {searchArea && !isMapFocused && activeMainTab === 'notebook' && <LeafletSearchArea controller={searchArea} gps={searchGps}/>}
       <PermitBoundsEffect target={activeMainTab === 'notebook' ? permitFocus : null} />
@@ -639,7 +649,7 @@ export function LegacyLeafletCanvas({
               weight: strokeWidth + (layer.id === 'hazard' && feature?.properties?.warningId === warningFocus?.id ? 2 : 0),
               opacity: strokeOpacity,
               fillColor,
-              fillOpacity: layer.id===SEARCH_HISTORY_LAYER_ID ? feature?.properties?.historyFill??.04 : layer.id === 'hazard'
+              fillOpacity: layer.id===SEARCH_HISTORY_LAYER_ID ? feature?.properties?.historyFill??.6 : layer.id === 'hazard'
                 ? feature?.geometry.type === 'Polygon'
                   ? Math.min(1, fillOpacity + (feature.properties?.warningId === warningFocus?.id ? .08 : 0))
                   : .16 // Keep the existing warning point appearance.

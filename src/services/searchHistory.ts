@@ -42,17 +42,17 @@ export function historyInterior(area:Pick<SearchPlan,'corners'|'center'>):Search
  for(let i=1;i<area.corners.length-1;i++){const points=[area.corners[0],area.corners[i],area.corners[i+1]],ref=points[0].lng,p={lat:points.reduce((n,c)=>n+c.lat,0)/3,lng:ref+points.reduce((n,c)=>n+((c.lng-ref+540)%360-180),0)/3};p.lng=((p.lng+540)%360)-180;if(historyContains(area.corners,p))return p;}
  return null;
 }
-export function searchHistoryLayer(visible:boolean):MapLayerConfig{return{id:SEARCH_HISTORY_LAYER_ID,name:'수색이력',description:'이 기기 및 명시적으로 공유한 수색구역 · GPS 항적 제외',visible,color:'#64748b',style:{strokeColor:'#64748b',strokeWidth:2,strokeOpacity:.65,strokeDash:'shortdash',fillColor:'#64748b',fillOpacity:.045,pointRadius:0,showLabels:false,zIndex:20}};}
+export function searchHistoryLayer(visible:boolean):MapLayerConfig{return{id:SEARCH_HISTORY_LAYER_ID,name:'수색이력',description:'이 기기 및 명시적으로 공유한 수색구역 · GPS 항적 제외',visible,color:'#64748b',style:{strokeColor:'#cbd5e1',strokeWidth:2,strokeOpacity:.95,strokeDash:'solid',fillColor:'#64748b',fillOpacity:.6,pointRadius:0,showLabels:false,zIndex:20}};}
 export function searchHistoryFeatures(items:readonly SearchHistoryRenderable[]):SpatialFeatureCollection{
  const boxes=items.map(item=>{const corners=historyRenderVertices(item);return{minX:Math.min(...corners.map(p=>p.lng)),maxX:Math.max(...corners.map(p=>p.lng)),minY:Math.min(...corners.map(p=>p.lat)),maxY:Math.max(...corners.map(p=>p.lat))};});
  const overlaps=boxes.map(a=>boxes.reduce((n,b)=>n+Number(a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY),0));
- return{type:'FeatureCollection',features:items.map((item,i)=>{const ring=historyRenderVertices(item).map(p=>[p.lng,p.lat]);ring.push([...ring[0]]);return{type:'Feature',properties:{historyId:historyRenderId(item),historyPlanOnly:item.planOnly,historyFill:.06/overlaps[i]},geometry:{type:'Polygon',coordinates:[ring]}};})};
+ return{type:'FeatureCollection',features:items.map((item,i)=>{const ring=historyRenderVertices(item).map(p=>[p.lng,p.lat]);ring.push([...ring[0]]);return{type:'Feature',properties:{historyId:historyRenderId(item),historyPlanOnly:item.planOnly,historyFill:.6/overlaps[i]},geometry:{type:'Polygon',coordinates:[ring]}};})};
 }
 export interface HistoryPixel {x:number;y:number}
-export function layoutHistoryLabels(items:readonly SearchHistoryRenderable[],project:(p:SearchCoordinate)=>HistoryPixel,width:number,height:number){
+export function layoutHistoryLabels(items:readonly SearchHistoryRenderable[],project:(p:SearchCoordinate)=>HistoryPixel,width:number,height:number,labelSize?:(item:SearchHistoryRenderable)=>{width:number;height:number}|undefined){
  const labels:{id:string;label:string;x:number;y:number;width:number;height:number}[]=[];
  const contains=(polygon:HistoryPixel[],p:HistoryPixel)=>{let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;};
- for(const item of items){try{const corners=historyRenderVertices(item),anchor=historyInterior({corners:corners as SearchPlan['corners'],center:historyRenderCenter(item)});if(!anchor)continue;const p=project(anchor),polygon=corners.map(project),w=item.label.length*6.5+16,h=24;
+ for(const item of items){try{const corners=historyRenderVertices(item),anchor=historyInterior({corners:corners as SearchPlan['corners'],center:historyRenderCenter(item)});if(!anchor)continue;const p=project(anchor),polygon=corners.map(project),lines=item.label.split('\n'),size=labelSize?.(item),w=size?.width??Math.max(...lines.map(line=>Array.from(line).reduce((sum,char)=>sum+(char.charCodeAt(0)>255?11:6),0)))+16,h=size?.height??(lines.length>1?38:24);
   if(![p,...polygon].every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)))continue;
   const box={id:historyRenderId(item),label:item.label,x:p.x-w/2,y:p.y-h/2,width:w,height:h};
   if(box.x<0||box.y<0||box.x+w>width||box.y+h>height)continue;

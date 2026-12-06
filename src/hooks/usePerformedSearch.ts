@@ -64,6 +64,6 @@ export function usePerformedSearch(enabled:boolean){
  };
  const pick=(point:SearchCoordinate)=>setEditor(old=>{if(!isSearchCoordinate(point)||!old||old.uid!==identity.current||old.bounds)return old;if(!old.anchor)return{...old,anchor:point};const bounds=boundsBetween(old.anchor,point);return bounds?{...old,bounds,anchor:null}:old;});
  const toggleGps=(key:string,paths:SearchCoordinate[][],on:boolean)=>setTracks(old=>({uid,items:[...(old.uid===uid?old.items:[]).filter(t=>t.id!==key),...(on?[{id:key,paths}]:[])]}));
- return{uid,isAdmin,canEdit,local,views,localError,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
+ return{uid,isAdmin,canEdit,local,views,localError,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,refreshLocal,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
 }
 export type PerformedSearch=ReturnType<typeof usePerformedSearch>;

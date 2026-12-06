@@ -1,3 +1,6 @@
+import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
+import {SharedSearchPreviewOverlay} from './SharedSearchPreviewOverlay';
+import {KakaoHistoryLabels} from './KakaoHistoryLabels';
 import {PerformedAreaOverlay,type PerformedMapEditor} from './PerformedAreaOverlay';
 import type {HistoryGpsTrack} from '../../hooks/usePerformedSearch';
 
@@ -53,6 +56,7 @@ import {
 } from './mapMarkerTemplates';
 
 export interface KakaoMapCanvasProps {
+  sharedSearchPreview?:SharedSearchHistory|null;
   searchGps?: SearchGpsRecorder | null;
   searchArea?: SearchAreaController | null;
   performedEditor?:PerformedMapEditor|null;
@@ -449,6 +453,7 @@ function parseGeoJsonToKakaoPrimitives(
 }
 
 export function KakaoMapCanvas({
+  sharedSearchPreview=null,
   searchGps = null,
   searchArea = null, performedEditor=null, historyGpsTracks=[],
   searchEditing = false,
@@ -459,7 +464,7 @@ export function KakaoMapCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory,
+  onSelectWarning, onSelectHistory, searchHistoryItems=[],
   kakaoMaps,
   baseMapType,
   overlayMapTypes,
@@ -663,7 +668,7 @@ export function KakaoMapCanvas({
   }, [kakaoMaps, handleCoordinateClick]);
 
   useEffect(()=>{
-    const map=mapRef.current;if(!map||!searchArea&&!performedEditor&&!historyGpsTracks.length){setSearchAdapter(null);return;}
+    const map=mapRef.current;if(!map||!searchArea&&!performedEditor&&!historyGpsTracks.length&&!sharedSearchPreview){setSearchAdapter(null);return;}
     const adapter:SearchAreaMapAdapter={
       fitRectangle:corners=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));map.setBounds(bounds,180,40,280,40);},
       project:p=>map.getProjection().containerPointFromCoords(new kakaoMaps.LatLng(p.lat,p.lng)),
@@ -673,7 +678,7 @@ export function KakaoMapCanvas({
       fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.setBounds(bounds,210,48,Math.min(window.innerHeight*.6,Math.max(190,Math.ceil(window.innerHeight*.35)+44)+dock),38);},
     };
     setSearchAdapter(adapter);
-  },[kakaoMaps,searchArea,!!performedEditor,historyGpsTracks.length>0]);
+  },[kakaoMaps,searchArea,!!performedEditor,historyGpsTracks.length>0,!!sharedSearchPreview]);
 
   useEffect(()=>{const map=mapRef.current;if(!map||!searchGps||activeMainTab!=='notebook')return;return bindKakaoGpsLayers(kakaoMaps,map,searchGps);},[kakaoMaps,searchGps,activeMainTab]);
   useEffect(()=>{
@@ -863,7 +868,7 @@ export function KakaoMapCanvas({
           strokeOpacity,
           strokeStyle:polyItem.historyId?(polyItem.historyPlanOnly?'shortdash':'solid'):strokeStyle,
           fillColor,
-          fillOpacity: polyItem.historyId?polyItem.historyFill??.04:polyItem.warningId && polyItem.warningId === warningFocus?.id ? Math.min(1, fillOpacity + .08) : fillOpacity,
+          fillOpacity: polyItem.historyId?polyItem.historyFill??.6:polyItem.warningId && polyItem.warningId === warningFocus?.id ? Math.min(1, fillOpacity + .08) : fillOpacity,
           zIndex,
         });
 
@@ -1509,6 +1514,8 @@ export function KakaoMapCanvas({
       className="bada-kakao-map h-full w-full"
       aria-label="카카오맵 해역 캔버스"
     />
+    {activeMainTab==='notebook'&&sharedSearchPreview&&searchAdapter&&<SharedSearchPreviewOverlay preview={sharedSearchPreview} adapter={searchAdapter} historyItems={searchHistoryItems}/>}
+    {activeMainTab==='notebook'&&searchHistoryItems.length>0&&<KakaoHistoryLabels items={searchHistoryItems} sdk={kakaoMaps} mapRef={mapRef} containerRef={containerRef}/>}
     {searchAdapter&&!isMapFocused&&activeMainTab==='notebook'&&(performedEditor||historyGpsTracks.length>0)&&<PerformedAreaOverlay adapter={searchAdapter} editor={performedEditor} tracks={historyGpsTracks}/>}
     {searchArea && searchAdapter && !isMapFocused && activeMainTab === 'notebook' && <SearchAreaOverlay controller={searchArea} adapter={searchAdapter}/>}
     </div>

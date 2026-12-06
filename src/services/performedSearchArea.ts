@@ -30,6 +30,11 @@ export function parseSharedPerformed(id:string,value:unknown):SharedPerformedAre
 }
 export interface PerformedAreaView {key:string;area:PerformedAreaData;authorUid:string;local?:PerformedArea;shared?:SharedPerformedArea}
 export interface PerformedMapItem {id:string;vertices:SearchCoordinate[];center:SearchCoordinate;label:string;planOnly:false;records:PerformedAreaView[]}
+export function performedMapLabel(area:PerformedAreaData,now=new Date()):string {
+ const year=new Intl.DateTimeFormat('en',{timeZone:'Asia/Seoul',year:'numeric'}).format(now);
+ const date=(area.date.startsWith(year+'-')?area.date.slice(5):area.date.slice(2)).replaceAll('-','.');
+ return (area.vessel?area.vessel+'호':'선박 미지정')+'\n'+date;
+}
 export function performedViews(local:readonly PerformedArea[],shared:readonly SharedPerformedArea[]):PerformedAreaView[]{
  const live=shared.filter(r=>r.recordStatus==='published'),views:PerformedAreaView[]=[],used=new Set<string>();
  for(const l of local){const s=live.find(s=>s.authorUid===l.authorUid&&s.recordId===l.id),same=s&&['south','north','west','east'].every(k=>s.bounds[k as keyof SearchBounds]===l.bounds[k as keyof SearchBounds]);if(same)used.add(s.id);const area=same&&s.updatedAt.seconds*1000+s.updatedAt.nanoseconds/1e6>=l.updatedAt?s:l;views.push({key:l.authorUid+':'+l.id+(s&&!same?':local':''),area,authorUid:l.authorUid,local:l,...(same?{shared:s}:{})});}
@@ -37,5 +42,5 @@ export function performedViews(local:readonly PerformedArea[],shared:readonly Sh
 }
 export function performedMapItems(views:readonly PerformedAreaView[],vessel:string,source:string):PerformedMapItem[]{
  const matches=(a:PerformedAreaData)=>vessel==='all'||(vessel==='unspecified'?a.vessel==='':a.vessel===vessel);
- return views.flatMap(v=>{const choices=source==='local'?[v.local]:source==='shared'?[v.shared]:[v.area,v.local,v.shared],area=choices.find((a):a is PerformedAreaData=>!!a&&matches(a));if(!area)return[];return[{id:v.key,vertices:boundsCorners(area.bounds),center:{lat:(area.bounds.north+area.bounds.south)/2,lng:(area.bounds.west+area.bounds.east)/2},label:'',planOnly:false,records:[{...v,area}]}];});
+ return views.flatMap(v=>{const choices=source==='local'?[v.local]:source==='shared'?[v.shared]:[v.area,v.local,v.shared],area=choices.find((a):a is PerformedAreaData=>!!a&&matches(a));if(!area)return[];return[{id:v.key,vertices:boundsCorners(area.bounds),center:{lat:(area.bounds.north+area.bounds.south)/2,lng:(area.bounds.west+area.bounds.east)/2},label:performedMapLabel(area),planOnly:false,records:[{...v,area}]}];});
 }

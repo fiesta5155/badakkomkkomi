@@ -4,21 +4,24 @@ import {FirebaseAuthContext} from '../../hooks/useFirebaseAuth';
 import {getFirebaseClient} from '../../services/firebaseClient';
 import {isSharedSearchAccessError,listInvalidSharedSearch,listSharedSearchPage,readSearchMembership,recoverInvalidSharedSearch,writeSharedSearch,type InvalidSharedSearchPage,type SharedSearchCommand,type SharedSearchPage,type SharedSearchRecoveryCommand} from '../../services/sharedSearchHistoryService';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
-import {SearchShareGeometry} from './SearchShareControl';
+import {RefreshCw} from 'lucide-react';
+import {SearchRecordCard} from './SearchRecordCard';
+import {recordAction,recordTime,recordMethod} from './searchRecordPresentation';
 const button='min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-xs font-bold disabled:opacity-40';
-export function SharedSearchHistoryManager(){
+interface ManagerPresentation {onPreview?:(row:SharedSearchHistory)=>void;active?:boolean;refreshKey?:number;embedded?:boolean;names?:Record<string,string>;onCount?:(count:number|null)=>void}
+export function SharedSearchHistoryManager(props:ManagerPresentation){
  const auth=useContext(FirebaseAuthContext);
- return <SharedManagerSession key={auth?.status==='ready'?auth.user?.uid:'unavailable'} auth={auth}/>;
+ return <SharedManagerSession key={auth?.status==='ready'?auth.user?.uid:'unavailable'} auth={auth} {...props}/>;
 }
-function SharedManagerSession({auth}:{auth:React.ContextType<typeof FirebaseAuthContext>}){
+function SharedManagerSession({auth,active:visible=true,refreshKey=0,embedded=false,names={},onCount,onPreview}:{auth:React.ContextType<typeof FirebaseAuthContext>}&ManagerPresentation){
  const [page,setPage]=useState<SharedSearchPage|null>(null),[role,setRole]=useState<'staff'|'admin'|null>(null),[cursor,setCursor]=useState<string|undefined>(),[recovery,setRecovery]=useState<InvalidSharedSearchPage|null>(null),[recoveryCursor,setRecoveryCursor]=useState<string|undefined>();
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState<SharedSearchCommand|null>(null),[recoveryRetry,setRecoveryRetry]=useState<SharedSearchRecoveryCommand|null>(null);
  const lock=useRef(false),live=useRef(true),uid=auth?.user?.uid;
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- const client=()=>{const c=getFirebaseClient();if(!c||auth?.status!=='ready'||!uid||c.auth.currentUser?.uid!==uid)throw Error('Google 로그인과 직원 프로필이 필요합니다.');return{...c,uid};};
+ const client=()=>{const c=getFirebaseClient();if(!c||auth?.status!=='ready'||!uid||c.auth.currentUser?.uid!==uid)throw Error('로그인 후 다시 시도하세요.');return{...c,uid};};
  const active=()=>live.current&&!!uid&&getFirebaseClient()?.auth.currentUser?.uid===uid;
  const clear=()=>{setPage(null);setRole(null);setRecovery(null);setRetry(null);setRecoveryRetry(null);};
- const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn();}catch(e){if(live.current){if(isSharedSearchAccessError(e)){clear();setError('Google 로그인·계정 정보 또는 해당 작업의 관리자 권한을 확인하세요.');}else setError(e instanceof Error&&!('code'in e)?e.message:'요청에 실패했습니다. 네트워크 상태를 확인하고 다시 시도하세요. 이전 조회 결과는 최신 상태가 아닐 수 있습니다.');}}finally{lock.current=false;if(live.current)setBusy(false);}};
+ const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn();}catch(e){if(live.current){if(isSharedSearchAccessError(e)){setPage(null);setRole(null);setRecovery(null);setError('로그인 상태나 수정 권한을 확인하세요.');}else setError(e instanceof Error&&!('code'in e)?e.message:'처리하지 못했습니다. 연결을 확인하고 다시 시도하세요.');}}finally{lock.current=false;if(live.current)setBusy(false);}};
  const load=(afterId?:string)=>run(async()=>{
   const c=client(),member=await readSearchMembership(c.db,c.uid);if(!member){clear();throw Error('공용 조회를 하려면 Google 로그인과 이름 등록을 완료하세요.');}
   const next=await listSharedSearchPage(c.db,afterId);if(!active())return;
@@ -33,18 +36,21 @@ function SharedManagerSession({auth}:{auth:React.ContextType<typeof FirebaseAuth
   catch(e){if(isSharedSearchAccessError(e))throw e;throw Error('삭제는 완료됐으나 목록을 갱신하지 못했습니다. 네트워크 상태를 확인하고 공용 공유본을 다시 조회하세요.');}
  });
  const pending=!!retry||!!recoveryRetry;
+ useEffect(()=>{if(visible&&!lock.current&&!pending)void load();},[visible,refreshKey]);
+ useEffect(()=>{onCount?.(page?.records.filter(row=>row.recordStatus==='published').length??null);},[page,onCount]);
  return <section className="my-2 space-y-2 text-xs" aria-label="공용 수색이력 관리">
-  <button className={button} disabled={busy} onClick={()=>void load()}>공용 공유본 조회·관리</button>
+  {!embedded&&<div className="flex justify-end"><button type="button" className="flex h-11 w-11 items-center justify-center rounded-lg bg-sky-50" aria-label="공용 기록 새로고침" title="새로고침" disabled={busy||pending} onClick={()=>void load()}><RefreshCw size={17}/></button></div>}
+  {busy&&<p role="status" className="text-slate-500">처리 중…</p>}
   {error&&<p role="alert" className="text-rose-700">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {retry&&<button className={button} disabled={busy} onClick={()=>void send(retry)}>실패한 동일 요청 재시도</button>}
-  {recoveryRetry&&role==='admin'&&<div><p className="break-all">삭제 결과 확인 필요: {recoveryRetry.id}</p><button className={button} disabled={busy} onClick={()=>void removeInvalid(recoveryRetry)}>동일 삭제 요청 재시도</button></div>}
+  {recoveryRetry&&<div>{role==='admin'&&<p className="break-all">삭제 결과 확인 필요: {recoveryRetry.id}</p>}<button className={button} disabled={busy} onClick={()=>void removeInvalid(recoveryRetry)}>동일 삭제 요청 재시도</button></div>}
   {page&&auth?.status==='ready'&&<>
-   <p>현재 페이지: 정상 {page.validCount}건{role==='admin'&&` · 검증 실패 ${page.invalidCount}건`} · 최대 100건씩 조회</p>
    {!!page.invalidCount&&<p role="status">일부 기록을 표시하지 못했습니다. 정상 기록은 계속 이용할 수 있습니다.</p>}
-   {!page.scannedCount&&<p>공유본이 없습니다.</p>}
-   <ul className="space-y-2">{page.records.map(row=><SharedRow key={row.id+'-'+row.revision} row={row} editable={role==='admin'||row.authorUid===uid} busy={busy||pending} onSend={(action,vessel)=>void send({id:row.id,uid:uid!,input:action==='delete'?row:{...row,vessel},expected:row,action,operationId:crypto.randomUUID()})}/>)}</ul>
-   {page.nextCursor&&<button className={button} disabled={busy||pending} onClick={()=>void load(page.nextCursor!)}>다음 100건</button>}
-   {role==='admin'&&<button className={button} disabled={busy||pending} onClick={()=>void loadRecovery(cursor)}>불량 공유본 관리자 복구</button>}
+   {!embedded&&!page.scannedCount&&<p className="py-4 text-center text-slate-500">공용 기록이 없습니다.</p>}
+   <ul className="space-y-2">{page.records.filter(row=>row.recordStatus==='published').map(row=><SharedRow onPreview={onPreview} key={row.id} row={row} name={row.authorUid===uid?names[row.sourcePlanId]:undefined} editable={role==='admin'||row.authorUid===uid} busy={busy||pending} onSend={(action,vessel)=>void send({id:row.id,uid:uid!,input:action==='delete'?row:{...row,vessel},expected:row,action,operationId:crypto.randomUUID()})}/>)}</ul>
+   {page.records.some(row=>row.recordStatus==='deleted')&&<details><summary className="flex min-h-11 cursor-pointer items-center text-slate-500">삭제된 기록</summary><ul className="space-y-2">{page.records.filter(row=>row.recordStatus==='deleted').map(row=><SharedRow key={row.id} row={row} editable={false} busy={busy} onSend={()=>{}}/>)}</ul></details>}
+   {page.nextCursor&&<button className={recordAction} disabled={busy||pending} onClick={()=>void load(page.nextCursor!)}>더 보기</button>}
+   {role==='admin'&&<details><summary className="flex min-h-11 cursor-pointer items-center text-slate-500">불러오지 못한 기록 관리</summary><button className={button} disabled={busy||pending} onClick={()=>void loadRecovery(cursor)}>불량 공유본 관리자 복구</button>
    {role==='admin'&&recovery&&<section aria-label="불량 공유본 관리자 복구" className="space-y-2 rounded-xl border border-amber-200 p-2">
     <h4 className="font-bold">불량 공유본 관리자 복구</h4><p>이 조회 페이지: 정상 {recovery.validCount}건 · 검증 실패 {recovery.invalidCount}건</p>
     <p>좌표는 자동 수정하지 않습니다. 삭제하면 원본 공유 문서를 제거하고 재게시 차단 원장을 보존합니다.</p>
@@ -57,15 +63,14 @@ function SharedManagerSession({auth}:{auth:React.ContextType<typeof FirebaseAuth
     </li>)}</ul>
     {recovery.nextCursor&&<button className={button} disabled={busy||pending} onClick={()=>void loadRecovery(recovery.nextCursor!)}>다음 복구 페이지</button>}
     <button className={button} disabled={busy||pending} onClick={()=>setRecovery(null)}>관리자 복구 닫기</button>
-   </section>}
-   <button className={button} disabled={busy} onClick={clear}>공유본 목록 닫기</button>
+   </section>}</details>}
   </>}
  </section>;
 }
-function SharedRow({row,editable,busy,onSend}:{row:SharedSearchHistory;editable:boolean;busy:boolean;onSend:(action:'update'|'delete',vessel:'101'|'103')=>void}){
+function SharedRow({row,name,editable,busy,onSend,onPreview}:{row:SharedSearchHistory;onPreview?:(row:SharedSearchHistory)=>void;name?:string;editable:boolean;busy:boolean;onSend:(action:'update'|'delete',vessel:'101'|'103')=>void}){
  const [vessel,setVessel]=useState(row.vessel);
- return <li className="rounded-xl border border-sky-200 p-2"><details><summary className="min-h-11 break-words">{row.vessel}호 · {row.sourceType==='gps_session'?'GPS 회차':'계획만 공유 · GPS 없음'} · {row.recordStatus==='deleted'?'삭제됨':'공유됨'} · {row.sourcePlanId}</summary>
- <p>{row.sourceType==='gps_session'?'기록 시작 '+new Date(row.startedAt!).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' ~ '+new Date(row.endedAt!).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'계획 저장·수정 '+new Date(row.planSavedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 수색 수행 시각 아님'} · {row.method==='parallel'?'평행선':'확대사각형'}</p><SearchShareGeometry input={row}/>
+ useEffect(()=>setVessel(row.vessel),[row.vessel]);
+ return <li><SearchRecordCard title={name??`${row.vessel}호 ${recordMethod(row.method)}`} date={recordTime(row.sourceType==='gps_session'?row.startedAt!:row.planSavedAt)} method={<>{recordMethod(row.method)} · {row.vessel}호{row.recordStatus==='deleted'?' · 삭제됨':''}</>}>{onPreview&&row.recordStatus==='published'&&<button type="button" className={recordAction} disabled={busy} onClick={()=>onPreview(row)}>지도에서 보기</button>}<details><summary className="flex min-h-11 cursor-pointer items-center text-xs text-slate-500">좌표 보기</summary><ol className="text-xs tabular-nums">{row.vertices.map((p,i)=><li key={i}>{'ABCD'[i]}: {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</li>)}</ol></details>
  {editable&&row.recordStatus==='published'&&<><label>공유본 선박 <select aria-label="관리할 공유본 선박" className="min-h-11 text-base" value={vessel} disabled={busy} onChange={e=>setVessel(e.target.value as typeof vessel)}><option value="101">101호</option><option value="103">103호</option></select></label><div className="flex flex-wrap gap-2"><button className={button} disabled={busy||vessel===row.vessel} onClick={async()=>{if(await confirmSearchAction(`공유본의 선박을 ${vessel}호로 갱신할까요? 구역과 기록 시각은 위 미리보기를 확인하세요.`,'공유본 갱신'))onSend('update',vessel);}}>공유본 갱신</button><button className={button} disabled={busy} onClick={async()=>{if(await confirmSearchAction('공유본을 삭제할까요? 로컬 기록은 유지되며 같은 기록의 재게시는 차단됩니다.','공유본 삭제'))onSend('delete',row.vessel);}}>공유본 삭제</button></div></>}
- </details></li>;
+ </SearchRecordCard></li>;
 }

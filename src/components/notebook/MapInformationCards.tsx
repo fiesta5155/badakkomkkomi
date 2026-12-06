@@ -16,6 +16,7 @@ interface Props {
   historyVisible?: boolean;
   onToggleHistory?: () => void;
   historyControls?: ReactNode;
+  historyNotices?: ReactNode;
   historyCount?: number;
   rockDockingCount?: number;
   portNamesVisible?: boolean;
@@ -69,7 +70,7 @@ export function MapInformationCards(props: Props) {
     } catch { setMessage('목록 순서를 기기에 저장하지 못했습니다. 이번 화면에서만 적용됩니다.'); }
   };
   return <div>
-    <ol aria-label="지도 정보 목록" className="space-y-2">
+    <ol aria-label="지도 정보 목록" className="map-information-cards space-y-2">
       {order.map((id, index) => {
         const item = items[id];
         const hasAction = (id === 'docking' && (props.dockingCount > 0 || !!props.onOpenRockDocking)) || id === 'porpoise' || id === 'hazard' || (id === 'search_history' && !!props.onManageSearchRecords);
@@ -81,7 +82,7 @@ export function MapInformationCards(props: Props) {
             }
           }}
           className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-0.5 rounded-2xl border border-sky-200 bg-white px-1.5 py-1.5 shadow-2xs">
-            <label className={`col-start-1 row-start-1 flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 ${hasAction ? '' : 'col-span-2'}`}>
+            <div className={`map-information-main col-start-1 row-start-1 flex min-h-11 min-w-0 items-center ${hasAction ? '' : 'col-span-2'}`}><label className="map-information-label flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5">
               <span className="flex h-11 w-6 shrink-0 items-center justify-center">
                 <input type="checkbox" checked={item.checked} onChange={item.toggle} disabled={item.disabled} aria-label={`${item.name} 표시`}
                   className="h-5 w-5 rounded border-slate-400 bg-white accent-[#00846c]" />
@@ -90,7 +91,7 @@ export function MapInformationCards(props: Props) {
                 <span className="block break-keep text-[13px] leading-4 font-black text-[#003360]">{item.name}</span>
                 <span className="block break-keep text-[11px] leading-4 font-semibold text-[#484843]">{item.count}</span>
               </span>
-            </label>
+            </label>{id==='search_history'&&props.historyControls&&<div className="map-information-filters flex min-w-0 flex-1 justify-center" inert={!item.checked} style={{visibility:item.checked?undefined:'hidden'}}>{props.historyControls}</div>}</div>
             {id === 'docking' && <div className="col-start-2 row-start-1 flex gap-1">{props.dockingCount > 0 && <button type="button" id="docking-filter-toggle" aria-label="등급·권역 필터" title="등급·권역 필터"
               aria-expanded={props.dockingFiltersOpen} aria-controls={props.dockingFiltersOpen ? 'docking-color-filter-popover' : undefined}
               disabled={!props.onToggleDockingFilters} onClick={props.onToggleDockingFilters}
@@ -102,11 +103,11 @@ export function MapInformationCards(props: Props) {
               aria-label="항행경보 목록" title="항행경보 목록" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}
             <button type="button" onClick={() => move(id, -1)} disabled={index === 0} aria-label={`${item.name} 위로`} className={`${iconButton} col-start-3 row-start-1`}><ArrowUp aria-hidden="true" className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => move(id, 1)} disabled={index === order.length - 1} aria-label={`${item.name} 아래로`} className={`${iconButton} col-start-4 row-start-1`}><ArrowDown aria-hidden="true" className="h-3.5 w-3.5" /></button>
-          {id==='search_history'&&item.checked&&props.historyControls&&<div className="col-span-full row-start-2 mt-1 border-t border-sky-100 px-2 pt-2">{props.historyControls}</div>}
           {id === 'docking' && props.dockingCount > 0 && props.dockingFiltersOpen && <div className="col-span-full row-start-2 mt-1 min-w-0 border-t border-sky-100 px-1.5 pt-2">{props.dockingFilters}</div>}
         </li>;
       })}
     </ol>
+    {props.historyNotices}
     <p role="status" className="mt-2 text-xs font-semibold leading-relaxed text-[#484843]">{message}</p>
   </div>;
 }

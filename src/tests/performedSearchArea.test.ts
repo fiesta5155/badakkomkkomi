@@ -1,9 +1,12 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {boundsFromGps,boundsBetween,boundsCorners,requirePerformedArea,performedSharedId,parseSharedPerformed,performedViews,performedMapItems,performedGpsPaths,type PerformedArea} from '../services/performedSearchArea.ts';
+import {boundsFromGps,boundsBetween,boundsCorners,requirePerformedArea,performedSharedId,parseSharedPerformed,performedViews,performedMapItems,performedGpsPaths,performedMapLabel,type PerformedArea} from '../services/performedSearchArea.ts';
 import type {SearchGpsSession,SearchGpsSample} from '../services/searchGpsModel.ts';
 import {performedSharePayload} from '../services/performedSearchSharing.ts';
 const id='00000000-0000-4000-8000-000000000001',op='00000000-0000-4000-8000-000000000002',bounds={south:34.8,north:34.9,west:128.5,east:128.6};
 const local=():PerformedArea=>({schemaVersion:1,kind:'performed',confirmed:true,id,authorUid:'owner',bounds:{...bounds},date:'2026-12-05',vessel:'101',memo:'북쪽 일부 시계 불량',sourcePlanId:null,sourceSessionId:null,createdAt:1,updatedAt:1,revision:1});
+test('map labels use performed date only, KST year and no fabricated creation/share time',()=>{
+ const area=local(),now=new Date('2026-12-06T00:00:00Z');assert.equal(performedMapLabel(area,now),'101호\n12.05');assert.equal(performedMapLabel({...area,date:'2025-12-05'},now),'101호\n25.12.05');assert.equal(performedMapLabel({...area,vessel:''},now),'선박 미지정\n12.05');assert.equal(performedMapLabel(area,new Date('2026-12-31T15:00:00Z')),'101호\n26.12.05');
+});
 const shared=()=>{const l=local(),input=performedSharePayload({uid:l.authorUid,recordId:l.id,sourceRevision:1,input:l,operationId:op,expected:null,action:'save'});return parseSharedPerformed(performedSharedId(l.authorUid,l.id),{...input,revision:1,recordStatus:'published',lastOperationId:op,updatedByUid:l.authorUid,createdAt:{seconds:1,nanoseconds:0},updatedAt:{seconds:1,nanoseconds:0}});};
 const point=(lat:number,lng:number,segment:number|null=1,quality:SearchGpsSample['quality']='valid'):SearchGpsSample=>({lat,lng,segment,quality,accuracy:8,timestamp:1,receivedAt:1});
 test('GPS extrema produce an unrotated draft without mutating raw tracks or interpreting completion',()=>{
@@ -21,7 +24,7 @@ test('only explicitly confirmed performed documents validate; legacy plans never
 test('same origin/rectangle is displayed once, unrelated records and divergent rectangles remain distinct',()=>{
  const l=local(),s=shared();assert.equal(performedViews([l],[s]).length,1);assert.ok(performedViews([l],[s])[0].local);assert.ok(performedViews([l],[s])[0].shared);
  assert.equal(performedViews([{...l,id:op}],[s]).length,2);assert.equal(performedViews([l],[{...s,bounds:{...bounds,north:35}}]).length,2);
- const v=performedViews([l],[s]);assert.equal(performedMapItems(v,'103','all').length,0);assert.equal(performedMapItems(v,'101','shared').length,1);assert.equal(performedMapItems(v,'all','local')[0].label,'');
+ const v=performedViews([l],[s]);assert.equal(performedMapItems(v,'103','all').length,0);assert.equal(performedMapItems(v,'101','shared').length,1);assert.equal(performedMapItems(v,'all','local')[0].label,performedMapLabel(l));
  const pending=performedViews([{...l,updatedAt:3000,memo:'로컬 수정'}],[{...s,memo:'공유 메모',vessel:'103'}]);assert.equal(pending.length,1);assert.equal(pending[0].area.memo,'로컬 수정');assert.equal(performedMapItems(pending,'103','shared')[0].records[0].area.memo,'공유 메모');assert.equal(performedMapItems(pending,'101','local')[0].records[0].area.memo,'로컬 수정');
 });
 test('GPS display preserves original disconnected paths, including points outside edited rectangle',()=>{

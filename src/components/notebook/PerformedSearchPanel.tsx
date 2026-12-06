@@ -1,13 +1,19 @@
-import {useEffect,useState} from 'react';
-import {RefreshCw,Trash2,X} from 'lucide-react';
+import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import type {SearchLibraryPresentation} from './SearchPlanLibraryPanel';
+import {SearchRecordCard} from './SearchRecordCard';
+import {recordAction,recordMethod} from './searchRecordPresentation';
+import {Trash2,X,Pentagon} from 'lucide-react';
 import type {PerformedSearch} from '../../hooks/usePerformedSearch';
 import {performedDate,performedGpsPaths,type PerformedAreaView} from '../../services/performedSearchArea';
 import {searchPlanRepository} from '../../services/searchPlanRepository';
 import type {SearchCoordinate} from '../../services/searchAreaGeometry';
 const button='min-h-11 rounded-lg border border-sky-200 bg-white px-2 text-xs font-bold text-[#003360] disabled:opacity-40';
 const dateLabel=(d:string)=>d.replaceAll('-','.');
-export function PerformedSearchFilters({history,filter,onFilter,source,onSource}:{history:PerformedSearch;filter:string;onFilter:(value:string)=>void;source:string;onSource:(value:string)=>void}){
- return <div className="text-[11px] text-[#003360]"><div className="flex flex-wrap items-center gap-1"><select aria-label="수색이력 선박 필터" value={filter} onChange={e=>onFilter(e.target.value)} className="min-h-9 min-w-0 rounded-lg border border-sky-200 bg-white px-1 text-xs"><option value="all">전체 선박</option><option value="101">101호</option><option value="103">103호</option><option value="unspecified">미지정</option></select><select aria-label="수색이력 출처 필터" value={source} onChange={e=>onSource(e.target.value)} className="min-h-9 min-w-0 rounded-lg border border-sky-200 bg-white px-1 text-xs"><option value="all">전체 출처</option><option value="local">이 기기</option><option value="shared">공용 공유</option></select><button type="button" className="flex h-9 w-9 items-center justify-center rounded-lg disabled:opacity-40" aria-label="수색이력 새로고침" title="새로고침" disabled={history.shared.loading} onClick={history.refresh}><RefreshCw size={15}/></button></div>{history.localError&&<p role="alert">{history.localError}</p>}{!!history.unreadable&&<p role="alert">읽지 못한 이 기기 기록 {history.unreadable}건 · 원본 보존</p>}{history.shared.loading&&<p role="status">공용 조회 중…</p>}{history.shared.error&&<p role="alert">공용: {history.shared.error}</p>}{history.shared.invalidCount>0&&<p role="status">공용 일부 기록 검증 실패</p>}{history.shared.stale&&history.shared.fetchedAt&&<p role="status">이전 공용 조회 자료 · {new Date(history.shared.fetchedAt).toLocaleString('ko-KR')}</p>}</div>;
+export function PerformedSearchFilters({filter,onFilter,source,onSource}:{history:PerformedSearch;filter:string;onFilter:(value:string)=>void;source:string;onSource:(value:string)=>void}){
+ return <div className="history-inline-filters" role="group" aria-label="수색이력 필터"><select aria-label="수색이력 선박 필터" value={filter} onChange={e=>onFilter(e.target.value)} className="history-inline-select"><option value="all">전 선박</option><option value="101">101호</option><option value="103">103호</option><option value="unspecified">미지정</option></select><select aria-label="수색이력 출처 필터" value={source} onChange={e=>onSource(e.target.value)} className="history-inline-select"><option value="all">전 출처</option><option value="local">이 기기</option><option value="shared">공용</option></select></div>;
+}
+export function PerformedSearchNotices({history}:{history:PerformedSearch}){return <div className="text-[11px] text-[#003360]">{history.localError&&<p role="alert">{history.localError}</p>}{!!history.unreadable&&<p role="alert">읽지 못한 이 기기 기록 {history.unreadable}건 · 원본 보존</p>}{history.shared.loading&&<p role="status">공용 조회 중…</p>}{history.shared.error&&<p role="alert">공용: {history.shared.error}</p>}{history.shared.invalidCount>0&&<p role="status">공용 일부 기록 검증 실패</p>}{history.shared.stale&&history.shared.fetchedAt&&<p role="status">이전 공용 조회 자료 · {new Date(history.shared.fetchedAt).toLocaleString('ko-KR')}</p>}</div>;
 }
 export function PerformedEditorPanel({history,onCancel}:{history:PerformedSearch;onCancel:()=>void}){
  const d=history.editor;if(!d)return null;
@@ -38,7 +44,27 @@ function PerformedPopupBody({view,history,onEdit}:{view:PerformedAreaView;histor
   {history.error&&<p role="alert" className="mt-1 text-rose-700">{history.error}</p>}
  </>;
 }
-export function PerformedAreaManager({history,onView,onCreate,active}:{history:PerformedSearch;onView:(v:PerformedAreaView)=>void;onCreate:()=>void;active:boolean}){
- useEffect(()=>{if(!active)history.stopManagement();},[active]);
- return <section aria-label="수색 수행기록" className="my-2 border-b border-sky-100 pb-2 text-xs"><div className="flex flex-wrap items-center justify-between gap-1"><strong>수색 수행기록</strong><button type="button" className={button} disabled={!history.uid||history.busy} onClick={onCreate}>직접 지정</button><button type="button" className={button} disabled={history.shared.loading} onClick={history.manageShares}>공용 조회</button></div>{history.views.map(v=><div key={v.key} className="mt-1 flex flex-wrap items-center gap-2"><button type="button" className={button+' min-w-0 flex-1 text-left'} onClick={()=>onView(v)}>{dateLabel(v.area.date)} · {v.area.vessel?v.area.vessel+'호':'미지정'} · {v.local?'이 기기':'공용'}</button>{v.local&&v.authorUid===history.uid&&<button type="button" className={button} disabled={history.busy} onClick={()=>void history.publish(v)}>{v.shared?'공유본 갱신':'공유'}</button>}</div>)}{!history.views.length&&<p className="py-1">확정한 수행기록이 없습니다.</p>}{history.shared.error&&<p role="alert" className="text-rose-700">공용: {history.shared.error}</p>}{history.error&&<p role="alert" className="text-rose-700">{history.error}</p>}</section>;
+export function PerformedAreaManager({history,onView,onCreate,active,presentation}:{history:PerformedSearch;onView:(v:PerformedAreaView)=>void;onCreate:()=>void;active:boolean;presentation:SearchLibraryPresentation}){
+ const latest=useRef(history);latest.current=history;const {tab,refreshKey,plans,sharedLegacyCount,onCount}=presentation;
+ const refreshSeen=useRef(refreshKey);
+ const [notice,setNotice]=useState<{uid:string|null;text:string}|null>(null);
+ useEffect(()=>{const manual=refreshSeen.current!==refreshKey;refreshSeen.current=refreshKey;if(active&&manual)latest.current.refresh();if(active&&tab==='shared'){if(!manual)latest.current.manageShares();}else{latest.current.stopManagement();if(active&&!manual)void latest.current.refreshLocal();}},[active,tab,refreshKey,history.uid]);
+ useEffect(()=>()=>latest.current.stopManagement(),[]);
+ const views=history.views.filter(v=>tab==='local'?!!v.local:!!v.shared).map(v=>({...v,area:tab==='local'?v.local!:v.shared!})).sort((a,b)=>b.area.date.localeCompare(a.area.date));
+ useEffect(()=>{onCount(views.length);},[views.length,onCount]);
+ return <section aria-label="수색 수행기록" className="space-y-2 text-xs">
+  {tab==='local'&&presentation.actionHost&&createPortal(<button type="button" className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-200 bg-white px-2 text-[11px] font-bold active:bg-sky-100 disabled:opacity-40" disabled={!history.uid||history.busy||!active||presentation.disabled} onClick={onCreate}><Pentagon size={14} aria-hidden="true"/>수색범위 그리기</button>,presentation.actionHost)}
+  {views.map(v=>{const plan=v.local?.authorUid===history.uid?plans.find(p=>p.id===v.local?.sourcePlanId):undefined;return <SearchRecordCard key={v.key} title={plan?.name??(v.area.vessel?v.area.vessel+'호 수색':'수색 기록')} date={<>{dateLabel(v.area.date)}{v.area.vessel&&` · ${v.area.vessel}호`}</>} method={plan?recordMethod(plan.method):'구역 기록'}>
+   <div className="flex flex-wrap gap-2"><button type="button" className={recordAction} onClick={()=>onView(v)}>지도에서 보기</button>{tab==='local'&&v.local&&v.authorUid===history.uid&&<button type="button" className={recordAction} disabled={history.busy} onClick={async()=>{const uid=history.uid;setNotice(null);if(await history.publish(v)&&latest.current.uid===uid)setNotice({uid,text:'공유했습니다.'});}}>{v.shared?'공유본 갱신':'공유'}</button>}</div>
+  </SearchRecordCard>;})}
+  {tab==='local'&&!views.length&&!plans.length&&!history.localError&&!history.unreadable&&<p className="py-4 text-center text-slate-500">아직 기록이 없습니다.</p>}
+  {tab==='local'&&notice?.uid===history.uid&&notice&&<p role="status">{notice.text}</p>}
+  {tab==='local'&&history.unreadable>0&&<p role="alert" className="text-amber-800">일부 기록을 읽지 못했습니다. 원본은 보존했습니다.</p>}
+  {tab==='local'&&history.localError&&<p role="alert" className="text-rose-700">{history.localError}</p>}
+  {tab==='shared'&&history.shared.loading&&<p role="status" className="py-2 text-slate-500">기록 불러오는 중…</p>}
+  {tab==='shared'&&history.shared.loaded&&!history.shared.loading&&!views.length&&sharedLegacyCount===0&&!history.shared.error&&<p className="py-4 text-center text-slate-500">공용 기록이 없습니다.</p>}
+  {tab==='shared'&&history.shared.error&&<p role="alert" className="text-rose-700">{history.shared.error}</p>}
+  {tab==='shared'&&history.shared.invalidCount>0&&<p role="status" className="text-amber-800">일부 기록을 불러오지 못했습니다.</p>}
+  {history.error&&<p role="alert" className="text-rose-700">{history.error}</p>}
+ </section>;
 }

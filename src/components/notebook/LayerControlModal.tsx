@@ -74,6 +74,7 @@ interface LayerControlModalProps {
   historyVisible?: boolean;
   onToggleHistory?: () => void;
   historyControls?: ReactNode;
+  historyNotices?: ReactNode;
   historyCount?: number;
   rockDockingCount?: number;
   portNamesVisible?: boolean;
@@ -185,7 +186,7 @@ export function LayerControlModal({
   onToggleHazardInformation,
   onOpenNavigationalWarnings,
   onOpenRockDocking,
-  rockDockingCount, historyVisible, onToggleHistory, historyControls, historyCount,onManageSearchRecords,
+  rockDockingCount, historyVisible, onToggleHistory, historyControls, historyNotices, historyCount,onManageSearchRecords,
   portNamesVisible,
   portNamesCount,
   onTogglePortNames,
@@ -1027,7 +1028,7 @@ export function LayerControlModal({
             layers={draftLayers} onToggleLayer={handleToggleMapInformation}
             showHazardInformation={showHazardInformation} onToggleHazardInformation={onToggleHazardInformation}
             onOpenNavigationalWarnings={onOpenNavigationalWarnings}
-            onOpenRockDocking={onOpenRockDocking} rockDockingCount={rockDockingCount} onManageSearchRecords={onManageSearchRecords} historyVisible={historyVisible} onToggleHistory={onToggleHistory} historyControls={historyControls} historyCount={historyCount}
+            onOpenRockDocking={onOpenRockDocking} rockDockingCount={rockDockingCount} onManageSearchRecords={onManageSearchRecords} historyVisible={historyVisible} onToggleHistory={onToggleHistory} historyControls={historyControls} historyNotices={historyNotices} historyCount={historyCount}
             portNamesVisible={portNamesVisible} portNamesCount={portNamesCount} onTogglePortNames={onTogglePortNames}
             permitVisible={permitVisible} permitCount={permitCount} onTogglePermits={onTogglePermits}
             showPorpoiseLayer={showPorpoiseLayer} onTogglePorpoiseLayer={onTogglePorpoiseLayer}

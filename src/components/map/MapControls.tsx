@@ -9,7 +9,7 @@ export function MapControls({ onGps, onBackground, onOverview, onFocus, backgrou
   backgroundOpen: boolean;
   focusButtonRef: Ref<HTMLButtonElement>;
 }) {
-  return <nav aria-label="지도 조작" className="fixed top-[6.25rem] right-2.5 z-[850] flex flex-col gap-1.5 sm:top-[7.25rem] sm:right-3 sm:gap-2">
+  return <nav aria-label="지도 조작" style={{top:'var(--workspace-map-controls-top,116px)'}} className="fixed right-2 z-[850] flex flex-col gap-1.5 sm:gap-2">
     {[
       { label: '현위치', title: 'GPS로 내 위치 찾기', icon: LocateFixed, action: onGps },
       { label: '배경지도', title: '배경지도 선택', icon: Satellite, action: onBackground },

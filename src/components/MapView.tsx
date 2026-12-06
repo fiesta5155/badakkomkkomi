@@ -1,3 +1,4 @@
+import type {SharedSearchHistory} from '../services/sharedSearchHistoryModel';
 import type {PerformedMapEditor} from './map/PerformedAreaOverlay';
 import type {HistoryGpsTrack} from '../hooks/usePerformedSearch';
 import {EMPTY_SEARCH_HISTORY,type SearchHistoryRenderable as SearchHistoryItem} from '../services/searchHistory';
@@ -80,6 +81,8 @@ interface UserGpsLocation {
 }
 
 export interface MapViewProps {
+  sharedSearchPreview?:SharedSearchHistory|null;
+  onCloseSharedSearchPreview?:()=>void;
   searchGps?: SearchGpsRecorder | null;
   searchArea?: SearchAreaController | null;
   performedEditor?:PerformedMapEditor|null;
@@ -153,6 +156,7 @@ export interface MapViewProps {
 }
 
 export function MapView({
+  sharedSearchPreview=null,onCloseSharedSearchPreview,
   searchGps = null,
   searchArea = null, performedEditor=null, historyGpsTracks=[],
   searchEditing = false,
@@ -406,7 +410,7 @@ export function MapView({
       {/* 1. 메인 지도 캔버스 (Kakao Map Primary vs Legacy Leaflet Fallback) */}
       {activeEngine === 'kakao' && kakaoNamespace ? (
         <KakaoMapCanvas
-          searchGps={searchGps}
+          sharedSearchPreview={sharedSearchPreview} searchGps={searchGps}
           searchArea={searchArea}
           performedEditor={performedEditor} historyGpsTracks={historyGpsTracks}
           searchEditing={searchEditing}
@@ -476,6 +480,7 @@ export function MapView({
           }
         >
           <LegacyLeafletCanvas
+            sharedSearchPreview={sharedSearchPreview}
             searchGps={searchGps}
           searchArea={searchArea}
           performedEditor={performedEditor} historyGpsTracks={historyGpsTracks}
@@ -659,7 +664,7 @@ export function MapView({
 
       </div>
       {isMapTypePopoverOpen && <section id="map-background-options" role="dialog" aria-label="배경지도"
-        className="fixed top-[6.25rem] right-16 z-[920] w-[min(18rem,calc(100vw-5rem))] rounded-2xl border-2 border-[#00a79d]/70 bg-white p-3 text-[#003360] shadow-xl sm:top-[7.25rem]">
+        style={{top:'var(--workspace-map-controls-top,116px)'}} className="fixed right-16 z-[920] w-[min(18rem,calc(100vw-5rem))] rounded-2xl border-2 border-[#00a79d]/70 bg-white p-3 text-[#003360] shadow-xl">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-black">배경지도</h2>
           <button type="button" aria-label="배경지도 닫기" title="배경지도 닫기" onClick={() => setIsMapTypePopoverOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-xl active:bg-sky-50"><X className="h-5 w-5" /></button>
         </div>
@@ -933,6 +938,7 @@ export function MapView({
         </div>
       )}
 
+      {sharedSearchPreview&&<button type="button" onClick={onCloseSharedSearchPreview} className="absolute bottom-3 left-3 z-[1050] min-h-11 rounded-xl border border-blue-200 bg-white px-3 text-xs font-bold text-blue-700">공유 구역 미리보기 닫기</button>}
       {/* 3-E. 360° 3D 구면 현장 로드뷰 모달 */}
       {!isMapFocused && activeRoadviewTarget && (
         <Suspense fallback={null}>

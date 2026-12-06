@@ -1,8 +1,11 @@
+import type {SharedSearchHistory} from './services/sharedSearchHistoryModel';
 import type {SearchRecordManagementRequest} from './services/searchRecordManagement';
+import type {SearchLibraryPresentation} from './components/notebook/SearchPlanLibraryPanel';
 import {usePerformedSearch} from './hooks/usePerformedSearch';
 import {performedMapItems,type PerformedAreaView} from './services/performedSearchArea';
-import {PerformedEditorPanel,PerformedHistoryPopup,PerformedSearchFilters,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
-import {cancelSearchConfirmation} from './components/notebook/searchConfirmation';
+import {PerformedEditorPanel,PerformedHistoryPopup,PerformedSearchFilters,PerformedSearchNotices,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
+import {cancelSearchConfirmation,confirmSearchAction} from './components/notebook/searchConfirmation';
+import {NotebookToolbar,WorkspaceNavigation} from './components/notebook/NotebookHeader';
 import type {SearchHistorySourceFilter} from './services/searchHistoryMapModel';
 import {historyContains,searchHistoryFeatures,searchHistoryLayer,SEARCH_HISTORY_LAYER_ID,type SearchHistoryFilter} from './services/searchHistory';
 import { useRockDocking } from './hooks/useRockDocking';
@@ -10,7 +13,7 @@ import { useMobSupport } from './hooks/useMobSupport';
 import { useSearchArea } from './hooks/useSearchArea';
 import {useSearchGpsRecorder} from './hooks/useSearchGpsRecorder';
 import { SearchAreaPanel } from './components/notebook/SearchAreaPanel';
-import { SearchEmergencyControl,useSearchModalOpen } from './components/notebook/SearchEmergencyControl';
+import {useSearchModalOpen} from './components/notebook/SearchEmergencyControl';
 import type { SearchMethod } from './services/searchAreaGeometry';
 import { calculateMobNavigation, formatMobBearing, MOB_LOW_ACCURACY_METERS } from './services/mobNavigation';
 import { requestGpsPosition } from './services/gpsPositionRequest';
@@ -28,14 +31,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowLeftRight,
   Check,
-  ChevronLeft,
-  ClipboardList,
-  Layers,
-  LoaderCircle,
-  LifeBuoy,
-  Mail,
   Navigation,
   Search,
   ShieldCheck,
@@ -250,7 +246,9 @@ export function App() {
   );
   const [dockingSearchQuery, setDockingSearchQuery] = useState<string>('');
   const [mapVisibility, setMapVisibility] = useState(() => { try { return loadMapInformationVisibility(window.localStorage); } catch { return { ...DEFAULT_MAP_INFORMATION_VISIBILITY }; } });
+  const [sharedPreview,setSharedPreview]=useState<{row:SharedSearchHistory;uid:string}|null>(null);
   const performed=usePerformedSearch(mapVisibility.search_history&&route.screen==='notebook');
+  useEffect(()=>{setSharedPreview(null);},[performed.uid,route.screen]);
   const [searchManagementRequest,setSearchManagementRequest]=useState<SearchRecordManagementRequest|null>(null);
   useEffect(()=>{if(route.screen!=='notebook')setSearchManagementRequest(null);},[route.screen]);
   const openSearchRecordManagement=()=>{setIsLayerModalOpen(false);setSearchManagementRequest(old=>({serial:(old?.serial??0)+1,target:null,shared:false}));};
@@ -476,7 +474,8 @@ export function App() {
   const mobPrevious = mob.gpsStale || mob.gps !== 'success' || !!mob.trackingError || mob.background;
   const mobMapState = useMemo(() => ({ selecting: mob.selecting, location: mob.location, draft: mob.draft, origin: mob.fix, previous: mobPrevious }), [mob.selecting, mob.location, mob.draft, mob.fix, mobPrevious]);
   const mobNavigation = useMemo(() => calculateMobNavigation(mob.fix, mob.location), [mob.fix, mob.location]);
-  const endMob = () => { if (window.confirm('MOB를 종료하고 지정 위치를 지울까요?')) mob.end(); };
+  const mobCurrent=useRef(mob),mobExitPending=useRef(false);mobCurrent.current=mob;
+  const endMob=async()=>{if(mob.phase!=='active'||mobExitPending.current)return;const location=mob.location;if(!location){mob.end();return;}mobExitPending.current=true;try{if(await confirmSearchAction('MOB를 종료할까요? 사고 추정 위치가 지워집니다.','MOB 종료')){const current=mobCurrent.current;if(current.phase==='active'&&current.location===location)current.end();}}finally{mobExitPending.current=false;}};
   const searchOverlayOpen=useSearchModalOpen();
   const [searchPanelOpen,setSearchPanelOpen]=useState(false);
   const searchModalOpen=isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen;
@@ -489,8 +488,9 @@ export function App() {
   useEffect(()=>()=>cancelSearchConfirmation(),[]);
   useEffect(()=>{if(route.screen!=='notebook')cancelSearchConfirmation();},[route.screen]);
   const pressSearch=()=>{
+    if(mob.phase==='active'){void endMob();return;}
+    setIsPorpoiseAddMode(false);setIsReportPickMode(false);setRockPicking(false);setRockMode(null);setPermitPanel(null);setSelectedPermit(null);setPermitFocus(null);
     setSearchPanelOpen(true);
-    if(mob.phase==='active')return;
     setHistoryHits([]);
     cancelSearchConfirmation();
     search.controller.suspendForMob();
@@ -503,10 +503,10 @@ export function App() {
   const chooseSearch=(method:SearchMethod)=>{if(mob.phase==='active'||otherSearchWork)return;mob.cancelArming();searchGps.closeComparison();search.controller.start(method);};
   const historyDetailVisible=route.screen==='notebook'&&mapVisibility.search_history&&mob.phase==='default'&&!searchEditing&&!otherSearchWork&&!isMapFocused&&historyHits.length>0&&visibleHistory.some(row=>historyHits.includes(row.id));
   const searchWorkspaceVisible=route.screen==='notebook';
-  const searchEntryVisible=searchWorkspaceVisible&&!isMapFocused&&!otherSearchWork&&!searchOverlayOpen;
-  const searchControlsVisible=searchEntryVisible&&searchPanelOpen&&!historyDetailVisible&&!search.state.coordinateInputOpen;
+  const searchEntryVisible=searchWorkspaceVisible&&!isMapFocused;
+  const searchControlsVisible=searchEntryVisible&&!otherSearchWork&&!searchOverlayOpen&&searchPanelOpen&&!historyDetailVisible&&!search.state.coordinateInputOpen;
   const performedMapEditor=useMemo(()=>performedEditing&&route.screen==='notebook'&&!isMapFocused&&!searchOverlayOpen&&!otherSearchWork&&performed.editor?{id:performed.editor.id,locked:performed.busy,bounds:performed.editor.bounds,anchor:performed.editor.anchor,onPick:performed.pick,onChange:(bounds:NonNullable<typeof performed.editor>['bounds'])=>performed.setEditor(old=>old?.uid===performed.uid?{...old,bounds}:old)}:null,[performed.editor,performedEditing,route.screen,isMapFocused,searchOverlayOpen,otherSearchWork,performed.busy,performed.uid]);
-  const performedManager=(close:()=>void,active:boolean)=><PerformedAreaManager active={active} history={performed} onCreate={()=>{close();beginPerformed();}} onView={view=>{close();setSearchPanelOpen(false);setMapInformationVisible('search_history',true);setHistoryFilter('all');setHistorySource('all');setHistoryHits([view.key]);}}/>;
+  const performedManager=(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=><PerformedAreaManager active={active} presentation={presentation} history={performed} onCreate={()=>{close();beginPerformed();}} onView={view=>{close();setSearchPanelOpen(false);setMapInformationVisible('search_history',true);setHistoryFilter('all');setHistorySource('all');setHistoryHits([view.key]);}}/>;
   const cancelMobArming=mob.cancelArming;
   useEffect(()=>{if(search.state.editing)cancelMobArming();},[search.state.editing,cancelMobArming]);
   useEffect(() => () => cancelManualGps.current?.(), []);
@@ -1476,174 +1476,28 @@ export function App() {
         >
           {/* 두 작업 화면이 공유하는 고정 헤더 */}
           <header
-            className="pointer-events-none fixed inset-x-0 top-0 z-[1000] flex flex-col gap-1 px-2 py-1 sm:gap-1.5 sm:p-3"
+            className="pointer-events-none fixed inset-x-0 top-0 z-[1000] flex flex-col gap-1 px-2 py-1"
             style={{ paddingTop: 'calc(var(--safe-top) + 0.25rem)' }}
           >
-            <div className="knps-hud-surface bada-banner-border pointer-events-auto relative mx-auto grid h-10 w-full max-w-3xl grid-cols-[6rem_minmax(0,1fr)_6rem] items-center gap-0.5 overflow-hidden rounded-2xl border bg-white/96 px-2 text-[#003360] shadow-xl backdrop-blur-md sm:h-[52px] sm:grid-cols-[8rem_minmax(0,1fr)_8rem] sm:gap-2 sm:px-3">
-                <button
-                  type="button"
-                  onClick={handleReturnToHome}
-                  aria-label="인트로 홈 화면으로 돌아가기"
-                  title="홈 화면으로 이동"
-                  className="flex h-8 shrink-0 items-center justify-self-start gap-0.5 rounded-xl border border-[#00846c] bg-emerald-50 px-2 text-xs font-black text-[#00846c] shadow-xs transition hover:bg-emerald-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-[#00846c] sm:h-9 sm:px-2.5"
-                >
-                  <ChevronLeft className="h-4 w-4 stroke-[2.6]" aria-hidden="true" />
-                  <span>홈</span>
-                </button>
-              <div className="relative flex min-w-0 max-w-full items-center justify-self-center gap-1 sm:gap-2">
-                <img
-                  src={`${import.meta.env.BASE_URL}images/brand/${
-                    activeMainTab === 'notebook'
-                      ? 'icon_notebook_map_alpha.png'
-                      : 'icon_navigation_clock_alpha.png'
-                  }`}
-                  alt=""
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 rounded-xl border border-sky-200 bg-sky-50 object-contain p-0.5 shadow-xs min-[360px]:h-8 min-[360px]:w-9 sm:h-9 sm:w-10"
-                />
-                <h1
-                  ref={workspaceHeadingRef}
-                  tabIndex={-1}
-                  className="min-w-0 whitespace-nowrap text-[10px] leading-none font-black tracking-tight text-[#003360] outline-none min-[360px]:text-[11px] min-[375px]:text-xs sm:text-base"
-                >
-                  {activeMainTab === 'notebook' ? '꼬미의 바다수첩' : '바닷길 콕콕'}
-                </h1>
-                <div className="absolute top-1/2 left-full ml-2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center sm:flex">
-                  <img
-                    src={`${import.meta.env.BASE_URL}images/brand/${
-                      activeMainTab === 'notebook'
-                        ? 'kkomi_header_clipboard.png'
-                        : 'kkomi_header_binoculars.png'
-                    }`}
-                    alt=""
-                    aria-hidden="true"
-                    className="max-h-9 max-w-9 object-contain drop-shadow-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center justify-self-end">
-                {/* 교차 작업공간 원터치 스위치 버튼 (기존 2행 대메뉴 바를 대체하여 지도 시야 44px 확보) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetScreen =
-                      activeMainTab === 'notebook' ? 'navigation' : 'notebook';
-                    setLastTriggeredCardId(targetScreen);
-                    setIsPorpoiseAddMode(false);
-                    setIsReportPickMode(false);
-                    setIsColorFilterOpen(false);
-                    switchWorkspaceScreen(targetScreen, navSubTab);
-                  }}
-                  title={
-                    activeMainTab === 'notebook'
-                      ? '바닷길 콕콕(항로·기상)으로 전환'
-                      : '꼬미의 바다수첩(접안지·레이어)으로 전환'
-                  }
-                  className={`flex h-8 w-24 shrink-0 items-center justify-center gap-1 rounded-xl border-2 px-1 text-[11px] font-black whitespace-nowrap shadow-sm transition active:scale-95 sm:h-9 sm:w-32 sm:px-2.5 sm:text-xs ${
-                    activeMainTab === 'notebook'
-                      ? 'border-[#0284c7] bg-sky-50 text-[#003360] hover:bg-sky-100'
-                      : 'border-[#00846c] bg-emerald-50 text-[#00846c] hover:bg-emerald-100'
-                  }`}
-                >
-                  <ArrowLeftRight className="hidden h-3 w-3 shrink-0 min-[375px]:block sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                  <span>{activeMainTab === 'notebook' ? '바닷길 콕콕' : '바다수첩'}</span>
-                </button>
-
-              </div>
-            </div>
+            <WorkspaceNavigation active={activeMainTab} onHome={handleReturnToHome} headingRef={workspaceHeadingRef} onSwitch={target=>{
+              if(target===activeMainTab)return;
+              setLastTriggeredCardId(target);setIsPorpoiseAddMode(false);setIsReportPickMode(false);setIsColorFilterOpen(false);switchWorkspaceScreen(target,navSubTab);
+            }}/>
 
         {/* 3.1 꼬미의 바다수첩 서브 컨트롤 바 (모바일 가로 잘림 제로 · '위험주의' 고정 + 선택형 다중 등급 확장) */}
         {activeMainTab === 'notebook' && (
           <div
             className="pointer-events-auto relative mx-auto flex w-full max-w-3xl flex-col gap-1.5"
           >
-            <div className="flex w-full items-center justify-start gap-2">
-              {/* 기능 버튼은 고유 폭을 유지하고 공간이 부족하면 다음 줄로 확장 */}
-              <div className="flex w-full min-w-0 flex-wrap items-center gap-2" role="group" aria-label="바다수첩 기능">
-                <button disabled={mob.selecting||searchEditing}
-                  type="button"
-                  onClick={() => {
-                    setIsColorFilterOpen(false);
-                    setIsLayerModalOpen(true);
-                  }}
-                  className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[#00846c] bg-white/96 px-2 text-[11px] font-black text-[#00846c] shadow-md hover:bg-emerald-50 active:scale-95 sm:min-h-11 sm:px-3 sm:text-xs"
-                >
-                  <Layers className="h-4 w-4 shrink-0" />
-                  <span className="sm:hidden">레이어</span>
-                  <span className="hidden sm:inline">공간 레이어</span>
-                </button>
-
-                <button disabled={mob.selecting||searchEditing}
-                  type="button"
-                  onClick={() => {
-                    setIsColorFilterOpen(false);
-                    setReportTargetFeature(null);
-                    setIsReportModalOpen(true);
-                  }}
-                  className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-amber-500 bg-white/96 px-2 text-[11px] font-black text-amber-900 shadow-md hover:bg-amber-50 active:scale-95 sm:min-h-11 sm:px-3 sm:text-xs"
-                >
-                  <Mail className="h-4 w-4 shrink-0 text-amber-700" />
-                  <span className="sm:hidden">제보</span>
-                  <span className="hidden sm:inline">현장 제보</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsColorFilterOpen(false);
-                    setIsReportPickMode(false);
-                    if (!isPorpoiseAddMode) {
-                      showToast('지도에서 상괭이를 목격한 위치를 탭하세요.');
-                    }
-                    handlePorpoisePress();
-                  }}
-                  disabled={mob.selecting || searchEditing || isPorpoiseGpsPending}
-                  aria-pressed={isPorpoiseAddMode}
-                  aria-busy={isPorpoiseGpsPending}
-                  className={`flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 px-2 text-[11px] font-black shadow-md active:scale-95 sm:min-h-11 sm:px-3 sm:text-xs ${
-                    isPorpoiseAddMode
-                      ? 'border-[#00846c] bg-[#00a79d] text-white animate-pulse'
-                      : 'border-[#00a79d] bg-white/96 text-[#003360] hover:bg-teal-50'
-                  }`}
-                >
-                  {isPorpoiseGpsPending ? <LoaderCircle className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" /> : <img
-                    src={`${import.meta.env.BASE_URL}images/brand/icon_porpoise.png`}
-                    alt=""
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 rounded bg-sky-50 object-contain p-0.5"
-                  />}
-                  <span className="sm:hidden">
-                    {isPorpoiseAddMode ? '탭대기' : '상괭이'}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {isPorpoiseAddMode ? '위치 탭 대기중' : '상괭이 관찰'}
-                  </span>
-                </button>
-                <div className="flex shrink-0 items-center gap-2">
-                <button disabled={mob.selecting||searchEditing}
-                  type="button"
-                  onClick={() => setPermitPanel('list')}
-                  className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[#0066b3] bg-white/96 px-2 text-[11px] font-black text-[#0066b3] shadow-md sm:min-h-11 sm:px-3 sm:text-xs"
-                >
-                  <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>행위허가</span>
-                </button>
-                <SearchEmergencyControl hidden={!searchEntryVisible}><button
-                  type="button"
-                  onClick={pressSearch}
-                  aria-pressed={mob.phase==='active'} aria-expanded={searchPanelOpen} aria-controls="search-support-panel"
-                  className={'flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[var(--npip-rose)] px-2 text-[11px] font-black text-[var(--npip-rose)] shadow-md sm:px-3 sm:text-xs '+(mob.phase==='active'?'bg-rose-100':mob.phase==='armed'?'bg-rose-50':'bg-white/96')}
-                >
-                  <LifeBuoy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{mob.phase==='default'?'수색지원':mob.phase==='armed'?`MOB · ${mob.remaining}`:'MOB 활성'}</span>
-                </button></SearchEmergencyControl>
-                </div>
-              </div>
-
-            </div>
-              <SearchAreaPanel performedManager={performedManager} onPerformedRecord={beginPerformed} workspaceVisible={searchWorkspaceVisible} controlsVisible={searchControlsVisible} modalOpen={searchOverlayOpen} managementRequest={searchManagementRequest} onActivateRecord={()=>{setSearchPanelOpen(true);setHistoryHits([]);setIsMapFocused(false);}} gps={searchGps} controller={search.controller} onChoose={chooseSearch} onClose={()=>setSearchPanelOpen(false)} hidden={!searchPanelOpen||isMapFocused||historyDetailVisible} suspended={mob.phase==='active'} mobPreparing={mob.phase==='armed'}/>
-              {mob.phase === 'active' && searchControlsVisible && <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
+            <NotebookToolbar blocked={mob.selecting||searchEditing} porpoisePending={isPorpoiseGpsPending} porpoiseActive={isPorpoiseAddMode} permitActive={permitPanel!==null} layerActive={isLayerModalOpen} reportActive={isReportModalOpen}
+              mobPhase={mob.phase} remaining={mob.remaining} searchVisible={searchEntryVisible} searchOpen={searchPanelOpen} onSearch={pressSearch}
+              onLayer={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsPorpoiseAddMode(false);setIsLayerModalOpen(true);}}
+              onReport={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsPorpoiseAddMode(false);setReportTargetFeature(null);setIsReportModalOpen(true);}}
+              onPermit={()=>{mob.cancelArming();setIsPorpoiseAddMode(false);setIsReportPickMode(false);setRockPicking(false);setPermitPanel('list');}}
+              onPorpoise={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsReportPickMode(false);setRockPicking(false);setRockMode(null);setPermitPanel(null);setSelectedPermit(null);setPermitFocus(null);if(!isPorpoiseAddMode){setSearchPanelOpen(false);showToast('지도에서 상괭이를 목격한 위치를 탭하세요.');}handlePorpoisePress();}}/>
+              <div className="notebook-floating-panels pointer-events-none absolute inset-x-0 top-full mt-1 flex flex-col gap-1">
+              <SearchAreaPanel onSharedPreview={row=>{if(!performed.uid)return;setSharedPreview({row:{...row},uid:performed.uid});setSearchPanelOpen(false);setHistoryHits([]);setIsMapFocused(false);}} performedManager={performedManager} onPerformedRecord={beginPerformed} workspaceVisible={searchWorkspaceVisible} controlsVisible={searchControlsVisible} modalOpen={searchOverlayOpen} managementRequest={searchManagementRequest} onActivateRecord={()=>{setSearchPanelOpen(true);setHistoryHits([]);setIsMapFocused(false);}} gps={searchGps} controller={search.controller} onChoose={chooseSearch} onClose={()=>setSearchPanelOpen(false)} hidden={!searchPanelOpen||isMapFocused||historyDetailVisible||mob.phase==='active'} suspended={mob.phase==='active'} mobPreparing={mob.phase==='armed'}/>
+              {mob.phase === 'active' && searchControlsVisible && <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
                 <p role="status" className="min-w-0 py-1">
                   {mob.gps === 'pending' ? `GPS 갱신 중${userLocation ? ' · 지도는 이전 위치' : ''}` : mob.gps === 'success'
                     ? mob.gpsStale ? 'GPS 갱신 지연 · 이전 GPS 기준' : 'GPS 최신'
@@ -1654,24 +1508,25 @@ export function App() {
                 </p>
                 <button type="button" onClick={endMob} className="min-h-11 shrink-0 px-2 font-bold" aria-label="MOB 종료">종료</button>
               </div>}
-              {mob.phase === 'active' && <div className="rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
+              {mob.phase === 'active' && searchControlsVisible && <div className="rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
                 {mobNavigation && <div aria-label="MOB 거리와 진방위" className="border-b border-rose-100 py-1">
                   <div className="flex flex-wrap justify-between gap-x-3 text-lg font-black tabular-nums"><span>{mobNavigation.distanceNm.toFixed(2)} NM</span><span>{formatMobBearing(mobNavigation.bearingDegrees)}</span></div>
                   <p className="text-[10px] text-slate-600">직선거리 · 진방위(선수방향 아님){mobPrevious ? ' · 이전 GPS 기준' : ''}{mob.fix && mob.fix.accuracy > MOB_LOW_ACCURACY_METERS ? ' · 정확도 낮음' : ''}</p>
                 </div>}
                 <div className="flex flex-wrap items-center gap-2">
                   {mob.selecting ? <>
-                    <span role="status" className="min-w-0 flex-1">{mob.draft ? `임시 ${mob.draft.lat.toFixed(6)}, ${mob.draft.lng.toFixed(6)}` : '지도를 눌러 MOB 위치를 선택하세요'}</span>
-                    <button type="button" onClick={mob.confirmPosition} disabled={!mob.draft} className="min-h-11 px-2 font-bold disabled:opacity-40">위치 확정</button>
+                    <span role="status" className="min-w-0 flex-1">사고 추정 위치를 지도에서 선택하세요.</span>
+                    {mob.draft&&<button type="button" onClick={mob.confirmPosition} className="min-h-11 px-2 font-bold">위치 확정</button>}
                     <button type="button" onClick={mob.cancelPosition} className="min-h-11 px-2 font-bold">취소</button>
                   </> : <>
-                    <span className="min-w-0 flex-1">{mob.location ? `${mob.location.lat.toFixed(6)}, ${mob.location.lng.toFixed(6)} · ${new Date(mob.location.timestamp).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour12:false})}` : 'MOB 위치 미지정'}</span>
-                    <button type="button" onClick={mob.startPosition} className="min-h-11 px-2 font-bold">{mob.location ? '위치 수정' : 'MOB 위치 지정'}</button>
+                    <span className="min-w-0 flex-1">{mob.location ? `${mob.location.lat.toFixed(6)}, ${mob.location.lng.toFixed(6)} · ${new Date(mob.location.timestamp).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour12:false})}` : '사고 추정 위치 미지정'}</span>
+                    <button type="button" onClick={mob.startPosition} className="min-h-11 px-2 font-bold">{mob.location ? '위치 수정' : '위치 지정'}</button>
                   </>}
                 </div>
-                <p className="pb-1 text-[10px] text-slate-600">사용자 지정 발생 추정 위치 · 실시간 위치 아님</p>
+
               </div>}
 
+              </div>
           </div>
         )}
 
@@ -1784,6 +1639,8 @@ export function App() {
           rockPoints={rockMarkers}
           onSelectRock={selectRock}
           onViewportObserved={observeRockViewport}
+          sharedSearchPreview={sharedPreview?.uid===performed.uid&&route.screen==='notebook'&&mob.phase==='default'&&!otherSearchWork&&!searchOverlayOpen?sharedPreview.row:null}
+          onCloseSharedSearchPreview={()=>setSharedPreview(null)}
           searchHistoryItems={visibleHistory}
           onSelectHistory={selectHistory}
           hazardPoints={activeMainTab === 'notebook' ? notebookHazardFeatures : EMPTY_REFERENCE_POINTS}
@@ -1969,6 +1826,7 @@ export function App() {
             onOpenNavigationalWarnings={() => { setWarningDocument(null); setIsNavigationalWarningOpen(true); }}
             onOpenRockDocking={() => { setIsLayerModalOpen(false); setRockSelectedId(null); setRockMode('list'); }}
             onManageSearchRecords={()=>openSearchRecordManagement()} historyVisible={mapVisibility.search_history} onToggleHistory={()=>{if(mapVisibility.search_history)setHistoryHits([]);setMapInformationVisible('search_history',!mapVisibility.search_history);}}
+            historyNotices={mapVisibility.search_history?<PerformedSearchNotices history={performed}/>:null}
             historyControls={<PerformedSearchFilters history={performed} filter={historyFilter} onFilter={value=>setHistoryFilter(value as SearchHistoryFilter)} source={historySource} onSource={value=>setHistorySource(value as SearchHistorySourceFilter)}/>}
             rockDockingCount={rockWorkspace.points.length}
             dockingCount={totalDockingCount}
