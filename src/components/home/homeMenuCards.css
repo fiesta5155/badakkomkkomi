@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 0.75rem;
+  gap: clamp(8px, 1.4dvh, 14px);
 }
 .home-menu-item { min-width: 0; height: 100%; }
 .home-menu-card {
@@ -15,12 +15,12 @@
   width: 100%;
   height: 100%;
   min-width: 0;
-  min-height: 11.5rem;
+  min-height: clamp(132px, 23dvh, 208px);
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.625rem;
-  padding: 1rem 0.5rem;
+  gap: clamp(4px, 1dvh, 10px);
+  padding: clamp(8px, 1.5dvh, 20px) 0.5rem;
   border: 2px solid var(--card-border);
   border-radius: 1.5rem;
   background: linear-gradient(to bottom, var(--card-top), var(--card-middle), var(--card-bottom));
@@ -44,9 +44,9 @@
 }
 .home-menu-card__icon {
   display: flex;
-  width: 5rem;
+  width: clamp(48px, 9dvh, 96px);
   max-width: 100%;
-  height: 5rem;
+  height: clamp(48px, 9dvh, 96px);
   flex: none;
   align-items: center;
   justify-content: center;
@@ -70,13 +70,13 @@
   white-space: normal;
 }
 .home-menu-card__title {
-  min-height: 2.5rem;
-  font-size: clamp(0.875rem, 4vw, 1.125rem);
+  min-height: 2.4em;
+  font-size: clamp(14px, min(3.8vw, 2.3dvh), 20px);
   font-weight: 900;
   line-height: 1.2;
   letter-spacing: -0.025em;
 }
-.home-menu-card__description { min-height: 1.5rem; font-size: 0.6875rem; font-weight: 800; line-height: 1.35; color: #0c3c56; }
+.home-menu-card__description { min-height: 1.5em; font-size: clamp(10px, min(2.7vw, 1.6dvh), 12px); font-weight: 800; line-height: 1.35; color: #0c3c56; }
 .home-menu-card:focus-visible { outline: 3px solid var(--card-accent); outline-offset: 3px; }
 .home-menu-card:active { transform: scale(0.98); border-color: var(--card-accent); }
 @media (hover: hover) and (pointer: fine) {
@@ -88,13 +88,6 @@
   .home-menu-card:hover .home-menu-card__icon { transform: scale(1.05); }
   .home-menu-card:hover:active { transform: scale(0.98); }
 }
-@media (min-width: 640px) {
-  .home-menu-grid { gap: 0.875rem; }
-  .home-menu-card { min-height: 13rem; padding: 1.25rem 0.5rem; }
-  .home-menu-card__icon { width: 6rem; height: 6rem; }
-  .home-menu-card__title { min-height: 3rem; font-size: 1.25rem; }
-  .home-menu-card__description { font-size: 0.75rem; }
-}
 @media (prefers-reduced-motion: reduce) {
   .home-menu-card,
   .home-menu-card__icon { transition: none; }
@@ -104,12 +97,9 @@
   .home-menu-card:hover .home-menu-card__icon { transform: none; }
 }
 
-/* Keep the original poster artwork and desktop sizes; fit common phone heights. */
-@media (max-width:639px) {
- .home-screen__main { padding-block:clamp(4px,1dvh,8px); }
- .home-menu-nav { padding-top:clamp(8px,1.6dvh,16px); }
- .home-screen .home-hero { max-height:18dvh; }
- .home-menu-grid { gap:clamp(8px,1.4dvh,12px); }
- .home-menu-card { min-height:clamp(128px,calc((100dvh - var(--safe-top,0px) - var(--safe-bottom,0px) - 240px)/2),184px); gap:clamp(4px,1dvh,10px); padding-block:clamp(8px,1.5dvh,16px); }
- .home-menu-card__icon { width:clamp(52px,10dvh,80px); height:clamp(52px,10dvh,80px); }
+/* One shared content width; short viewports retain scrolling instead of clipping. */
+.home-screen__main {
+ max-width:clamp(32rem, min(50vw, 80dvh), 40rem);
+ padding-block:clamp(4px, 1dvh, 12px);
 }
+.home-menu-nav { padding-block:clamp(8px, 1.6dvh, 16px); }
