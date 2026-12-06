@@ -398,6 +398,9 @@ dialog.bada-modal-dialog::backdrop {
 @media (min-width:360px) { .notebook-tool-button {font-size:11px;} }
 .search-history-library [data-history-toolbar] button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
 .map-information-label { flex:1; }
+.porpoise-observed-at { min-inline-size:0; max-inline-size:100%; }
+.porpoise-observed-at::-webkit-date-and-time-value { min-width:0; text-align:left; }
+.porpoise-observed-at::-webkit-datetime-edit { min-width:0; padding:0; }
 .search-record-actions > button { grid-row:1; }
 .search-record-actions > button, .search-record-actions > .contents > button { min-width:0; padding-inline:4px; }
 .search-gps-actions [role="alert"], .search-gps-actions [role="status"], .search-gps-actions section, .search-gps-actions [id] { flex-basis:100%; }

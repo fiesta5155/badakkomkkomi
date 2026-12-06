@@ -103,7 +103,7 @@ export function PorpoiseObservationModal({
               >
                 {existingRecord ? '상괭이 관찰기록 확인·수정' : '상괭이 목격 기록'}
               </h2>
-              <p className="text-xs font-bold text-slate-600">개인 관찰용 (기기 내부 단독 저장)</p>
+              <p className="text-xs font-bold text-slate-600">개인 관찰용 · 이 기기 저장</p>
             </div>
           </div>
           <button
@@ -116,7 +116,7 @@ export function PorpoiseObservationModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 min-w-0 space-y-4">
           {/* 1. 목격 위치 GPS 좌표 */}
           <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-3">
             <div className="flex items-center justify-between">
@@ -143,7 +143,7 @@ export function PorpoiseObservationModal({
               required
               value={observedAt}
               onChange={(e) => setObservedAt(e.target.value)}
-              className="w-full rounded-xl border-2 border-slate-400 bg-white px-3.5 py-2.5 text-base font-bold text-[#003360] shadow-2xs focus:border-[#00846c] focus:outline-none"
+              className="porpoise-observed-at block box-border w-full min-w-0 max-w-full appearance-none rounded-xl border-2 border-slate-400 bg-white px-3.5 py-2.5 text-base font-bold text-[#003360] shadow-2xs focus:border-[#00846c] focus:outline-none"
             />
           </div>
 
@@ -173,10 +173,6 @@ export function PorpoiseObservationModal({
                 <Plus className="h-5 w-5" />
               </button>
             </div>
-          </div>
-
-          <div className="rounded-xl border border-[#d6c6b2] bg-[#f7f4ee] p-2.5 text-[11px] font-semibold leading-snug text-slate-700">
-            🔒 개인 관찰 기록은 외부 서버로 전송되지 않으며 현재 기기 브라우저(<code className="font-bold text-[#003360]">localStorage</code>)에만 안전하게 보관됩니다. (브라우저 데이터 초기화 또는 기기 변경 시 유실될 수 있습니다.)
           </div>
 
           {/* 액션 버튼 */}
