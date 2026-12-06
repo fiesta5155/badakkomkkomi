@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {before,beforeEach,after,it} from 'node:test';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import {doc,setDoc,getDoc,getDocs,collection,updateDoc,deleteDoc,serverTimestamp,Timestamp} from 'firebase/firestore';
-import {writePerformedShare,listPerformedShares,PERFORMED_SHARED_COLLECTION as col} from '../services/performedSearchSharing.ts';
+import {writePerformedShare,listPerformedShares,readPerformedAdmin,PERFORMED_SHARED_COLLECTION as col} from '../services/performedSearchSharing.ts';
 import {performedSharedId} from '../services/performedSearchArea.ts';
 let env;const recordId='00000000-0000-4000-8000-000000000001',input=()=>({bounds:{south:34.8,north:34.9,west:128.5,east:128.6},date:'2026-12-05',vessel:'101',memo:'부유물 발견'});
 before(async()=>{assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8085');env=await initializeTestEnvironment({projectId:'demo-bada-profile',firestore:{host:'127.0.0.1',port:8085,rules:readFileSync('firestore.rules','utf8')}});});
-beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{for(const uid of ['owner','other','admin','disabled','unapproved','noProfile','calendarAdmin']){if(uid!=='noProfile')await setDoc(doc(c.firestore(),'users',uid),{uid,realName:'범진',createdAt:Timestamp.now(),updatedAt:Timestamp.now()});if(!['unapproved','calendarAdmin'].includes(uid))await setDoc(doc(c.firestore(),'searchHistoryMembers',uid),{enabled:uid!=='disabled',role:uid==='admin'?'admin':'staff'});}await setDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:true});});});
+beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{for(const uid of ['owner','other','admin','disabled','unapproved','noProfile','calendarAdmin','disabledAdmin']){if(uid!=='noProfile')await setDoc(doc(c.firestore(),'users',uid),{uid,realName:'범진',createdAt:Timestamp.now(),updatedAt:Timestamp.now()});if(['admin','disabled'].includes(uid))await setDoc(doc(c.firestore(),'searchHistoryMembers',uid),{enabled:uid!=='disabled',role:uid==='admin'?'admin':'staff'});}await setDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:true});await setDoc(doc(c.firestore(),'calendarAdmins','disabledAdmin'),{enabled:false});});});
 after(async()=>env?.cleanup());
 const db=(uid,provider='google.com')=>env.authenticatedContext(uid,{firebase:{sign_in_provider:provider}}).firestore(),id=()=>performedSharedId('owner',recordId);
 const command=()=>({uid:'owner',recordId,input:input(),sourceRevision:1,expected:null,operationId:crypto.randomUUID(),action:'save'});
-const read=async d=>(await listPerformedShares(d,'owner')).records[0];
+const read=async(d,uid='owner')=>(await listPerformedShares(d,uid)).records[0];
 const raw=()=>({schemaVersion:1,kind:'performed',confirmed:true,recordId,authorUid:'owner',...input(),sourceRevision:1,revision:1,recordStatus:'published',lastOperationId:crypto.randomUUID(),updatedByUid:'owner',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
-it('approved staff publishes/reads; all unapproved or non-Google identities are denied',async()=>{
- await writePerformedShare(db('owner'),command());await assertSucceeds(getDoc(doc(db('other'),col,id())));
- for(const d of [env.unauthenticatedContext().firestore(),db('disabled'),db('unapproved'),db('noProfile'),db('calendarAdmin'),db('owner','password')]){await assertFails(getDoc(doc(d,col,id())));await assertFails(getDocs(collection(d,col)));await assertFails(setDoc(doc(d,col,id()),raw()));}
+it('any Google user with a self-created profile can read/publish without staff approval; anonymous/non-Google/no-profile users cannot',async()=>{
+ await writePerformedShare(db('owner'),command());for(const uid of ['other','disabled','unapproved','calendarAdmin']){await assertSucceeds(getDoc(doc(db(uid),col,id())));await assertSucceeds(getDocs(collection(db(uid),col)));await writePerformedShare(db(uid),{...command(),uid});}
+ for(const d of [env.unauthenticatedContext().firestore(),db('noProfile'),db('owner','password')]){await assertFails(getDoc(doc(d,col,id())));await assertFails(getDocs(collection(d,col)));await assertFails(setDoc(doc(d,col,id()),raw()));}
 });
-it('only UID owner edits/tombstones; other staff and admin cannot edit this new record type',async()=>{
+it('owner edits/tombstones; ordinary users, disabled admins and legacy search admins cannot edit others',async()=>{
  const d=db('owner'),c=command();await writePerformedShare(d,c);const expected=await read(d);
- for(const actor of ['other','admin']){const patch={memo:'위조 수정',revision:2,updatedByUid:actor,lastOperationId:crypto.randomUUID(),updatedAt:serverTimestamp()};await assertFails(updateDoc(doc(db(actor),col,id()),patch));await assertFails(updateDoc(doc(db(actor),col,id()),{...patch,recordStatus:'deleted'}));await assertFails(deleteDoc(doc(db(actor),col,id())));}
+ for(const actor of ['other','admin','disabledAdmin']){const patch={memo:'위조 수정',revision:2,updatedByUid:actor,lastOperationId:crypto.randomUUID(),updatedAt:serverTimestamp()};await assertFails(updateDoc(doc(db(actor),col,id()),patch));await assertFails(updateDoc(doc(db(actor),col,id()),{...patch,recordStatus:'deleted'}));await assertFails(deleteDoc(doc(db(actor),col,id())));await assert.rejects(writePerformedShare(db(actor),{...c,uid:actor,authorUid:'owner',expected,input:{...c.input,memo:'우회'},operationId:crypto.randomUUID()}));}
  await writePerformedShare(d,{...c,expected,input:{...c.input,memo:'북쪽 시계 불량',bounds:{...c.input.bounds,north:34.85}},operationId:crypto.randomUUID()});assert.equal((await read(d)).memo,'북쪽 시계 불량');
 });
 it('operation retries are idempotent and stale revisions conflict',async()=>{
@@ -31,8 +31,18 @@ it('forged authors, GPS/private fields, invalid rectangles and unconfirmed recor
 it('owner tombstone preserves private GPS/plan documents and prevents resurrection',async()=>{
  const d=db('owner'),c=command();await writePerformedShare(d,c);const expected=await read(d);await writePerformedShare(d,{...c,expected,action:'delete',operationId:crypto.randomUUID()});assert.equal((await listPerformedShares(d,'owner')).records.length,0);await assert.rejects(writePerformedShare(d,command()),/삭제/);await assertFails(deleteDoc(doc(d,col,id())));
 });
-it('client cannot approve itself; revoked approval blocks reads and writes',async()=>{
- const d=db('owner'),c=command();await writePerformedShare(d,c);const expected=await read(d);await assertFails(updateDoc(doc(d,'searchHistoryMembers','owner'),{role:'admin'}));await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'searchHistoryMembers','owner'),{enabled:false}));await assertFails(getDoc(doc(d,col,id())));await assert.rejects(writePerformedShare(d,{...c,expected,operationId:crypto.randomUUID()}));
+it('clients cannot self-grant admin; admin revocation blocks editing others but keeps ordinary read access',async()=>{
+ const d=db('owner'),c=command();await writePerformedShare(d,c);const expected=await read(d),a=db('calendarAdmin');assert.equal(await readPerformedAdmin(a,'calendarAdmin'),true);await assertFails(setDoc(doc(d,'calendarAdmins','owner'),{enabled:true}));await assertFails(updateDoc(doc(a,'calendarAdmins','calendarAdmin'),{enabled:true}));await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'calendarAdmins','calendarAdmin'),{enabled:false}));assert.equal(await readPerformedAdmin(a,'calendarAdmin'),false);await assertSucceeds(getDoc(doc(a,col,id())));await assert.rejects(writePerformedShare(a,{...c,uid:'calendarAdmin',authorUid:'owner',expected,operationId:crypto.randomUUID()}));await assertFails(updateDoc(doc(a,col,id()),{memo:'revoked',revision:2,updatedByUid:'calendarAdmin',lastOperationId:crypto.randomUUID(),updatedAt:serverTimestamp()}));
+});
+it('trusted existing admin edits another author without changing ownership, retries safely and tombstones the same document',async()=>{
+ const c=command();await writePerformedShare(db('owner'),c);const expected=await read(db('owner')),a=db('calendarAdmin'),update={...c,uid:'calendarAdmin',authorUid:'owner',expected,input:{...c.input,memo:'관리자 수정',bounds:{...c.input.bounds,north:34.85}},operationId:crypto.randomUUID()};
+ await writePerformedShare(a,update);await writePerformedShare(a,update);const changed=await read(a,'calendarAdmin');assert.equal(changed.authorUid,'owner');assert.equal(changed.updatedByUid,'calendarAdmin');assert.equal(changed.memo,'관리자 수정');assert.equal(changed.revision,2);assert.equal(changed.id,id());
+ await assertFails(updateDoc(doc(a,col,id()),{authorUid:'calendarAdmin',revision:3,updatedByUid:'calendarAdmin',lastOperationId:crypto.randomUUID(),updatedAt:serverTimestamp()}));await assertFails(setDoc(doc(a,col,performedSharedId('owner','00000000-0000-4000-8000-000000000009')),{...raw(),recordId:'00000000-0000-4000-8000-000000000009',updatedByUid:'calendarAdmin'}));
+ await writePerformedShare(a,{...update,input:changed,expected:changed,action:'delete',operationId:crypto.randomUUID()});assert.equal((await listPerformedShares(a,'calendarAdmin')).records.length,0);await assertFails(deleteDoc(doc(a,col,id())));
+});
+it('account switching cannot replay another actor command, and performed access does not relax legacy collections',async()=>{
+ const c=command();await writePerformedShare(db('owner'),c);await assert.rejects(writePerformedShare(db('other'),c));await assertFails(getDocs(collection(db('other'),'sharedSearchHistories')));await assertFails(setDoc(doc(db('other'),'searchHistoryMembers','other'),{enabled:true,role:'admin'}));
+ const noProfile=db('noProfile');await assertSucceeds(setDoc(doc(noProfile,'users','noProfile'),{uid:'noProfile',realName:'외부',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));await writePerformedShare(noProfile,{...command(),uid:'noProfile'});assert.ok((await listPerformedShares(noProfile,'noProfile')).records.some(r=>r.authorUid==='noProfile'));
 });
 it('bad individual documents are isolated while normal records remain readable',async()=>{
  const d=db('owner');await writePerformedShare(d,command());await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),col,'bad-document'),{kind:'performed'}));const page=await listPerformedShares(d,'owner');assert.equal(page.records.length,1);assert.equal(page.invalidCount,1);

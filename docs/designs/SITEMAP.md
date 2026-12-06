@@ -266,7 +266,7 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/services/searchPlanRecord.ts](../../src/services/searchPlanRecord.ts): 버전·좌표·항적 무결성·기록 요약 및 향후 GPS 세션 연결 타입
 - [src/services/searchPlanRepository.ts](../../src/services/searchPlanRepository.ts): 독립 IndexedDB의 원자적 저장과 revision 충돌 방지. v3의 performedAreas는 기존 계획·GPS를 변환하지 않고 명시적으로 확정한 수행구역만 저장
 - [src/services/performedSearchArea.ts](../../src/services/performedSearchArea.ts): 축 정렬 수행 직사각형·GPS 범위 초안·메모 검증 및 로컬/공용 중복 처리
-- [src/services/performedSearchSharing.ts](../../src/services/performedSearchSharing.ts): sharedPerformedSearchAreas의 승인 직원 조회·작성자 UID 트랜잭션·tombstone, GPS 원본과 로컬 연결 ID 업로드 금지
+- [src/services/performedSearchSharing.ts](../../src/services/performedSearchSharing.ts): sharedPerformedSearchAreas는 Google 로그인과 본인 프로필로 조회·등록하며 작성자 또는 기존 calendarAdmins 관리자만 갱신·tombstone 처리. 기존 수색 스냅샷 공유 권한은 유지하고 GPS 원본과 로컬 연결 ID 업로드 금지
 - [src/hooks/usePerformedSearch.ts](../../src/hooks/usePerformedSearch.ts): 수행구역 편집·저장·공유 재시도와 계정 격리, 레이어 OFF 시 GPS 표시 해제
 - [src/services/searchPlanExport.ts](../../src/services/searchPlanExport.ts): WGS84 GeoJSON 세 객체와 동종 레이어별 ZIP
 - [src/hooks/useSearchPlanLibrary.ts](../../src/hooks/useSearchPlanLibrary.ts): 저장·복원·기록 관리·지연 응답 보호

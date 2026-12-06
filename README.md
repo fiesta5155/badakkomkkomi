@@ -311,7 +311,7 @@ MOB 3단계는 활성 세션당 고정밀 즉시 요청 1개와 watchPosition �
 - [src/services/searchPlanRecord.ts](src/services/searchPlanRecord.ts): 저장 스키마·요약·이름·시각·좌표 및 생성 항적 일관성 검사
 - [src/services/searchPlanRepository.ts](src/services/searchPlanRepository.ts): 독립 IndexedDB와 원자적 저장·수정·삭제·활성 계획 관리
 - [src/services/performedSearchArea.ts](src/services/performedSearchArea.ts): 명시적으로 확정한 수행 직사각형·메모·GPS 초안 및 로컬/공용 중복 검증
-- [src/services/performedSearchSharing.ts](src/services/performedSearchSharing.ts): 승인 직원 조회·작성자 UID 쓰기·revision 및 operationId 검증, GPS 원본 비공유
+- [src/services/performedSearchSharing.ts](src/services/performedSearchSharing.ts): Google 로그인·프로필 확인 후 수행구역 공유, 작성자 및 기존 calendarAdmins 관리자 쓰기·revision 및 operationId 검증, GPS 원본 비공유
 - [src/hooks/usePerformedSearch.ts](src/hooks/usePerformedSearch.ts): 수행구역 초안·저장·공유·기록별 GPS 표시 및 계정별 메모리 상태
 - [src/services/searchPlanExport.ts](src/services/searchPlanExport.ts): RFC 7946 GeoJSON 및 기존 fflate 기반 ZIP 반출
 - [src/hooks/useSearchPlanLibrary.ts](src/hooks/useSearchPlanLibrary.ts): 지연 복원·변경 충돌 방지·갱신/새 계획 저장

@@ -44,3 +44,8 @@ test('management approval denial purges its account even while OFF and cannot pu
  store.setContext(true,'owner');await flush();store.setContext(false,'owner');store.denyAccess('owner');assert.equal(store.getSnapshot().status,'permission');assert.equal(store.getSnapshot().records.length,0);assert.equal(reads,1);
  store.setContext(true,'other');await flush();store.denyAccess('owner');assert.equal(store.getSnapshot().uid,'other');assert.equal(store.getSnapshot().records.length,1);assert.equal(reads,2);
 });
+test('performed access errors use account messages while legacy approval messages remain unchanged',async()=>{
+ const denied=async()=>{throw Object.assign(Error('denied'),{code:'permission-denied'});};
+ const current=createSharedSearchMapStore(denied,{permissionMessage:'계정 확인',loginMessage:'Google 로그인'}),legacy=createSharedSearchMapStore(denied);
+ current.setContext(true,null);assert.equal(current.getSnapshot().error,'Google 로그인');current.setContext(true,'owner');await flush();assert.equal(current.getSnapshot().error,'계정 확인');current.denyAccess('owner');assert.equal(current.getSnapshot().error,'계정 확인');legacy.setContext(true,'owner');await flush();assert.match(legacy.getSnapshot().error,/직원 승인/);
+});

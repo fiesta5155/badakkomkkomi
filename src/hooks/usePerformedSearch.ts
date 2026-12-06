@@ -3,8 +3,9 @@ import {FirebaseAuthContext} from './useFirebaseAuth';
 import {getFirebaseClient} from '../services/firebaseClient';
 import {searchPlanRepository,subscribeSearchPlanChanges} from '../services/searchPlanRepository';
 import {createSharedSearchMapStore} from '../services/sharedSearchMapStore';
-import {subscribeSharedSearchDenials,SharedSearchAccessError,isSharedSearchAccessError} from '../services/sharedSearchHistoryService';
-import {listPerformedShares,readPerformedShare,subscribePerformedShares,writePerformedShare,type PerformedShareCommand} from '../services/performedSearchSharing';
+import {isSharedSearchAccessError} from '../services/sharedSearchHistoryService';
+import {subscribeCalendarAdmin} from '../services/calendarFirestoreService';
+import {listPerformedShares,readPerformedShare,subscribePerformedShares,writePerformedShare,PerformedSearchAccessError,type PerformedShareCommand} from '../services/performedSearchSharing';
 import {boundsFromGps,boundsBetween,performedData,performedDate,performedViews,type PerformedArea,type PerformedAreaData,type PerformedAreaView,type SharedPerformedArea,type SearchBounds} from '../services/performedSearchArea';
 import {isSearchCoordinate,type SearchCoordinate} from '../services/searchAreaGeometry';
 import {confirmSearchAction} from '../components/notebook/searchConfirmation';
@@ -15,14 +16,17 @@ export function usePerformedSearch(enabled:boolean){
  const auth=useContext(FirebaseAuthContext),uid=auth?.status==='ready'?auth.user?.uid??null:null,identity=useRef(uid);identity.current=uid;
  const [local,setLocal]=useState<PerformedArea[]>([]),[localError,setLocalError]=useState(''),[unreadable,setUnreadable]=useState(0);
  const [editor,setEditor]=useState<PerformedEditor|null>(null),[operation,setOperation]=useState({uid,error:'',busy:false}),[tracks,setTracks]=useState<{uid:string|null;items:HistoryGpsTrack[]}>({uid,items:[]}),[management,setManagement]=useState(false);
+ const [admin,setAdmin]=useState({uid,enabled:false});
+ const isAdmin=!!uid&&admin.uid===uid&&admin.enabled;
+ const canEdit=(view:PerformedAreaView)=>!!uid&&(view.authorUid===uid||isAdmin&&!!view.shared);
  const lock=useRef(false),pending=useRef(new Map<string,PerformedShareCommand>()),activeKeys=useRef(new Set<string>()),generation=useRef(0);
- const [store]=useState(()=>createSharedSearchMapStore<SharedPerformedArea>(async(actor,current)=>{const client=getFirebaseClient();if(!client||client.auth.currentUser?.uid!==actor)throw new SharedSearchAccessError();return listPerformedShares(client.db,actor,current);}));
+ const [store]=useState(()=>createSharedSearchMapStore<SharedPerformedArea>(async(actor,current)=>{const client=getFirebaseClient();if(!client||client.auth.currentUser?.uid!==actor)throw new PerformedSearchAccessError();return listPerformedShares(client.db,actor,current);},{permissionMessage:'공용 수행구역 접근 권한을 확인하세요. Google 로그인·계정 정보를 확인한 뒤 새로고침하세요.',loginMessage:'공용 수행구역을 조회하려면 Google 로그인이 필요합니다.'}));
  const sharedState=useSyncExternalStore(store.subscribe,store.getSnapshot);
  const refreshLocal=useCallback(async()=>{try{const result=await searchPlanRepository.listPerformed();setLocal(result.records);setUnreadable(result.unreadable);setLocalError('');}catch(error){setLocalError(error instanceof Error?error.message:'이 기기 기록 조회 실패');}},[]);
  useEffect(()=>{void refreshLocal();return subscribeSearchPlanChanges(()=>{void refreshLocal();});},[refreshLocal]);
  useEffect(()=>{store.setContext(enabled||management,uid);return()=>store.setContext(false,uid);},[store,enabled,management,uid]);
  useEffect(()=>subscribePerformedShares(store.invalidate),[store]);
- useEffect(()=>subscribeSharedSearchDenials(store.denyAccess),[store]);
+ useEffect(()=>{setAdmin({uid,enabled:false});const client=getFirebaseClient();if(!uid||!client||client.auth.currentUser?.uid!==uid)return;let live=true;const stop=subscribeCalendarAdmin(client.db,uid,enabled=>{if(live&&identity.current===uid)setAdmin({uid,enabled});},()=>{if(live&&identity.current===uid)setAdmin({uid,enabled:false});});return()=>{live=false;stop();};},[uid]);
  useEffect(()=>{generation.current++;setEditor(null);setTracks({uid,items:[]});setOperation({uid,error:'',busy:false});pending.current.clear();setManagement(false);},[uid]);
  useEffect(()=>{if(!enabled)setTracks({uid:identity.current,items:[]});const offline=()=>store.connectivityChanged();window.addEventListener('offline',offline);return()=>window.removeEventListener('offline',offline);},[enabled,store]);
  const shared={...sharedState,records:(enabled||management)&&uid&&sharedState.uid===uid?sharedState.records:EMPTY_SHARED,refresh:store.refresh};
@@ -34,22 +38,22 @@ export function usePerformedSearch(enabled:boolean){
   finally{lock.current=false;if(identity.current===actor)setOperation(old=>({...old,busy:false}));}
  };
  const cloud=async(actor:string,view:PerformedAreaView,data:PerformedAreaData,action:'save'|'delete')=>{
-  const client=getFirebaseClient();if(!client||client.auth.currentUser?.uid!==actor)throw new SharedSearchAccessError();
-  const recordId=view.local?.id??view.shared!.recordId,key=JSON.stringify([actor,recordId,action,performedData(data)]);
+  const client=getFirebaseClient();if(!client||client.auth.currentUser?.uid!==actor)throw new PerformedSearchAccessError();
+  const recordId=view.local?.id??view.shared!.recordId,key=JSON.stringify([actor,view.authorUid,recordId,action,performedData(data)]);
   let command=pending.current.get(key);
-  if(!command){const expected=view.shared??await readPerformedShare(client.db,actor,recordId);if(identity.current!==actor)throw new SharedSearchAccessError();command={uid:actor,recordId,input:performedData(action==='delete'&&expected?expected:data),sourceRevision:action==='delete'?(expected?.sourceRevision??view.local!.revision):view.local?.revision??view.shared!.sourceRevision,expected,operationId:crypto.randomUUID(),action};pending.current.set(key,command);}
+  if(!command){const expected=view.shared??await readPerformedShare(client.db,actor,recordId,view.authorUid);if(identity.current!==actor)throw new PerformedSearchAccessError();command={uid:actor,authorUid:view.authorUid,recordId,input:performedData(action==='delete'&&expected?expected:data),sourceRevision:action==='delete'?(expected?.sourceRevision??view.local!.revision):view.authorUid===actor&&view.local?view.local.revision:expected!.sourceRevision,expected,operationId:crypto.randomUUID(),action};pending.current.set(key,command);}
   activeKeys.current.add(key);await writePerformedShare(client.db,command,()=>identity.current===actor&&client.auth.currentUser?.uid===actor);
  };
  const save=(view:PerformedAreaView,data:PerformedAreaData)=>run(async actor=>{
-  if(view.authorUid!==actor)throw Error('작성자만 수정할 수 있습니다.');const input=performedData(data);
+  if(!canEdit(view))throw Error('작성자 또는 관리자만 수정할 수 있습니다.');const input=performedData(data);
   if(view.shared)await cloud(actor,view,input,'save');
-  if(identity.current!==actor)throw new SharedSearchAccessError();
-  if(view.local)await searchPlanRepository.savePerformed({...view.local,...input},view.local.revision,actor);
+  if(identity.current!==actor)throw new PerformedSearchAccessError();
+  if(view.local&&view.authorUid===actor)await searchPlanRepository.savePerformed({...view.local,...input},view.local.revision,actor);
  });
  const publish=(view:PerformedAreaView)=>run(async actor=>{if(view.authorUid!==actor||!view.local)throw Error('작성자만 공유할 수 있습니다.');await cloud(actor,view,view.local,'save');});
- const remove=async(view:PerformedAreaView)=>{if(!await confirmSearchAction('이 수색이력을 삭제할까요? 원본 계획과 GPS 항적은 보존합니다.','수색이력 삭제'))return false;return run(async actor=>{if(view.authorUid!==actor)throw Error('작성자만 삭제할 수 있습니다.');if(view.shared)await cloud(actor,view,view.area,'delete');if(identity.current!==actor)throw new SharedSearchAccessError();if(view.local)await searchPlanRepository.removePerformed(view.local.id,view.local.revision,actor);});};
+ const remove=async(view:PerformedAreaView)=>{if(!await confirmSearchAction('이 수색이력을 삭제할까요? 원본 계획과 GPS 항적은 보존합니다.','수색이력 삭제'))return false;return run(async actor=>{if(!canEdit(view))throw Error('작성자 또는 관리자만 삭제할 수 있습니다.');if(view.shared)await cloud(actor,view,view.area,'delete');if(identity.current!==actor)throw new PerformedSearchAccessError();if(view.local&&view.authorUid===actor)await searchPlanRepository.removePerformed(view.local.id,view.local.revision,actor);});};
  const begin=async(source?:{planId:string;sessionId:string|null},basis:PerformedAreaView|null=null)=>{
-  const actor=uid,token=++generation.current;if(!actor||basis&&basis.authorUid!==actor){setOperation({uid,error:'작성자 로그인 계정을 확인하세요.',busy:false});return;}
+  const actor=uid,token=++generation.current;if(!actor||basis&&!canEdit(basis)){setOperation({uid,error:'작성자 또는 관리자 계정을 확인하세요.',busy:false});return;}
   let bounds=basis?.area.bounds??null,date=basis?.area.date??performedDate(),vessel:PerformedAreaData['vessel']=basis?.area.vessel??'',sourcePlanId=basis?.local?.sourcePlanId??source?.planId??null,sourceSessionId=basis?.local?.sourceSessionId??source?.sessionId??null;
   try{if(!basis&&source?.sessionId){const s=await searchPlanRepository.getGps(source.sessionId);if(s.planId!==source.planId||s.status!=='completed')throw Error('종료된 GPS 회차를 확인하세요.');bounds=boundsFromGps(s);date=performedDate(s.endedAt??s.startedAt);vessel=s.vessel??'';}if(identity.current!==actor||generation.current!==token)return;setOperation({uid:actor,error:'',busy:false});setEditor({uid:actor,bounds,anchor:null,date,vessel,memo:basis?.area.memo??'',sourcePlanId,sourceSessionId,basis,id:basis?.local?.id??basis?.shared?.recordId??crypto.randomUUID()});}catch(error){if(identity.current===actor)setOperation({uid:actor,error:error instanceof Error?error.message:'GPS 기록 조회 실패',busy:false});}
  };
@@ -60,6 +64,6 @@ export function usePerformedSearch(enabled:boolean){
  };
  const pick=(point:SearchCoordinate)=>setEditor(old=>{if(!isSearchCoordinate(point)||!old||old.uid!==identity.current||old.bounds)return old;if(!old.anchor)return{...old,anchor:point};const bounds=boundsBetween(old.anchor,point);return bounds?{...old,bounds,anchor:null}:old;});
  const toggleGps=(key:string,paths:SearchCoordinate[][],on:boolean)=>setTracks(old=>({uid,items:[...(old.uid===uid?old.items:[]).filter(t=>t.id!==key),...(on?[{id:key,paths}]:[])]}));
- return{uid,local,views,localError,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
+ return{uid,isAdmin,canEdit,local,views,localError,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
 }
 export type PerformedSearch=ReturnType<typeof usePerformedSearch>;

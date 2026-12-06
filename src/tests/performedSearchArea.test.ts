@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {boundsFromGps,boundsBetween,boundsCorners,performedData,requirePerformedArea,performedSharedId,parseSharedPerformed,performedViews,performedMapItems,performedGpsPaths,type PerformedArea} from '../services/performedSearchArea.ts';
+import {boundsFromGps,boundsBetween,boundsCorners,requirePerformedArea,performedSharedId,parseSharedPerformed,performedViews,performedMapItems,performedGpsPaths,type PerformedArea} from '../services/performedSearchArea.ts';
 import type {SearchGpsSession,SearchGpsSample} from '../services/searchGpsModel.ts';
 import {performedSharePayload} from '../services/performedSearchSharing.ts';
 const id='00000000-0000-4000-8000-000000000001',op='00000000-0000-4000-8000-000000000002',bounds={south:34.8,north:34.9,west:128.5,east:128.6};
@@ -32,5 +32,6 @@ test('shared payload excludes GPS/private source links and rejects forged owners
  const l=local(),payload=performedSharePayload({uid:'owner',recordId:id,input:{...l,sourceSessionId:op} as PerformedArea,sourceRevision:1,operationId:op,expected:null,action:'save'});
  assert.equal('sourceSessionId'in payload,false);assert.equal('sourcePlanId'in payload,false);assert.equal('samples'in payload,false);assert.equal(payload.memo,l.memo);
  assert.throws(()=>performedSharePayload({uid:'other',recordId:id,input:l,sourceRevision:1,operationId:op,expected:shared(),action:'save'}));
+ const adminPayload=performedSharePayload({uid:'admin',authorUid:'owner',recordId:id,input:l,sourceRevision:1,operationId:op,expected:shared(),action:'save'});assert.equal(adminPayload.authorUid,'owner');assert.throws(()=>performedSharePayload({uid:'admin',authorUid:'owner',recordId:id,input:l,sourceRevision:1,operationId:op,expected:null,action:'save'}));
  const s=shared();const {id:ignored,...raw}=s;void ignored;assert.throws(()=>parseSharedPerformed(s.id,{...raw,samples:[]}));
 });

@@ -443,12 +443,12 @@ service cloud.firestore {
         && d.updatedByUid == request.auth.uid && d.createdAt is timestamp && d.updatedAt == request.time;
     }
     match /sharedPerformedSearchAreas/{id} {
-      allow read: if searchStaff();
-      allow create: if searchStaff() && validPerformedArea(id)
+      allow read: if calendarUser();
+      allow create: if calendarUser() && validPerformedArea(id)
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.revision == 1 && request.resource.data.recordStatus == 'published';
-      allow update: if searchStaff() && resource.data.authorUid == request.auth.uid
+      allow update: if calendarUser() && (resource.data.authorUid == request.auth.uid || calendarAdmin())
         && validPerformedArea(id) && resource.data.recordStatus == 'published'
         && request.resource.data.authorUid == resource.data.authorUid
         && request.resource.data.recordId == resource.data.recordId
