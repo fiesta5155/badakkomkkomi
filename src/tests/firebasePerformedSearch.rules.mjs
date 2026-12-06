@@ -11,6 +11,12 @@ const db=(uid,provider='google.com')=>env.authenticatedContext(uid,{firebase:{si
 const command=()=>({uid:'owner',recordId,input:input(),sourceRevision:1,expected:null,operationId:crypto.randomUUID(),action:'save'});
 const read=async(d,uid='owner')=>(await listPerformedShares(d,uid)).records[0];
 const raw=()=>({schemaVersion:1,kind:'performed',confirmed:true,recordId,authorUid:'owner',...input(),sourceRevision:1,revision:1,recordStatus:'published',lastOperationId:crypto.randomUUID(),updatedByUid:'owner',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+it('optional title metadata is backward compatible and restricted to owner or trusted admin',async()=>{
+ const d=db('owner'),c=command();await writePerformedShare(d,c);const old=await read(d);assert.equal(old.title,undefined);
+ await writePerformedShare(d,{...c,expected:old,input:{...c.input,title:'남쪽 순찰',vessel:'',date:'2026-12-04'},operationId:crypto.randomUUID()});const changed=await read(d);assert.equal(changed.title,'남쪽 순찰');assert.deepEqual(changed.bounds,c.input.bounds);assert.equal(changed.recordId,c.recordId);
+ const patch={title:'타인 수정',revision:3,lastOperationId:crypto.randomUUID(),updatedAt:serverTimestamp()};await assertFails(updateDoc(doc(db('other'),col,id()),{...patch,updatedByUid:'other'}));await assertSucceeds(updateDoc(doc(db('calendarAdmin'),col,id()),{...patch,updatedByUid:'calendarAdmin'}));
+ for(const title of [null,42,'x'.repeat(101)])await assertFails(updateDoc(doc(d,col,id()),{title,revision:4,lastOperationId:crypto.randomUUID(),updatedByUid:'owner',updatedAt:serverTimestamp()}));
+});
 it('any Google user with a self-created profile can read/publish without staff approval; anonymous/non-Google/no-profile users cannot',async()=>{
  await writePerformedShare(db('owner'),command());for(const uid of ['other','disabled','unapproved','calendarAdmin']){await assertSucceeds(getDoc(doc(db(uid),col,id())));await assertSucceeds(getDocs(collection(db(uid),col)));await writePerformedShare(db(uid),{...command(),uid});}
  for(const d of [env.unauthenticatedContext().firestore(),db('noProfile'),db('owner','password')]){await assertFails(getDoc(doc(d,col,id())));await assertFails(getDocs(collection(d,col)));await assertFails(setDoc(doc(d,col,id()),raw()));}

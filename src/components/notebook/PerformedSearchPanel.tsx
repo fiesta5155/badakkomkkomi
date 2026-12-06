@@ -5,11 +5,30 @@ import {SearchRecordCard} from './SearchRecordCard';
 import {recordAction,recordMethod} from './searchRecordPresentation';
 import {Trash2,X,Pentagon} from 'lucide-react';
 import type {PerformedSearch} from '../../hooks/usePerformedSearch';
-import {performedDate,performedGpsPaths,type PerformedAreaView} from '../../services/performedSearchArea';
+import {performedDate,performedGpsPaths,type PerformedAreaView,type PerformedAreaData} from '../../services/performedSearchArea';
 import {searchPlanRepository} from '../../services/searchPlanRepository';
 import type {SearchCoordinate} from '../../services/searchAreaGeometry';
 const button='min-h-11 rounded-lg border border-sky-200 bg-white px-2 text-xs font-bold text-[#003360] disabled:opacity-40';
 const dateLabel=(d:string)=>d.replaceAll('-','.');
+function infoTarget(view:PerformedAreaView,uid:string|null,source:'local'|'shared'|'auto'='auto'):PerformedAreaView{
+ const local=source==='local'||source==='auto'&&view.local?.authorUid===uid;
+ return local&&view.local?{...view,area:view.local,shared:undefined}:{...view,area:view.shared??view.area,local:undefined};
+}
+function PerformedInfoEditor({view,history,onCancel,onSaved}:{view:PerformedAreaView;history:PerformedSearch;onCancel:()=>void;onSaved?:(data:PerformedAreaData)=>void}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const [title,setTitle]=useState(view.area.title??''),[vessel,setVessel]=useState(view.area.vessel),[date,setDate]=useState(view.area.date),[memo,setMemo]=useState(view.area.memo);
+ useEffect(()=>{const node=dialog.current;node?.showModal();return()=>node?.close();},[]);
+ return createPortal(<dialog ref={dialog} aria-label="수색이력 정보 수정" onCancel={event=>{event.preventDefault();if(!history.busy)onCancel();}} className="bada-modal-dialog fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%_-_1rem)] max-w-sm overflow-y-auto rounded-2xl border border-sky-200 bg-white p-3 text-sm text-[#003360]">
+  <form onSubmit={event=>{event.preventDefault();const data={...view.area,title:title.trim(),vessel,date,memo};void history.save(view,data).then(ok=>{if(ok){onSaved?.(data);onCancel();}});}}>
+   <h3 className="mb-2 font-bold">정보 수정</h3><fieldset disabled={history.busy} className="space-y-2">
+    <label className="block">기록 제목<input aria-label="수행기록 제목" value={title} maxLength={100} onChange={e=>setTitle(e.target.value)} className="block min-h-11 w-full min-w-0 rounded-lg border border-sky-200 px-2 text-base"/></label>
+    <div className="flex gap-2"><label className="min-w-0 flex-1">수색 날짜<input aria-label="정보 수정 날짜" type="date" required max={performedDate()} value={date} onChange={e=>setDate(e.target.value)} className="block box-border min-h-11 w-full min-w-0 max-w-full rounded-lg border border-sky-200 px-1 text-base"/></label><label>선박<select aria-label="정보 수정 선박" value={vessel} onChange={e=>setVessel(e.target.value as typeof vessel)} className="block min-h-11 rounded-lg border border-sky-200 px-2 text-base"><option value="">미지정</option><option value="101">101호</option><option value="103">103호</option></select></label></div>
+    <label className="block">메모<textarea aria-label="정보 수정 메모" maxLength={500} value={memo} onChange={e=>setMemo(e.target.value)} rows={3} className="block w-full rounded-lg border border-sky-200 p-2 text-base"/></label>
+   </fieldset>{history.error&&<p role="alert" className="mt-2 text-xs text-rose-700">{history.error}</p>}
+   <div className="mt-2 flex gap-2"><button type="submit" className={button} disabled={history.busy||!history.canEdit(view)}>저장</button><button type="button" className={button} disabled={history.busy} onClick={onCancel}>취소</button></div>
+  </form>
+ </dialog>,document.body);
+}
 export function PerformedSearchFilters({filter,onFilter,source,onSource}:{history:PerformedSearch;filter:string;onFilter:(value:string)=>void;source:string;onSource:(value:string)=>void}){
  return <div className="history-inline-filters" role="group" aria-label="수색이력 필터"><select aria-label="수색이력 선박 필터" value={filter} onChange={e=>onFilter(e.target.value)} className="history-inline-select"><option value="all">전 선박</option><option value="101">101호</option><option value="103">103호</option><option value="unspecified">미지정</option></select><select aria-label="수색이력 출처 필터" value={source} onChange={e=>onSource(e.target.value)} className="history-inline-select"><option value="all">전 출처</option><option value="local">이 기기</option><option value="shared">공용</option></select></div>;
 }
@@ -36,16 +55,19 @@ export function PerformedHistoryPopup({views,history,onClose,onEdit}:{views:read
  </section>;
 }
 function PerformedPopupBody({view,history,onEdit}:{view:PerformedAreaView;history:PerformedSearch;onEdit:(v:PerformedAreaView)=>void}){
- const [basis,setBasis]=useState(view),[memo,setMemo]=useState(view.area.memo),[paths,setPaths]=useState<SearchCoordinate[][]>([]),[gpsError,setGpsError]=useState('');const owner=history.canEdit(view);
- useEffect(()=>{if(memo===view.area.memo)setBasis(view);},[view.local?.revision,view.shared?.revision,view.area.memo]);
+ const [basis,setBasis]=useState(view),[memo,setMemo]=useState(view.area.memo),[paths,setPaths]=useState<SearchCoordinate[][]>([]),[gpsError,setGpsError]=useState('');const owner=history.canEdit(view);const [info,setInfo]=useState<PerformedAreaView|null>(null);
+ useEffect(()=>{if(memo===view.area.memo)setBasis(view);},[view.local?.revision,view.shared?.revision,view.area.memo,memo]);
  useEffect(()=>{let live=true;const l=view.local;setPaths([]);if(!l||l.authorUid!==history.uid||!l.sourceSessionId)return;void searchPlanRepository.getGps(l.sourceSessionId).then(s=>{if(live&&s.planId===l.sourcePlanId)setPaths(performedGpsPaths(s));}).catch(()=>{if(live)setGpsError('이 기기의 GPS 항적을 읽지 못했습니다.');});return()=>{live=false;};},[view.local?.id,view.local?.sourceSessionId,history.uid]);
  return <>{paths.length>0&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={history.tracks.some(t=>t.id===view.key)} onChange={e=>history.toggleGps(view.key,paths,e.target.checked)}/>GPS 항적 표시</label>}{gpsError&&<p role="alert">{gpsError}</p>}
-  {owner?<><label className="block">메모<textarea aria-label="수색이력 메모" maxLength={500} rows={2} value={memo} disabled={history.busy} onChange={e=>setMemo(e.target.value)} className="block w-full rounded border border-sky-200 p-1 text-base"/></label>{memo!==basis.area.memo&&<button type="button" className={button+' mt-1'} disabled={history.busy} onClick={()=>void history.save(basis,{...basis.area,memo})}>메모 저장</button>}<div className="mt-1 flex gap-2"><button type="button" className={button} disabled={history.busy} onClick={()=>onEdit({...basis,area:{...basis.area,memo}})}>범위 수정</button><button type="button" className={button} aria-label="수색이력 삭제" disabled={history.busy} onClick={()=>void history.remove(basis)}><Trash2 size={15}/></button></div></>:view.area.memo&&<p className="whitespace-pre-wrap break-words py-1">{view.area.memo}</p>}
+  {owner?<><label className="block">메모<textarea aria-label="수색이력 메모" maxLength={500} rows={2} value={memo} disabled={history.busy} onChange={e=>setMemo(e.target.value)} className="block w-full rounded border border-sky-200 p-1 text-base"/></label>{memo!==basis.area.memo&&<button type="button" className={button+' mt-1'} disabled={history.busy} onClick={()=>void history.save(infoTarget(basis,history.uid),{...infoTarget(basis,history.uid).area,memo})}>메모 저장</button>}<div className="mt-1 flex flex-wrap gap-2"><button type="button" className={button} disabled={history.busy} onClick={()=>setInfo(infoTarget(view,history.uid))}>정보 수정</button><button type="button" className={button} disabled={history.busy} onClick={()=>onEdit({...basis,area:{...basis.area,memo}})}>범위 수정</button><button type="button" className={button} aria-label="수색이력 삭제" disabled={history.busy} onClick={()=>void history.remove(basis)}><Trash2 size={15}/></button></div></>:view.area.memo&&<p className="whitespace-pre-wrap break-words py-1">{view.area.memo}</p>}
+  {info&&history.canEdit(info)&&<PerformedInfoEditor view={info} history={history} onCancel={()=>setInfo(null)} onSaved={data=>{setMemo(data.memo);setBasis({...info,area:data});}}/>}
   {history.error&&<p role="alert" className="mt-1 text-rose-700">{history.error}</p>}
  </>;
 }
 export function PerformedAreaManager({history,onView,onCreate,active,presentation}:{history:PerformedSearch;onView:(v:PerformedAreaView)=>void;onCreate:()=>void;active:boolean;presentation:SearchLibraryPresentation}){
  const latest=useRef(history);latest.current=history;const {tab,refreshKey,plans,sharedLegacyCount,onCount}=presentation;
+ const [info,setInfo]=useState<{uid:string|null;view:PerformedAreaView}|null>(null);
+ useEffect(()=>setInfo(null),[history.uid]);
  const refreshSeen=useRef(refreshKey);
  const [notice,setNotice]=useState<{uid:string|null;text:string}|null>(null);
  useEffect(()=>{const manual=refreshSeen.current!==refreshKey;refreshSeen.current=refreshKey;if(active&&manual)latest.current.refresh();if(active&&tab==='shared'){if(!manual)latest.current.manageShares();}else{latest.current.stopManagement();if(active&&!manual)void latest.current.refreshLocal();}},[active,tab,refreshKey,history.uid]);
@@ -54,9 +76,10 @@ export function PerformedAreaManager({history,onView,onCreate,active,presentatio
  useEffect(()=>{onCount(views.length);},[views.length,onCount]);
  return <section aria-label="수색 수행기록" className="space-y-2 text-xs">
   {tab==='local'&&presentation.actionHost&&createPortal(<button type="button" className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-200 bg-white px-2 text-[11px] font-bold active:bg-sky-100 disabled:opacity-40" disabled={!history.uid||history.busy||!active||presentation.disabled} onClick={onCreate}><Pentagon size={14} aria-hidden="true"/>수색범위 그리기</button>,presentation.actionHost)}
-  {views.map(v=>{const plan=v.local?.authorUid===history.uid?plans.find(p=>p.id===v.local?.sourcePlanId):undefined;return <SearchRecordCard key={v.key} title={plan?.name??(v.area.vessel?v.area.vessel+'호 수색':'수색 기록')} date={<>{dateLabel(v.area.date)}{v.area.vessel&&` · ${v.area.vessel}호`}</>} method={plan?recordMethod(plan.method):'구역 기록'}>
-   <div className="flex flex-wrap gap-2"><button type="button" className={recordAction} onClick={()=>onView(v)}>지도에서 보기</button>{tab==='local'&&v.local&&v.authorUid===history.uid&&<button type="button" className={recordAction} disabled={history.busy} onClick={async()=>{const uid=history.uid;setNotice(null);if(await history.publish(v)&&latest.current.uid===uid)setNotice({uid,text:'공유했습니다.'});}}>{v.shared?'공유본 갱신':'공유'}</button>}</div>
+  {views.map(v=>{const plan=v.local?.authorUid===history.uid?plans.find(p=>p.id===v.local?.sourcePlanId):undefined;const target=infoTarget(v,history.uid,tab);return <SearchRecordCard kind="performed" key={v.key} title={v.area.title||plan?.name||(v.area.vessel?v.area.vessel+'호 수색':'수색 기록')} date={<>{dateLabel(v.area.date)}{v.area.vessel&&` · ${v.area.vessel}호`}</>} method={plan?recordMethod(plan.method):'구역 기록'}>
+   <div className="flex flex-wrap gap-2"><button type="button" className={recordAction} onClick={()=>onView(v)}>지도에서 보기</button>{history.canEdit(target)&&<button type="button" className={recordAction} disabled={history.busy} onClick={()=>setInfo({uid:history.uid,view:target})}>정보 수정</button>}{tab==='local'&&v.local&&v.authorUid===history.uid&&<button type="button" className={recordAction} disabled={history.busy} onClick={async()=>{const uid=history.uid;setNotice(null);if(await history.publish(v)&&latest.current.uid===uid)setNotice({uid,text:'공유했습니다.'});}}>{v.shared?'공유본 갱신':'공유'}</button>}</div>
   </SearchRecordCard>;})}
+  {info&&info.uid===history.uid&&history.canEdit(info.view)&&<PerformedInfoEditor key={info.view.key} view={info.view} history={history} onCancel={()=>setInfo(old=>old===info?null:old)}/>}
   {tab==='local'&&!views.length&&!plans.length&&!history.localError&&!history.unreadable&&<p className="py-4 text-center text-slate-500">아직 기록이 없습니다.</p>}
   {tab==='local'&&notice?.uid===history.uid&&notice&&<p role="status">{notice.text}</p>}
   {tab==='local'&&history.unreadable>0&&<p role="alert" className="text-amber-800">일부 기록을 읽지 못했습니다. 원본은 보존했습니다.</p>}

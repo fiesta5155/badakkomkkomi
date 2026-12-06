@@ -381,7 +381,8 @@ dialog.bada-modal-dialog::backdrop {
 .notebook-tool-button[data-tool="porpoise"][aria-pressed="true"] { border-color:var(--npip-emerald); }
 .notebook-tool-button[data-mob-phase="armed"] { background:#fff1f2; border-color:#fb7185; color:#be123c; }
 .notebook-tool-button[data-mob-phase="active"] { background:#dc2626; border-color:#dc2626; color:white; }
-.notebook-tool-button.notebook-siren { --tool-icon:#dc2626; width:52px; background:#fff1f2; color:#dc2626; border-color:#fecdd3; }
+.notebook-tool-button.notebook-siren { --tool-accent:#dc2626; --tool-icon:#dc2626; --tool-hover:#fff1f2; --tool-press:#ffe4e6; width:52px; }
+.notebook-tool-button.notebook-siren:enabled:active { background:var(--tool-press); }
 .notebook-tool-button:disabled:not(.notebook-siren) { opacity:.5; }
 .notebook-tool-button, .workspace-nav-button { touch-action:manipulation; user-select:none; -webkit-tap-highlight-color:transparent; transition:background-color 120ms ease-out,border-color 120ms ease-out; }
 .notebook-tool-button:focus-visible, .workspace-nav-button:focus-visible { outline:2px solid var(--tool-accent,var(--nav-accent,#0066b3)); outline-offset:2px; }

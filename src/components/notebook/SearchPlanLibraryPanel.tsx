@@ -73,7 +73,7 @@ export function SearchPlanLibraryPanel({library,gps,hidden=false,performedManage
         </form>:null}
         <div hidden={!library.showGpsView||library.view!=='records'||tab!=='local'}>{library.gpsPlan&&<GpsSessionList key={library.gpsPlan.id} library={library} gps={gps} onPerformedRecord={onPerformedRecord}/>}</div>
         <div hidden={!records}>
-          <fieldset disabled={library.busy}>{performedManager?.(library.close,open&&records,{tab,refreshKey,plans:library.entries,sharedLegacyCount,actionHost,onCount:onPerformedCount,disabled:library.busy})}</fieldset>
+          <fieldset className="[&:has([data-search-record-kind])]:mb-2" disabled={library.busy}>{performedManager?.(library.close,open&&records,{tab,refreshKey,plans:library.entries,sharedLegacyCount,actionHost,onCount:onPerformedCount,disabled:library.busy})}</fieldset>
           <div hidden={tab!=='local'}>
           {library.managementNotice&&<p role="status" className="mb-2 break-words">{library.managementNotice}</p>}
           {refreshError&&<p role="alert" className="text-xs text-rose-700">{refreshError}</p>}

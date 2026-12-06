@@ -8,7 +8,7 @@
   min-width: 100%;
   padding-inline-start: 100%;
   white-space: nowrap;
-  animation: bada-notice-travel var(--notice-duration, 20s) linear infinite;
+  animation: bada-notice-travel var(--notice-duration, calc(16s / 1.15)) linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .bada-notice-copy {

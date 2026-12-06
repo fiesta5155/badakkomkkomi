@@ -6,8 +6,8 @@ export function SearchRecordMore({children}:{children:ReactNode}){
  return <><button type="button" aria-label="더 보기" title="더 보기" aria-expanded={open} aria-controls={id} className="col-start-4 row-start-1 flex h-11 w-11 items-center justify-center rounded-lg bg-sky-50 text-[#003360] active:bg-sky-100" onClick={()=>setOpen(value=>!value)}><Ellipsis aria-hidden="true" size={18}/></button>{open&&<div id={id} className="col-span-full flex flex-wrap gap-1.5">{children}</div>}</>;
 }
 
-export function SearchRecordCard({title,meta,date,method,distance,selection,children,highlight=false}:{title:string;meta?:ReactNode;date?:ReactNode;method?:ReactNode;distance?:ReactNode;selection?:ReactNode;children:ReactNode;highlight?:boolean}){
- return <div className={'flex min-w-0 gap-1 rounded-xl border border-sky-200 '+(highlight?'bg-sky-50':'bg-white')}>
+export function SearchRecordCard({title,meta,date,method,distance,selection,children,highlight=false,kind='plan'}:{title:string;meta?:ReactNode;date?:ReactNode;method?:ReactNode;distance?:ReactNode;selection?:ReactNode;children:ReactNode;highlight?:boolean;kind?:'plan'|'performed'}){
+ return <div data-search-record-kind={kind} className={'flex min-w-0 gap-1 rounded-xl border '+(kind==='performed'?'border-slate-300 bg-slate-50':'border-sky-200 bg-sky-50')+(highlight?' ring-1 ring-sky-400':'')}>
   {selection&&<label className="flex min-h-11 w-11 shrink-0 items-start justify-center pt-4">{selection}</label>}
   <details className="group min-w-0 flex-1">
    <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5 px-3 py-2 [&::-webkit-details-marker]:hidden">

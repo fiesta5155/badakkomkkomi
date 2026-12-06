@@ -418,7 +418,8 @@ service cloud.firestore {
       let d = request.resource.data;
       let b = d.bounds;
       let keys = ['schemaVersion','kind','confirmed','recordId','authorUid','sourceRevision','revision','recordStatus','lastOperationId','updatedByUid','createdAt','updatedAt','bounds','date','vessel','memo'];
-      return d.keys().hasAll(keys) && d.keys().hasOnly(keys)
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys.concat(['title']))
+        && (!('title' in d) || (d.title is string && d.title.size() <= 100))
         && d.schemaVersion == 1 && d.kind == 'performed' && d.confirmed == true
         && searchUuid(d.recordId) && d.authorUid is string && d.authorUid.matches('^[A-Za-z0-9_-]{1,128}$')
         && id == 'area_' + d.authorUid + '_' + d.recordId

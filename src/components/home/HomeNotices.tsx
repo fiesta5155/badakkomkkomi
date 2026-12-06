@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Settings, X } from 'lucide-react';
 import { useFirebaseAuth } from '../../hooks/useFirebaseAuth';
 import { useAnnouncements } from '../../hooks/useAnnouncements';
@@ -15,6 +15,25 @@ const inputStyle = 'mt-1 min-h-11 w-full rounded-xl border border-sky-200 bg-whi
 export function HomeNotices() {
   const auth = useFirebaseAuth();
   return auth.status === 'ready' && auth.user && auth.profile ? <NoticeBoard key={auth.user.uid} uid={auth.user.uid} /> : null;
+}
+
+function NoticeTicker({id,title,onAdvance}:{id:string;title:string;onAdvance:()=>void}){
+  const ref=useRef<HTMLSpanElement>(null),baseline=useRef<{title:string;textWidth:number;duration:number}|null>(null);
+  useLayoutEffect(()=>{
+    const span=ref.current,parent=span?.parentElement;if(!span||!parent)return;
+    const update=()=>{
+      const viewport=parent.getBoundingClientRect().width,distance=span.getBoundingClientRect().width;
+      if(!viewport||!distance)return;
+      // Preserve the first notice's previous pace as the reference, then apply
+      // the 25% increase and additional 15% increase using real travel distance.
+      if(!baseline.current)baseline.current={title,textWidth:Math.max(0,distance-viewport),duration:Math.max(18,Math.min(60,title.length/3+12))/1.3};
+      if(baseline.current.title===title)baseline.current.textWidth=Math.max(0,distance-viewport);
+      const reference=baseline.current;
+      span.style.setProperty('--notice-duration',`${reference.duration*.8/1.15*distance/(reference.textWidth+viewport)}s`);
+    };
+    update();const observer=new ResizeObserver(update);observer.observe(parent);observer.observe(span);return()=>observer.disconnect();
+  },[id,title]);
+  return <span ref={ref} key={`${id}/${title}`} className="bada-notice-copy" onAnimationIteration={onAdvance}>{title}</span>;
 }
 
 function NoticeModal({ title, children, onClose, busy = false }: { title: string; children: ReactNode; onClose: () => void; busy?: boolean }) {
@@ -62,8 +81,7 @@ function NoticeBoard({ uid }: { uid: string }) {
       <span className="shrink-0 text-xl" aria-hidden="true">📢</span>
       <button type="button" onClick={() => setDetailId(active.id)} aria-label={`공지: ${active.title}. 전체 내용 보기`}
         className="min-h-11 min-w-0 flex-1 overflow-hidden text-left text-sm font-bold">
-        <span key={`${active.id}/${active.title}`} className="bada-notice-copy" onAnimationIteration={advance}
-          style={{ '--notice-duration': `${Math.max(18, Math.min(60, active.title.length / 3 + 12)) / 1.3}s` } as CSSProperties}>{active.title}</span>
+        <NoticeTicker id={active.id} title={active.title} onAdvance={advance}/>
       </button>
       {notices.isAdmin && <button type="button" onClick={() => setManaging(true)} aria-label="공지사항 관리" className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg"><Settings className="h-5 w-5" /></button>}
     </section>}

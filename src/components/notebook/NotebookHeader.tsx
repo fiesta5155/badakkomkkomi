@@ -1,5 +1,5 @@
 import type {Ref} from 'react';
-import {Home,ArrowLeftRight,Layers,Mail,ClipboardList,Radar,LifeBuoy,Siren,LoaderCircle} from 'lucide-react';
+import {Home,ArrowLeftRight,Layers,Mail,ClipboardList,Radar,LifeBuoy,LoaderCircle} from 'lucide-react';
 import {SearchEmergencyControl} from './SearchEmergencyControl';
 
 export function WorkspaceNavigation({active,onHome,onSwitch,headingRef}:{active:'notebook'|'navigation';onHome:()=>void;onSwitch:(screen:'notebook'|'navigation')=>void;headingRef:Ref<HTMLHeadingElement>}){
@@ -18,7 +18,7 @@ export function FinlessPorpoiseIcon(){
 }
 
 export function EmergencyContactsButton(){
- return <button type="button" disabled aria-label="비상연락망" title="비상연락망" className="notebook-tool-button notebook-siren"><Siren aria-hidden="true"/></button>;
+ return <button type="button" aria-disabled="true" aria-label="비상연락망" title="비상연락망" className="notebook-tool-button notebook-siren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-dome-siren><path d="M5 18v-5a7 7 0 0 1 14 0v5M3 18h18v3H3zM12 2v2M3 4l2 2m14 0 2-2M8 13a4 4 0 0 1 4-4"/></svg></button>;
 }
 
 export function NotebookToolbar({blocked,porpoisePending,porpoiseActive,permitActive,layerActive,reportActive,mobPhase,remaining,searchVisible,searchOpen,onLayer,onReport,onPorpoise,onPermit,onSearch}:{blocked:boolean;porpoisePending:boolean;porpoiseActive:boolean;permitActive:boolean;layerActive:boolean;reportActive:boolean;mobPhase:'default'|'armed'|'active';remaining:number;searchVisible:boolean;searchOpen:boolean;onLayer:()=>void;onReport:()=>void;onPorpoise:()=>void;onPermit:()=>void;onSearch:()=>void}){

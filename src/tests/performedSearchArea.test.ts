@@ -7,6 +7,12 @@ const local=():PerformedArea=>({schemaVersion:1,kind:'performed',confirmed:true,
 test('map labels use performed date only, KST year and no fabricated creation/share time',()=>{
  const area=local(),now=new Date('2026-12-06T00:00:00Z');assert.equal(performedMapLabel(area,now),'101호\n12.05');assert.equal(performedMapLabel({...area,date:'2025-12-05'},now),'101호\n25.12.05');assert.equal(performedMapLabel({...area,vessel:''},now),'선박 미지정\n12.05');assert.equal(performedMapLabel(area,new Date('2026-12-31T15:00:00Z')),'101호\n26.12.05');
 });
+test('optional performed title preserves legacy records and rejects invalid metadata',()=>{
+ const old=local();assert.deepEqual(requirePerformedArea(old),old);const named={...old,title:'남쪽 순찰'};assert.equal(requirePerformedArea(named).title,named.title);
+ for(const title of [null,42,'x'.repeat(101)])assert.throws(()=>requirePerformedArea({...old,title}));
+ const remote=shared();const {id:sharedId,...raw}=remote;assert.equal(parseSharedPerformed(sharedId,{...raw,title:'공용 순찰'}).title,'공용 순찰');
+ const pending=performedViews([{...named,revision:2,vessel:'103',date:'2026-12-04'}],[{...remote,sourceRevision:1,updatedAt:{seconds:9999999999,nanoseconds:0}}]);assert.equal(pending[0].area.title,named.title);assert.equal(performedMapItems(pending,'103','local').length,1);assert.equal(performedMapItems(pending,'all','all')[0].label,'103호\n12.04');
+});
 const shared=()=>{const l=local(),input=performedSharePayload({uid:l.authorUid,recordId:l.id,sourceRevision:1,input:l,operationId:op,expected:null,action:'save'});return parseSharedPerformed(performedSharedId(l.authorUid,l.id),{...input,revision:1,recordStatus:'published',lastOperationId:op,updatedByUid:l.authorUid,createdAt:{seconds:1,nanoseconds:0},updatedAt:{seconds:1,nanoseconds:0}});};
 const point=(lat:number,lng:number,segment:number|null=1,quality:SearchGpsSample['quality']='valid'):SearchGpsSample=>({lat,lng,segment,quality,accuracy:8,timestamp:1,receivedAt:1});
 test('GPS extrema produce an unrotated draft without mutating raw tracks or interpreting completion',()=>{
