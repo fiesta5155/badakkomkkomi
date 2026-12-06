@@ -4,12 +4,14 @@ import { pathToFileURL } from 'node:url';
 import { fixture as appFixture, service, loadMapViewFixture } from './mapWorkspaceFixtures.mjs';
 
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch({ ...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{channel:'msedge'}), headless: true });
 const origin = process.env.QA_ORIGIN ?? 'http://127.0.0.1:5173';
 const key = 'bada_custom_admin_email';
+const [reactSource,mainSource]=await Promise.all(['/src/components/notebook/FieldReportModal.tsx','/src/main.tsx'].map(async p=>(await fetch(origin+p)).text()));
+const reactModule=reactSource.match(/["']([^"']*\/react\.js[^"']*)["']/)[1],domModule=mainSource.match(/["']([^"']*\/react-dom_client\.js[^"']*)["']/)[1];
 const fixture = `
-import React from '/node_modules/.vite/deps/react.js';
-import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
+import React from '${reactModule}';
+import ReactDOM from '${domModule}';
 import '/src/index.css';
 import {FieldReportModal} from '/src/components/notebook/FieldReportModal.tsx';
 import {useAppConfig} from '/src/hooks/useAppConfig.ts';
@@ -27,10 +29,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(
 `;
 
 try {
-  for (const width of [320, 390, 1280]) {
+  for (const width of (process.env.QA_REPORT_ONLY?[390]:[320,390,1280])) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: width < 600, serviceWorkers: 'block' });
     await context.addInitScript(() => {
-      window.qaShares = [];
+      window.qaShares = [];window.qaMailtos=[];
       Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
       Object.defineProperty(navigator, 'share', { configurable: true, value: async data => {
         if (window.qaCancelShare) throw new DOMException('cancelled', 'AbortError');
@@ -42,6 +44,7 @@ try {
     page.on('dialog', dialog => dialog.dismiss());
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.route('**/src/main.tsx*', route => route.fulfill({ contentType: 'application/javascript', body: fixture }));
+    await page.route('**/src/services/emailReportService.ts*',async route=>{const r=await route.fetch();await route.fulfill({response:r,body:(await r.text()).replace(/window.location.href\s*=\s*mailtoUrl;/,'window.qaMailtos.push(mailtoUrl);')});});
     await page.goto(origin);
     await page.getByRole('heading', { name: '현장제보', exact: true }).waitFor();
     assert.equal(await page.getByRole('group', { name: '현장 상황 빠른 입력 태그' }).count(), 0);
@@ -73,6 +76,7 @@ try {
     const memo = page.getByLabel('현장 자유 메모', { exact: false });
     assert.equal(await memo.getAttribute('placeholder'), '예: 허가받지 않은 유어장 시설물 설치 의심. 현장 확인 및 관련 허가 여부 검토 필요.');
     await memo.fill('현장 확인 및 관련 허가 여부 검토 필요.');
+    await page.getByRole('button',{name:'변경',exact:true}).click();await page.getByLabel('수신 이메일',{exact:true}).fill('latest+patrol@example.org');await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByRole('button',{name:'이메일로 제보하기',exact:true}).click();await page.getByRole('status').waitFor();assert.equal(decodeURIComponent(new URL(await page.evaluate(()=>window.qaMailtos[0])).pathname),'latest+patrol@example.org');assert.equal(await page.evaluate(()=>window.qaShares.length),0);
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
     await page.getByLabel('현장 사진 추가').setInputFiles(Array.from({length:5}, (_,i) => ({ name:`photo${i}.png`, mimeType:'image/png', buffer:png })));
     await page.waitForFunction(() => document.querySelectorAll('img[alt^="첨부사진"]').length === 4);
@@ -83,6 +87,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('img[alt^="첨부사진"]').length === 4);
     await page.getByRole('button', { name: '이메일로 제보하기', exact: true }).click();
     await page.getByRole('status').waitFor();
+    const mailto=new URL(await page.evaluate(()=>window.qaMailtos.at(-1)));assert.equal(decodeURIComponent(mailto.pathname),'latest+patrol@example.org');for(const value of ['홍길동 / 순찰대','현장 확인','34.81950','128.55200'])assert.ok(mailto.searchParams.get('body').includes(value));assert.equal(await page.evaluate(()=>window.qaShares.length),0);assert.equal(await page.getByRole('img',{name:/^첨부사진/}).count(),4);await page.getByRole('button',{name:'사진과 함께 공유',exact:true}).click();await page.waitForFunction(()=>window.qaShares.length===1);
     const shared = await page.evaluate(() => window.qaShares[0]);
     assert.match(shared.title, /^\[바다꼼꼬미\] 현장제보 \(\d{4}\.\d{2}\.\d{2}\.\)$/);
     for (const text of ['현장 확인', '홍길동 / 순찰대', '34.81950', '128.55200', 'map.naver.com', 'www.google.com/maps']) assert.ok(shared.text.includes(text), text);
@@ -93,9 +98,8 @@ try {
     const layout = await page.getByRole('dialog').evaluate(el => ({ fits:el.scrollWidth<=el.clientWidth+1, left:el.getBoundingClientRect().left, right:el.getBoundingClientRect().right, viewport:innerWidth }));
     assert.ok(layout.fits && layout.left >= 0 && layout.right <= layout.viewport, JSON.stringify(layout));
     assert.ok((await page.getByRole('button', { name: '이메일로 제보하기', exact: true }).boundingBox()).height >= 44);
-    await page.screenshot({ path: `.dev/docs/field-report-${width}.png`, fullPage:true });
     await page.evaluate(() => { window.qaCancelShare=true; });
-    await page.getByRole('button', { name: '이메일로 제보하기', exact: true }).click();
+    await page.getByRole('button', { name: '사진과 함께 공유', exact: true }).click();
     assert.equal(await page.getByRole('status').count(), 0);
     await page.getByRole('button', { name: '지도에서 위치 선택', exact:true }).click();
     assert.equal(await page.evaluate(() => window.qaPicked), true);
@@ -106,7 +110,7 @@ try {
   }
 
   // Real App + real Leaflet canvas: verify map coordinate selection reopens the report.
-  const context = await browser.newContext({ viewport:{width:390,height:844}, serviceWorkers:'block' });
+  if(!process.env.QA_REPORT_ONLY){const context = await browser.newContext({ viewport:{width:390,height:844}, serviceWorkers:'block' });
   const page = await context.newPage();
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('**/src/main.tsx*', route => route.fulfill({contentType:'application/javascript', body:appFixture}));
@@ -132,7 +136,7 @@ try {
   assert.ok((await page.getByRole('dialog').innerText()).includes('map-patrol@example.org'));
   assert.equal(await page.getByLabel('제보자 이름 / 소속', {exact:false}).inputValue(), '홍길동 / 해상순찰대');
   console.log('Real App: map selection and independent recipient/reporter persistence passed');
-  await context.close();
+  await context.close();}
 } finally {
   await browser.close();
 }

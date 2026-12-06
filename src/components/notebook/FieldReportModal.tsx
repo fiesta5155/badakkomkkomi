@@ -121,8 +121,9 @@ export function FieldReportModal({
     setIsEditingEmail(false);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent, method:'mailto'|'share'='mailto') => {
     e.preventDefault();
+    if(isSending)return;
     if (!memo.trim()) {
       alert('현장 메모 내용을 입력해주세요.');
       return;
@@ -142,7 +143,7 @@ export function FieldReportModal({
       createdAt: new Date().toISOString(),
     };
 
-    const res = await sendFieldReport(reportData, adminConfig);
+    const res = await sendFieldReport(reportData, adminConfig, method);
     setIsSending(false);
 
     if (res.success) {
@@ -342,6 +343,7 @@ export function FieldReportModal({
             <Send className="h-4 w-4" />
             <span>{isSending ? '이메일 준비 중...' : '이메일로 제보하기'}</span>
           </button>
+          {photos.length>0&&<><button type="button" disabled={isSending} onClick={event=>void handleSubmit(event,'share')} className="flex min-h-11 w-full items-center justify-center rounded-xl border border-sky-200 bg-white px-3 text-sm font-bold text-[#003360] disabled:opacity-50">사진과 함께 공유</button><p className="text-xs leading-relaxed text-slate-600">이메일에서는 사진을 직접 첨부하고, 사진 공유에서는 받는 사람을 직접 입력해주세요.</p></>}
           <p className="text-center text-xs leading-relaxed text-slate-600">메일 앱에서 내용을 확인한 후 최종 전송해주세요.</p>
         </form>
       </div>

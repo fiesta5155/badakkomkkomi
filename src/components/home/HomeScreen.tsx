@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode, Ref } from 'react';
-import { ArrowRight } from 'lucide-react';
 import type { NavPanelType } from '../../hooks/useAppRoute';
 import { HomeNotices } from './HomeNotices';
 import './homeMenuCards.css';
@@ -57,9 +56,6 @@ export function HomeScreen({
   onSelectNavigationPanel,
   onSelectCalendar,
   onOpenSettings,
-  hasActiveWorkspace = false,
-  activeWorkspaceSummary,
-  onResumeWorkspace,
 }: HomeScreenProps) {
   const notebookBtnRef = useRef<HTMLButtonElement | null>(null);
   const navigationBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -92,13 +88,13 @@ export function HomeScreen({
 
   return (
     <div
-      className="fixed inset-0 z-[1200] flex min-h-dvh w-full flex-col overflow-x-hidden overflow-y-auto bg-gradient-to-b from-[#bae6fd] via-[#7dd3fc] to-[#24a9e1] text-slate-900 select-none"
+      className="home-screen fixed inset-0 z-[1200] flex h-dvh min-h-0 w-full flex-col overflow-x-hidden overflow-y-auto bg-gradient-to-b from-[#bae6fd] via-[#7dd3fc] to-[#24a9e1] text-slate-900 select-none"
       style={{
         paddingTop: 'var(--safe-top)',
         paddingBottom: 'var(--safe-bottom)',
       }}
     >
-      <main className="relative z-10 mx-auto my-auto flex w-full min-w-0 max-w-lg flex-none flex-col px-3 py-2 sm:px-5 sm:py-3">
+      <main className="home-screen__main relative z-10 mx-auto my-auto flex w-full min-w-0 max-w-lg flex-none flex-col px-3 py-2 sm:px-5 sm:py-3">
         <div className="home-launchpad overflow-hidden rounded-[2rem] border-4 border-white bg-white shadow-lg">
         {/* 승인된 최종 배너 원본을 그대로 표시하고 제목은 접근 가능한 텍스트로 유지 */}
         <section
@@ -120,7 +116,7 @@ export function HomeScreen({
         {/* 배너 전체를 가리지 않고 16px 아래에 기존 2x2 메뉴 배치 */}
         <nav
           aria-label="주요 기능"
-          className="px-2.5 pt-4 pb-2.5 min-[380px]:px-3 min-[380px]:pb-3 sm:px-4 sm:pb-4"
+          className="home-menu-nav px-2.5 pt-4 pb-2.5 min-[380px]:px-3 min-[380px]:pb-3 sm:px-4 sm:pb-4"
         >
           <div className="home-menu-grid">
             <HomeMenuCard
@@ -149,35 +145,6 @@ export function HomeScreen({
 
         <HomeNotices />
 
-        {/* 이전 작업 세션이 열려 있을 때 원터치 복귀 배너 */}
-        {hasActiveWorkspace && onResumeWorkspace && (
-          <button
-            type="button"
-            onClick={onResumeWorkspace}
-            className="knps-hud-surface mt-2.5 flex w-full items-center justify-between gap-2 rounded-2xl border-2 px-2.5 py-2 text-left text-[#003360] shadow-xl transition active:scale-[0.99] sm:gap-2.5 sm:px-3"
-          >
-            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-              <img
-                src={`${base}images/brand/bandali_thumbsup.png`}
-                alt=""
-                aria-hidden="true"
-                className="h-9 w-9 shrink-0 rounded-xl bg-white/95 object-contain p-0.5 shadow sm:h-10 sm:w-10"
-              />
-              <div className="min-w-0">
-                <span className="block text-[10px] font-black tracking-wider text-[#00846c] uppercase">
-                  진행 중인 국립공원 해상 작업공간 보존됨
-                </span>
-                <span className="block text-xs leading-snug font-extrabold text-[#003360] [word-break:keep-all] sm:text-sm">
-                  {activeWorkspaceSummary || '직전 지도 화면으로 이어서 돌아가기'}
-                </span>
-              </div>
-            </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-[#00854a] to-[#0284c7] px-2.5 py-1.5 text-xs font-black whitespace-nowrap text-white shadow">
-              <span>이어서 보기</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 stroke-[2.8]" />
-            </span>
-          </button>
-        )}
       </main>
     </div>
   );

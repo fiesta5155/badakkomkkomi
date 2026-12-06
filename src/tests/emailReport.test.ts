@@ -84,71 +84,26 @@ test('mailto keeps recipient, cc, title, memo, reporter and map links without cl
   }
 });
 
-test('photo wording counts only files supplied to sharing, with no false count on text/mailto fallback', async (t) => {
-  const photo = 'data:image/jpeg;base64,/9j/2Q==';
-  for (const count of [1, 2, 3, 4]) {
-    const data = { ...report, photos: Array(count).fill(photo) };
-    assert.ok(!buildEmailReportPayload(data, config).body.includes('첨부사진'));
-    assert.ok(buildEmailReportPayload(data, config, count).body.endsWith(`첨부사진: ${count}장`));
-  }
-  for (const mode of ['files', 'text-only', 'no-can-share', 'cancelled', 'failed', 'mailto'] as const) {
-    await t.test(mode, async () => {
-      const data = { ...report, photos: Array(4).fill(photo) }, before = structuredClone(data);
-      const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-      const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-      const location = { href: '' };
-      let shared: ShareData | undefined;
-      const navigatorMock: { share?: (data: ShareData) => Promise<void>; canShare?: (data: ShareData) => boolean } = {};
-      if (mode !== 'mailto') navigatorMock.share = async payload => {
-        shared = payload;
-        if (mode === 'cancelled') throw new DOMException('cancelled', 'AbortError');
-        if (mode === 'failed') throw new DOMException('failed', 'NotAllowedError');
-      };
-      if (mode !== 'no-can-share') navigatorMock.canShare = () => mode !== 'text-only';
-      Object.defineProperty(globalThis, 'window', { configurable: true, value: { location } });
-      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: navigatorMock });
-      try {
-        const result = await sendFieldReport(data, config);
-        assert.deepEqual(data, before);
-        if (shared) {
-          assert.equal(shared.title, '[바다꼼꼬미] 현장제보 (2026.11.21.)');
-          assert.ok(shared.text?.includes(report.memo));
-          if (mode === 'text-only' || mode === 'no-can-share') {
-            assert.equal(shared.files, undefined);
-            assert.ok(!shared.text?.includes('첨부사진'));
-          } else {
-            assert.equal(shared.files?.length, 4);
-            assert.ok(shared.text?.endsWith('첨부사진: 4장'));
-            for (const file of shared.files ?? []) {
-              assert.equal(file.type, 'image/jpeg');
-              assert.equal(file.size, 4);
-              assert.match(file.name, /^field_report_[1-4]\.jpg$/);
-              assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [255, 216, 255, 217]);
-            }
-          }
-        }
-        if (mode === 'failed' || mode === 'mailto') {
-          assert.deepEqual(result, { success: true, method: 'mailto' });
-          const url = new URL(location.href);
-          assert.equal(url.searchParams.get('subject'), '[바다꼼꼬미] 현장제보 (2026.11.21.)');
-          assert.ok(!url.searchParams.get('body')?.includes('첨부사진'));
-          assert.ok(url.searchParams.get('body')?.includes(report.memo));
-          assert.equal(url.searchParams.get('cc'), config.report_cc_email);
-          assert.equal(decodeURIComponent(url.pathname), config.report_recipient_email);
-        } else if (mode === 'cancelled') {
-          assert.equal(result.success, false);
-          assert.equal(result.method, 'share');
-          assert.equal(location.href, '');
-        } else {
-          assert.deepEqual(result, { success: true, method: 'share' });
-          assert.equal(location.href, '');
-        }
-      } finally {
-        for (const [key, descriptor] of [['window', originalWindow], ['navigator', originalNavigator]] as const) {
-          if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-          else Reflect.deleteProperty(globalThis, key);
-        }
-      }
-    });
-  }
+
+test('email always opens the latest addressed draft even when file sharing is supported',async()=>{
+ const win=Object.getOwnPropertyDescriptor(globalThis,'window'),nav=Object.getOwnPropertyDescriptor(globalThis,'navigator'),location={href:''};let shares=0;
+ Object.defineProperty(globalThis,'window',{configurable:true,value:{location}});Object.defineProperty(globalThis,'navigator',{configurable:true,value:{share:async()=>{shares++;},canShare:()=>true}});
+ try{for(const photos of [[],Array(4).fill('data:image/jpeg;base64,/9j/2Q==')])for(const recipient of ['first@example.org','latest+patrol@example.org']){
+ const data={...report,photos},before=structuredClone(data);const c={...config,report_recipient_email:recipient};const result=await sendFieldReport(data,c),url=new URL(location.href),payload=buildEmailReportPayload(data,c);
+ assert.equal(result.method,'mailto');assert.equal(result.success,true);assert.equal(decodeURIComponent(url.pathname),recipient);assert.equal(url.searchParams.get('subject'),payload.subject);assert.equal(url.searchParams.get('body'),payload.body.replace(/\r?\n/g,'\r\n'));assert.deepEqual(data,before);
+ }assert.equal(shares,0);location.href='';assert.equal((await sendFieldReport(report,{...config,report_recipient_email:''})).success,false);assert.equal(location.href,'');}
+ finally{for(const [key,d] of [['window',win],['navigator',nav]] as const){if(d)Object.defineProperty(globalThis,key,d);else Reflect.deleteProperty(globalThis,key);}}
+});
+test('explicit photo sharing preserves files and never silently opens an unaddressed or fileless draft',async(t)=>{
+ const photo='data:image/jpeg;base64,/9j/2Q==';for(const n of [1,2,3,4])assert.ok(buildEmailReportPayload({...report,photos:Array(n).fill(photo)},config,n).body.endsWith('첨부사진: '+n+'장'));
+ for(const mode of ['files','text-only','no-can-share','cancelled','failed','unsupported'])await t.test(mode,async()=>{
+ const win=Object.getOwnPropertyDescriptor(globalThis,'window'),nav=Object.getOwnPropertyDescriptor(globalThis,'navigator'),location={href:''};let shared:ShareData|undefined;
+ const navigatorMock:{share?:(data:ShareData)=>Promise<void>;canShare?:(data:ShareData)=>boolean}={};
+ if(mode!=='unsupported')navigatorMock.share=async payload=>{shared=payload;if(mode==='cancelled')throw new DOMException('cancelled','AbortError');if(mode==='failed')throw new DOMException('failed','NotAllowedError');};if(mode!=='no-can-share')navigatorMock.canShare=()=>mode!=='text-only';
+ Object.defineProperty(globalThis,'window',{configurable:true,value:{location}});Object.defineProperty(globalThis,'navigator',{configurable:true,value:navigatorMock});const data={...report,photos:Array(4).fill(photo)},before=structuredClone(data);
+ try{const result=await sendFieldReport(data,config,'share');assert.equal(result.method,'share');assert.equal(result.success,mode==='files');assert.equal(location.href,'');assert.deepEqual(data,before);
+ if(shared){assert.equal(shared.title,buildEmailReportPayload(data,config).subject);assert.equal(shared.text,buildEmailReportPayload(data,config,4).body);assert.equal(shared.files?.length,4);for(const file of shared.files??[]){assert.equal(file.type,'image/jpeg');assert.match(file.name,/^field_report_[1-4]\.jpg$/);assert.deepEqual([...new Uint8Array(await file.arrayBuffer())],[255,216,255,217]);}}
+ else assert.ok(['text-only','no-can-share','unsupported'].includes(mode));}
+ finally{for(const [key,d] of [['window',win],['navigator',nav]] as const){if(d)Object.defineProperty(globalThis,key,d);else Reflect.deleteProperty(globalThis,key);}}
+ });
 });

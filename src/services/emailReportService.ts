@@ -1,5 +1,6 @@
 import type { FieldReportData, EmailReportPayload } from '../types/report';
 import type { AdminConfig } from '../types/config';
+import {isValidReportRecipient} from './reportRecipientStorage.ts';
 
 /**
  * 현장제보 이메일 출력 양식. attachedPhotoCount는 선택한 사진 수가 아니라
@@ -47,17 +48,22 @@ ${mapLinkGoogle}${attachedPhotoCount > 0 ? `\n\n첨부사진: ${attachedPhotoCou
 }
 
 /**
- * 모바일 Web Share API 또는 메일 클라이언트(mailto:) 호출
+ * Email uses mailto for a real recipient. File sharing is an explicit separate
+ * action: Web Share has no recipient field, and mailto has no attachment field.
  */
 export async function sendFieldReport(
   data: FieldReportData,
-  adminConfig: AdminConfig
+  adminConfig: AdminConfig,
+  method: 'mailto' | 'share' = 'mailto',
 ): Promise<{ success: boolean; method: 'share' | 'mailto'; error?: string }> {
   const payload = buildEmailReportPayload(data, adminConfig);
+  payload.to=payload.to.trim();
+  if(!isValidReportRecipient(payload.to))return{success:false,method,error:'수신 이메일 주소를 확인해주세요.'};
 
   // 1. Web Share API로 파일 첨부 및 메신저/메일 앱 직접 전송 시도
-  if (typeof navigator !== 'undefined' && 'share' in navigator) {
+  if (method==='share') {
     try {
+      if(typeof navigator==='undefined'||typeof navigator.share!=='function'||!data.photos.length)return{success:false,method:'share',error:'이 환경에서는 사진 공유를 사용할 수 없습니다. 메일 앱에서 사진을 첨부해주세요.'};
       const shareFiles: File[] = [];
 
       // Base64 사진을 File 객체로 변환
@@ -74,10 +80,9 @@ export async function sendFieldReport(
         text: payload.body,
       };
 
-      if (shareFiles.length > 0 && navigator.canShare && navigator.canShare({ files: shareFiles })) {
-        shareData.files = shareFiles;
-        shareData.text = buildEmailReportPayload(data, adminConfig, shareFiles.length).body;
-      }
+      if(!navigator.canShare?.({files:shareFiles}))return{success:false,method:'share',error:'사진 공유를 지원하지 않습니다. 메일 앱에서 사진을 첨부해주세요.'};
+      shareData.files = shareFiles;
+      shareData.text = buildEmailReportPayload(data, adminConfig, shareFiles.length).body;
 
       await navigator.share(shareData);
       return { success: true, method: 'share' };
@@ -86,11 +91,11 @@ export async function sendFieldReport(
       if (err instanceof DOMException && err.name === 'AbortError') {
         return { success: false, method: 'share', error: '공유가 취소되었습니다.' };
       }
-      // Web Share 실패 시 mailto 폴백 진행
+      return {success:false,method:'share',error:'사진을 공유하지 못했습니다. 사진을 유지했으니 다시 시도해주세요.'};
     }
   }
 
-  // 2. 표준 mailto 프로토콜 폴백
+  // Open the addressed draft directly, including on Web Share-capable devices.
   try {
     // mailto uses percent-encoded spaces and CRLF, not form-style '+' encoding.
     const params = [
@@ -101,7 +106,8 @@ export async function sendFieldReport(
       params.push(`cc=${encodeURIComponent(payload.cc)}`);
     }
 
-    const mailtoUrl = `mailto:${encodeURIComponent(payload.to)}?${params.join('&')}`;
+    const mailbox=encodeURIComponent(payload.to).replace(/%40/gi,'@');
+    const mailtoUrl = `mailto:${mailbox}?${params.join('&')}`;
     window.location.href = mailtoUrl;
 
     // 클립보드에도 메모와 좌표 자동 복사 (메일 본문 길이 제한 대비)

@@ -103,3 +103,13 @@
   .home-menu-card:hover:active,
   .home-menu-card:hover .home-menu-card__icon { transform: none; }
 }
+
+/* Keep the original poster artwork and desktop sizes; fit common phone heights. */
+@media (max-width:639px) {
+ .home-screen__main { padding-block:clamp(4px,1dvh,8px); }
+ .home-menu-nav { padding-top:clamp(8px,1.6dvh,16px); }
+ .home-screen .home-hero { max-height:18dvh; }
+ .home-menu-grid { gap:clamp(8px,1.4dvh,12px); }
+ .home-menu-card { min-height:clamp(128px,calc((100dvh - var(--safe-top,0px) - var(--safe-bottom,0px) - 240px)/2),184px); gap:clamp(4px,1dvh,10px); padding-block:clamp(8px,1.5dvh,16px); }
+ .home-menu-card__icon { width:clamp(52px,10dvh,80px); height:clamp(52px,10dvh,80px); }
+}
