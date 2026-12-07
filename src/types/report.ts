@@ -8,6 +8,7 @@ export interface FieldReportData {
   photos: string[]; // Base64 data URLs
   createdAt: string;
 }
+export interface FieldReportDraft {memo:string;photos:string[]}
 
 export interface EmailReportPayload {
   subject: string;

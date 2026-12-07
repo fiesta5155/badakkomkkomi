@@ -451,6 +451,41 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Contact directory: existing Google profiles read; existing calendar admins write.
+    function validDirectoryContact(vessel, id) {
+      let d = request.resource.data;
+      return vessel in ['101', '103'] && id.matches('^[a-zA-Z0-9-]{1,80}$')
+        && d.keys().hasAll(['schemaVersion','vessel','category','name','phone','email','createdBy','updatedBy','createdAt','updatedAt','revision'])
+        && d.keys().hasOnly(['schemaVersion','vessel','category','name','phone','email','createdBy','updatedBy','createdAt','updatedAt','revision'])
+        && d.schemaVersion == 1 && d.vessel == vessel
+        && d.category in ['비상연락망','불법행위 신고','지자체·유관기관 선박','내부 연락망','기타 연락망']
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 100 && d.name.matches('^[^\r\n]+$')
+        && d.phone is string && (d.phone == '' || d.phone.matches('^[+]?[0-9][0-9 ()-]{1,28}[0-9]$'))
+        && d.email is string && d.email.size() <= 254 && (d.email == '' || d.email.matches('^[^\\s@]+@[^\\s@]+[.][^\\s@]+$'))
+        && (d.phone != '' || d.email != '')
+        && d.createdBy is string && d.updatedBy == request.auth.uid
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        && d.revision is int && d.revision >= 1
+        && (id != 'emergency-119' || (d.name == '해양사고 긴급신고' && d.category == '비상연락망' && d.phone == '119' && d.email == ''));
+    }
+    match /vesselContactBooks/{vessel} {
+      allow read: if calendarUser() && vessel in ['101','103'];
+      allow create: if calendarUser() && calendarAdmin() && vessel in ['101','103']
+        && request.resource.data.keys().hasAll(['seeded','createdAt']) && request.resource.data.keys().hasOnly(['seeded','createdAt'])
+        && request.resource.data.seeded == true && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+      match /contacts/{id} {
+        allow read: if calendarUser() && vessel in ['101','103'];
+        allow create: if calendarUser() && calendarAdmin() && validDirectoryContact(vessel,id)
+          && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time && request.resource.data.revision == 1;
+        allow update: if calendarUser() && calendarAdmin() && id != 'emergency-119' && validDirectoryContact(vessel,id)
+          && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if calendarUser() && calendarAdmin() && vessel in ['101','103'] && id != 'emergency-119';
+      }
+    }
+
+
     // 명시적으로 허용하지 않은 경로는 기본 거부한다.
     match /{document=**} {
       allow read, write: if false;

@@ -6,8 +6,10 @@ import {
   Send,
   Compass,
   MapPin,
+  Copy,
 } from 'lucide-react';
-import type { FieldReportData } from '../../types/report';
+import type { FieldReportData,FieldReportDraft } from '../../types/report';
+import type {DirectoryContact} from '../../services/contactDirectoryModel';
 import { sendFieldReport } from '../../services/emailReportService';
 
 interface FieldReportModalProps {
@@ -20,6 +22,11 @@ interface FieldReportModalProps {
   onPickLocationOnMap: () => void;
   defaultReporterName?: string;
   onChangeReporterName?: (name: string) => void;
+  draft?:FieldReportDraft;
+  onDraftChange?:(update:(previous:FieldReportDraft)=>FieldReportDraft)=>void;
+  recipients?:DirectoryContact[];
+  recipientId?:string;
+  onRecipientChange?:(id:string)=>void;
 }
 
 export function FieldReportModal({
@@ -32,11 +39,14 @@ export function FieldReportModal({
   onPickLocationOnMap,
   defaultReporterName = '',
   onChangeReporterName,
+  draft,onDraftChange,recipients=[],recipientId='',onRecipientChange,
 }: FieldReportModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [memo, setMemo] = useState('');
+  const [localDraft,setLocalDraft]=useState<FieldReportDraft>({memo:'',photos:[]});
+  const {memo,photos}=draft??localDraft,updateDraft=onDraftChange??setLocalDraft;
+  const setMemo=(value:string)=>updateDraft(previous=>({...previous,memo:value}));
+  const setPhotos=(update:(previous:string[])=>string[])=>updateDraft(previous=>({...previous,photos:update(previous.photos)}));
   const [reporterName, setReporterName] = useState(defaultReporterName);
-  const [photos, setPhotos] = useState<string[]>([]);
   const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
@@ -146,6 +156,7 @@ export function FieldReportModal({
           </button>
         </div>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <div><label className="block text-xs font-bold">수신기관<select aria-label="수신기관" value={recipients.some(row=>row.id===recipientId)?recipientId:''} onChange={event=>onRecipientChange?.(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-sky-200 bg-white px-2 text-base"><option value="">선택 안 함</option>{recipients.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>{recipients.find(row=>row.id===recipientId)&&<div className="flex min-w-0 items-center gap-1"><span className="min-w-0 flex-1 break-all text-xs text-sky-800">{recipients.find(row=>row.id===recipientId)?.email}</span><button type="button" aria-label="이메일 복사" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-sky-50" onClick={async()=>{try{await navigator.clipboard.writeText(recipients.find(row=>row.id===recipientId)!.email);}catch{alert('이메일을 복사하지 못했습니다.');}}}><Copy className="h-4 w-4"/></button></div>}</div>
           {/* 1. 제보 위치 정보 및 지도 위치 재지정 버튼 */}
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">

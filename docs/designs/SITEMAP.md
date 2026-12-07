@@ -361,3 +361,10 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 ### 레이어 수색기록 관리 5B-5A
 
 5B-5A는 기본 레이어 목록의 수색이력 카드에 기록 관리 버튼을 연결한다. OFF에서도 기존 SearchAreaPanel의 library를 열며 지도 표시·공용 지도 조회를 자동 활성화하지 않는다. 지도 상세의 로컬/병합 기록은 계획 및 GPS 회차 ID를 IndexedDB에서 다시 확인한 뒤 기존 목록을 강조한다. 공용 전용 기록이나 확인 불가 링크는 전체 관리로 이동하며 원본 ID로 로컬 기록을 추정하지 않는다. 조회만으로 계획을 불러오거나 편집 revision을 바꾸지 않고, 명시적 불러오기·비교에서만 지도 상세를 닫는다. GPS 회차 화면은 목록 전환 시 표시만 숨겨 공유 요청 소유자를 유지한다. 기존 수색 설정·기록·반출 진입은 제거하지 않는다. [연결 계약](../../src/tests/searchRecordManagement.test.ts)과 [두 지도 UI 회귀](../../src/tests/searchLayerManagement.browser.mjs)를 제공한다. 공용 조회·권한·revision/tombstone 및 반출 생성 서비스는 변경하지 않는다.
+
+### 선박별 연락망
+
+- [contactDirectoryModel.ts](../../src/services/contactDirectoryModel.ts): 연락처 검증·공식 초기값·통합 정렬
+- [contactDirectoryStorage.ts](../../src/services/contactDirectoryStorage.ts): 계정별 개인 연락처·선박·숨김·정렬·오프라인 캐시
+- [contactDirectoryService.ts](../../src/services/contactDirectoryService.ts): 공용 연락처 구독·트랜잭션·최초 등록
+- [useContactDirectory.ts](../../src/hooks/useContactDirectory.ts): 공용 동기화 및 기존 관리자 권한·로컬 상태 연결

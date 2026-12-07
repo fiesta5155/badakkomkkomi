@@ -463,3 +463,10 @@ A→B→C→D는 기존 시계방향 순서를 따른다. 임의 정렬·좌표 
 - [레이어 관리 브라우저 회귀](src/tests/searchLayerManagement.browser.mjs)
 
 현재 미저장 계획 반출도 기존처럼 유효한 확정 구역이 필요하며 미적용 좌표 초안은 포함하지 않는다. 현재/저장 계획 GeoJSON은 search_plan.geojson, 저장 계획 ZIP은 search_plans.zip, GPS 회차 단독은 actual_tracks.geojson이다. 기존 생성 로직과 WGS84 좌표 의미를 유지한다.
+
+### 선박별 연락망
+
+- [contactDirectoryModel.ts](src/services/contactDirectoryModel.ts): 연락처 검증·공식 초기값·통합 정렬
+- [contactDirectoryStorage.ts](src/services/contactDirectoryStorage.ts): 계정별 개인 연락처·선박·숨김·정렬·오프라인 캐시
+- [contactDirectoryService.ts](src/services/contactDirectoryService.ts): 공용 연락처 구독·트랜잭션·최초 등록
+- [useContactDirectory.ts](src/hooks/useContactDirectory.ts): 공용 동기화 및 기존 관리자 권한·로컬 상태 연결

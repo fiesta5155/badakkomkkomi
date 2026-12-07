@@ -17,11 +17,11 @@ export function FinlessPorpoiseIcon(){
  </svg>;
 }
 
-export function EmergencyContactsButton(){
- return <button type="button" aria-disabled="true" aria-label="비상연락망" title="비상연락망" className="notebook-tool-button notebook-siren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-dome-siren><path d="M5 18v-5a7 7 0 0 1 14 0v5M3 18h18v3H3zM12 2v2M3 4l2 2m14 0 2-2M8 13a4 4 0 0 1 4-4"/></svg></button>;
+export function EmergencyContactsButton({onClick,disabled=false}:{onClick?:()=>void;disabled?:boolean}){
+ return <button type="button" disabled={disabled} onClick={onClick} aria-label="비상연락망" className="notebook-tool-button notebook-siren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-dome-siren><path d="M5 18v-5a7 7 0 0 1 14 0v5M3 18h18v3H3zM12 2v2M3 4l2 2m14 0 2-2M8 13a4 4 0 0 1 4-4"/></svg></button>;
 }
 
-export function NotebookToolbar({blocked,porpoisePending,porpoiseActive,permitActive,layerActive,reportActive,mobPhase,remaining,searchVisible,searchOpen,onLayer,onReport,onPorpoise,onPermit,onSearch}:{blocked:boolean;porpoisePending:boolean;porpoiseActive:boolean;permitActive:boolean;layerActive:boolean;reportActive:boolean;mobPhase:'default'|'armed'|'active';remaining:number;searchVisible:boolean;searchOpen:boolean;onLayer:()=>void;onReport:()=>void;onPorpoise:()=>void;onPermit:()=>void;onSearch:()=>void}){
+export function NotebookToolbar({blocked,porpoisePending,porpoiseActive,permitActive,layerActive,reportActive,mobPhase,remaining,searchVisible,searchOpen,onLayer,onReport,onPorpoise,onPermit,onSearch,onContacts}:{blocked:boolean;porpoisePending:boolean;porpoiseActive:boolean;permitActive:boolean;layerActive:boolean;reportActive:boolean;mobPhase:'default'|'armed'|'active';remaining:number;searchVisible:boolean;searchOpen:boolean;onLayer:()=>void;onReport:()=>void;onPorpoise:()=>void;onPermit:()=>void;onSearch:()=>void;onContacts?:()=>void}){
  const active=mobPhase==='active';
  return <div className="notebook-tool-grid" role="group" aria-label="바다수첩 기능">
   <button type="button" disabled={blocked} onClick={onLayer} className="notebook-tool-button" data-tool="layer" aria-pressed={layerActive}><Layers aria-hidden="true"/><span>레이어</span></button>
@@ -29,6 +29,6 @@ export function NotebookToolbar({blocked,porpoisePending,porpoiseActive,permitAc
   <button type="button" disabled={blocked||porpoisePending||active} onClick={onPorpoise} className="notebook-tool-button" data-tool="porpoise" aria-pressed={porpoiseActive} aria-busy={porpoisePending}>{porpoisePending?<LoaderCircle aria-hidden="true" className="motion-safe:animate-spin"/>:<FinlessPorpoiseIcon/>}<span>상괭이</span></button>
   <button type="button" disabled={blocked} onClick={onPermit} className="notebook-tool-button" data-tool="permit" aria-pressed={permitActive}><ClipboardList aria-hidden="true"/><span>행위허가</span></button>
   <div className="min-w-0"><SearchEmergencyControl hidden={!searchVisible}><button type="button" onClick={onSearch} aria-pressed={active} aria-expanded={searchOpen} aria-controls="search-support-panel" title={active?'MOB 종료':mobPhase==='armed'?'다시 누르면 MOB 시작':'수색지원'} className="notebook-tool-button w-full" data-tool="search" data-mob-phase={mobPhase}>{active?<LifeBuoy aria-hidden="true"/>:<Radar aria-hidden="true"/>}<span>{active?'MOB':mobPhase==='armed'?`MOB · ${remaining}`:'수색지원'}</span></button></SearchEmergencyControl></div>
-  <EmergencyContactsButton/>
+  <EmergencyContactsButton disabled={blocked} onClick={onContacts}/>
  </div>;
 }

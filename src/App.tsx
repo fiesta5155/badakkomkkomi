@@ -1,3 +1,6 @@
+import {useContactDirectory} from './hooks/useContactDirectory';
+import {ContactDirectoryModal} from './components/notebook/ContactDirectoryModal';
+import type {FieldReportDraft} from './types/report';
 import type {SharedSearchHistory} from './services/sharedSearchHistoryModel';
 import type {SearchRecordManagementRequest} from './services/searchRecordManagement';
 import type {SearchLibraryPresentation} from './components/notebook/SearchPlanLibraryPanel';
@@ -301,6 +304,12 @@ export function App() {
   // 3. 모달 및 지도 인터랙션 모드 상태
   const [isLayerModalOpen, setIsLayerModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isContactsOpen,setIsContactsOpen]=useState(false);
+  const contactBook=useContactDirectory(isContactsOpen||isReportModalOpen);
+  const [reportMemory,setReportMemory]=useState<{uid:string|null;draft:FieldReportDraft;recipient:string}>({uid:performed.uid,draft:{memo:'',photos:[]},recipient:''});
+  const reportSession=reportMemory.uid===performed.uid?reportMemory:{uid:performed.uid,draft:{memo:'',photos:[]},recipient:''};
+  const reportIdentity=useRef(performed.uid);
+  useLayoutEffect(()=>{reportIdentity.current=performed.uid;},[performed.uid]);
   const [reportTargetFeature, setReportTargetFeature] = useState<DockingFeature | null>(null);
   const [customReportCoords, setCustomReportCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [isReportPickMode, setIsReportPickMode] = useState(false);
@@ -438,6 +447,7 @@ export function App() {
     setIsColorFilterOpen(false);
     setIsLayerModalOpen(false);
     setIsReportModalOpen(false);
+    setIsContactsOpen(false);
     setIsWeatherSettingsOpen(false);
     setExternalRoadviewTarget(null);
     setPortSelectorTarget(null);
@@ -477,7 +487,7 @@ export function App() {
   const endMob=async()=>{if(mob.phase!=='active'||mobExitPending.current)return;const location=mob.location;if(!location){mob.end();return;}mobExitPending.current=true;try{if(await confirmSearchAction('MOB를 종료할까요? 사고 추정 위치가 지워집니다.','MOB 종료')){const current=mobCurrent.current;if(current.phase==='active'&&current.location===location)current.end();}}finally{mobExitPending.current=false;}};
   const searchOverlayOpen=useSearchModalOpen();
   const [searchPanelOpen,setSearchPanelOpen]=useState(false);
-  const searchModalOpen=isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen;
+  const searchModalOpen=isContactsOpen||isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen;
   const searchMapPicking=isPorpoiseAddMode||isReportPickMode||rockPicking;
   const otherSearchWork=searchModalOpen||searchMapPicking;
   const search=useSearchArea(route.screen==='notebook',otherSearchWork&&searchPanelOpen,searchModalOpen&&!searchMapPicking,performed.uid);
@@ -1491,6 +1501,7 @@ export function App() {
             <NotebookToolbar blocked={mob.selecting||searchEditing} porpoisePending={isPorpoiseGpsPending} porpoiseActive={isPorpoiseAddMode} permitActive={permitPanel!==null} layerActive={isLayerModalOpen} reportActive={isReportModalOpen}
               mobPhase={mob.phase} remaining={mob.remaining} searchVisible={searchEntryVisible} searchOpen={searchPanelOpen} onSearch={pressSearch}
               onLayer={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsPorpoiseAddMode(false);setIsLayerModalOpen(true);}}
+              onContacts={()=>{mob.cancelArming();setIsPorpoiseAddMode(false);setIsReportPickMode(false);setIsContactsOpen(true);}}
               onReport={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsPorpoiseAddMode(false);setReportTargetFeature(null);setIsReportModalOpen(true);}}
               onPermit={()=>{mob.cancelArming();setIsPorpoiseAddMode(false);setIsReportPickMode(false);setRockPicking(false);setPermitPanel('list');}}
               onPorpoise={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsReportPickMode(false);setRockPicking(false);setRockMode(null);setPermitPanel(null);setSelectedPermit(null);setPermitFocus(null);if(!isPorpoiseAddMode){setSearchPanelOpen(false);showToast('지도에서 상괭이를 목격한 위치를 탭하세요.');}handlePorpoisePress();}}/>
@@ -2103,15 +2114,19 @@ export function App() {
         </Suspense>
       )}
 
-      {/* 모달 3: 현장정보 이메일 제보 */}
+      {isContactsOpen&&route.screen==='notebook'&&<ContactDirectoryModal key={performed.uid??'guest'} book={contactBook} onClose={()=>setIsContactsOpen(false)} onReport={row=>{setReportMemory(previous=>({...((previous.uid===performed.uid)?previous:reportSession),recipient:row.id}));setIsContactsOpen(false);setIsReportModalOpen(true);}}/>}
+      {/* 모달 3: 현장제보 */}
       {!isMapFocused && isReportModalOpen && (
         <Suspense fallback={null}>
           <FieldReportModal
-            key={`report-${reportTargetFeature?.properties.id ?? 'custom'}-${reportLat.toFixed(4)}-${reportLng.toFixed(4)}`}
+            key={`report-${performed.uid??'guest'}-${reportTargetFeature?.properties.id ?? 'custom'}-${reportLat.toFixed(4)}-${reportLng.toFixed(4)}`}
             isOpen={isReportModalOpen}
+            draft={reportSession.draft}
+            onDraftChange={update=>setReportMemory(previous=>{if(reportIdentity.current!==performed.uid)return previous;const current=previous.uid===performed.uid?previous:reportSession;return {...current,draft:update(current.draft)};})}
+            recipients={contactBook.rows.filter(row=>!!row.email)} recipientId={reportSession.recipient}
+            onRecipientChange={recipient=>setReportMemory(previous=>({...((previous.uid===performed.uid)?previous:reportSession),recipient}))}
             onClose={() => {
               setIsReportModalOpen(false);
-              setReportTargetFeature(null);
             }}
             pointId={reportTargetFeature?.properties.id}
             pointName={reportTargetFeature?.properties.name}
