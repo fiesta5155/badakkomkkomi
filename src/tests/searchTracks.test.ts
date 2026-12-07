@@ -59,8 +59,8 @@ test('invalid/temporary inputs, damaged area, overflow and complexity budgets re
   for(const method of ['parallel','expanding-square'] as const){const r=generateSearchTrack(area(method),inputs(1e-7));assert.equal(r.status,'invalid');if(r.status==='invalid')assert.match(r.message,/복잡/);}
   assert.equal(formatSearchDuration(Infinity),'—');assert.equal(formatSearchDuration(1e300),'—');assert.equal(formatSearchDuration(.0001),'1분 미만');assert.equal(SEARCH_TRACK_MAX_SEGMENTS,2048);
 });
-test('controller: blank defaults, cached results, isolated input updates, cancelled draft settings and screen return',()=>{
-  let stamp=at;const c=createSearchAreaController({now:()=>stamp,id:()=> 'area'});assert.deepEqual(c.getInputs(),{spacingNm:'',directionDeg:'',speedKn:''});
+test('controller: initial defaults, cached results, isolated input updates, cancelled draft settings and screen return',()=>{
+  let stamp=at;const c=createSearchAreaController({now:()=>stamp,id:()=> 'area'});assert.deepEqual(c.getInputs(),{spacingNm:'0.1',directionDeg:'0',speedKn:'5'});
   c.start('expanding-square');c.select(center.lat,center.lng);c.updateInputs(inputs());c.confirm();const original=c.getTrack();assert.equal(original.status,'ready');assert.equal(c.getTrack(),original);
   let rootUpdates=0;c.subscribe(()=>rootUpdates++);stamp='2026-11-30T06:01:00Z';c.updateInputs({speedKn:'12'});assert.equal(rootUpdates,0);const faster=c.getTrack();assert.equal(faster.status,'ready');if(faster.status==='ready'&&original.status==='ready'){assert.equal(faster.plan.totalDistanceNm,original.plan.totalDistanceNm);assert.equal(faster.plan.estimatedHours,original.plan.estimatedHours/2);assert.equal(faster.plan.updatedAt,stamp);assert.equal(faster.plan.createdAt,at);}
   c.edit();c.updateInputs({spacingNm:'.2',speedKn:'3'});c.cancel();assert.equal(c.getInputs().speedKn,'12');assert.equal(c.getInputs().spacingNm,'0.1');

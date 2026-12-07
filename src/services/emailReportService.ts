@@ -1,14 +1,9 @@
 import type { FieldReportData, EmailReportPayload } from '../types/report';
-import type { AdminConfig } from '../types/config';
-import {isValidReportRecipient} from './reportRecipientStorage.ts';
+import {zipSync,strToU8} from 'fflate';
 
-/**
- * 현장제보 이메일 출력 양식. attachedPhotoCount는 선택한 사진 수가 아니라
- * 해당 전송 경로에 실제로 포함한 파일 수이며, mailto/텍스트 공유에서는 0이다.
- */
+/** 현장제보 공유 본문. 사진 수는 실제 공유 파일 수입니다. */
 export function buildEmailReportPayload(
   data: FieldReportData,
-  adminConfig: AdminConfig,
   attachedPhotoCount = 0,
 ): EmailReportPayload {
   const targetName = data.pointName ? `[${data.pointId || '포인트'}] ${data.pointName}` : '해상 일반 지점';
@@ -21,7 +16,7 @@ export function buildEmailReportPayload(
   const reportTime = `${date} ${part('hour')}:${part('minute')}`;
   const subject = `[바다꼼꼬미] 현장제보 (${date})`;
 
-  const mapLinkNaver = `https://map.naver.com/v5/?c=${data.lng},${data.lat},15,0,0,0,dh`;
+  const mapLinkKakao = `https://map.kakao.com/link/map/${encodeURIComponent('바다꼼꼬미 제보위치')},${data.lat},${data.lng}`;
   const mapLinkGoogle = `https://www.google.com/maps/search/?api=1&query=${data.lat},${data.lng}`;
 
   const body = `현장제보 내용
@@ -34,90 +29,35 @@ GPS 좌표: ${data.lat.toFixed(5)}°N, ${data.lng.toFixed(5)}°E
 ${data.memo}
 
 위치 확인
-네이버 지도 바로가기:
-${mapLinkNaver}
-구글 지도 바로가기:
+카카오맵 바로가기:
+${mapLinkKakao}
+구글지도 바로가기:
 ${mapLinkGoogle}${attachedPhotoCount > 0 ? `\n\n첨부사진: ${attachedPhotoCount}장` : ''}`;
 
   return {
-    to: adminConfig.report_recipient_email,
-    cc: adminConfig.report_cc_email,
     subject,
     body,
   };
 }
 
-/**
- * Email uses mailto for a real recipient. File sharing is an explicit separate
- * action: Web Share has no recipient field, and mailto has no attachment field.
- */
-export async function sendFieldReport(
-  data: FieldReportData,
-  adminConfig: AdminConfig,
-  method: 'mailto' | 'share' = 'mailto',
-): Promise<{ success: boolean; method: 'share' | 'mailto'; error?: string }> {
-  const payload = buildEmailReportPayload(data, adminConfig);
-  payload.to=payload.to.trim();
-  if(!isValidReportRecipient(payload.to))return{success:false,method,error:'수신 이메일 주소를 확인해주세요.'};
-
-  // 1. Web Share API로 파일 첨부 및 메신저/메일 앱 직접 전송 시도
-  if (method==='share') {
-    try {
-      if(typeof navigator==='undefined'||typeof navigator.share!=='function'||!data.photos.length)return{success:false,method:'share',error:'이 환경에서는 사진 공유를 사용할 수 없습니다. 메일 앱에서 사진을 첨부해주세요.'};
-      const shareFiles: File[] = [];
-
-      // Base64 사진을 File 객체로 변환
-      for (let i = 0; i < data.photos.length; i++) {
-        const photoDataUrl = data.photos[i];
-        const res = await fetch(photoDataUrl);
-        const blob = await res.blob();
-        const file = new File([blob], `field_report_${i + 1}.jpg`, { type: 'image/jpeg' });
-        shareFiles.push(file);
-      }
-
-      const shareData: ShareData = {
-        title: payload.subject,
-        text: payload.body,
-      };
-
-      if(!navigator.canShare?.({files:shareFiles}))return{success:false,method:'share',error:'사진 공유를 지원하지 않습니다. 메일 앱에서 사진을 첨부해주세요.'};
-      shareData.files = shareFiles;
-      shareData.text = buildEmailReportPayload(data, adminConfig, shareFiles.length).body;
-
-      await navigator.share(shareData);
-      return { success: true, method: 'share' };
-    } catch (err: unknown) {
-      // 사용자가 공유 취소를 눌렀을 경우
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return { success: false, method: 'share', error: '공유가 취소되었습니다.' };
-      }
-      return {success:false,method:'share',error:'사진을 공유하지 못했습니다. 사진을 유지했으니 다시 시도해주세요.'};
-    }
-  }
-
-  // Open the addressed draft directly, including on Web Share-capable devices.
+/** Shared reports never upload photos to an application server. */
+export async function sendFieldReport(data:FieldReportData):Promise<{success:boolean;method:'share'|'download';error?:string}> {
   try {
-    // mailto uses percent-encoded spaces and CRLF, not form-style '+' encoding.
-    const params = [
-      `subject=${encodeURIComponent(payload.subject)}`,
-      `body=${encodeURIComponent(payload.body.replace(/\r?\n/g, '\r\n'))}`,
-    ];
-    if (payload.cc) {
-      params.push(`cc=${encodeURIComponent(payload.cc)}`);
-    }
-
-    const mailbox=encodeURIComponent(payload.to).replace(/%40/gi,'@');
-    const mailtoUrl = `mailto:${mailbox}?${params.join('&')}`;
-    window.location.href = mailtoUrl;
-
-    // 클립보드에도 메모와 좌표 자동 복사 (메일 본문 길이 제한 대비)
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(payload.body).catch(() => {});
-    }
-
-    return { success: true, method: 'mailto' };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : '이메일 클라이언트를 실행할 수 없습니다.';
-    return { success: false, method: 'mailto', error: message };
+    // Keep navigator.share in the original tap's activation, including Safari.
+    const files=data.photos.slice(0,4).map((photo,index)=>new File([Uint8Array.from(atob(photo.split(',')[1]),char=>char.charCodeAt(0))], `field_report_${index+1}.jpg`, {type:'image/jpeg'}));
+    const payload=buildEmailReportPayload(data,files.length);
+    const download=()=>{
+      const save=(blob:Blob,name:string)=>{const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);};
+      return save;
+    };
+    const saveFallback=async()=>{const entries:Record<string,Uint8Array>={'현장제보.txt':strToU8(payload.subject+'\n\n'+payload.body)};for(const file of files)entries[file.name]=new Uint8Array(await file.arrayBuffer());download()(new Blob([zipSync(entries) as Uint8Array<ArrayBuffer>],{type:'application/zip'}),'현장제보.zip');return {success:true,method:'download' as const};};
+    if(typeof navigator.share!=='function')return await saveFallback();
+    const shareData:ShareData={title:payload.subject,text:payload.body,...(files.length?{files}:{})};
+    if(files.length&&!navigator.canShare?.({files}))return await saveFallback();
+    await navigator.share(shareData);
+    return {success:true,method:'share'};
+  } catch(error) {
+    if(error instanceof DOMException&&error.name==='AbortError')return {success:false,method:'share'};
+    return {success:false,method:'share',error:'공유하지 못했습니다. 다시 시도해주세요.'};
   }
 }

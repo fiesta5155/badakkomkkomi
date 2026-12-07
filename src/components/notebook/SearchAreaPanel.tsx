@@ -18,10 +18,6 @@ export function SearchPatternIcon({method}:{method:SearchMethod}){
   </svg>;
 }
 type CoordinateDraft={entry:{basis:SearchPlan;values:SearchCornerFields[]}|null;error:string};
-function SearchSettingsNotice({controller}:{controller:SearchAreaController}){
- const track=useSyncExternalStore(controller.subscribeTrack,controller.getTrack);
- return track.status==='invalid'||track.status==='incomplete'?<span role={track.status==='invalid'?'alert':'status'} className="block pt-1 text-[11px] text-amber-800">입력 확인 필요 · 수색 설정을 펼쳐 확인하세요.</span>:null;
-}
 function SearchSettingsScroller({children}:{children:ReactNode}){
  const root=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{const element=root.current;if(!element)return;const reveal=()=>{const focused=document.activeElement;if(!(focused instanceof HTMLElement)||!element.contains(focused)||!focused.getClientRects().length||!element.getClientRects().length)return;const field=focused.getBoundingClientRect(),box=element.getBoundingClientRect();if(field.bottom>box.bottom-8)element.scrollTop+=field.bottom-box.bottom+8;else if(field.top<box.top+8)element.scrollTop+=field.top-box.top-8;};const observer=new ResizeObserver(reveal);observer.observe(element);element.addEventListener('focusin',reveal);return()=>{observer.disconnect();element.removeEventListener('focusin',reveal);};},[]);
@@ -38,6 +34,7 @@ function SearchCoordinates({controller,memory,onMemoryChange}:{controller:Search
   const start=()=>{const basis=controller.getPreview();if(!basis||controller.isPreviewing())return;setError('');setEntry({basis,values:basis.corners.map(p=>({lat:String(p.lat),lng:String(p.lng)}))});};
   const apply=()=>{if(!entry)return;const parsed=readSearchCornerFields(entry.values);if(!parsed.ok){setError(parsed.error);return;}const result=controller.applyCoordinates(entry.basis,parsed.corners);if(!result.ok){setError(result.error);return;}setEntry(null);setError('');};
   return <details className="text-[10px] text-slate-600"><summary className="min-h-11 cursor-pointer py-3">좌표 · 구역 정보</summary>
+    <p>선회반경·항행 가능성을 보장하지 않습니다. 선회·가감속·기상·조류는 반영하지 않습니다.</p>
     <p>{plan.widthM.toFixed(1)} × {plan.heightM.toFixed(1)}m · {plan.rotationDeg.toFixed(1)}° · EPSG:4326</p>
     <p>기준점 {plan.referencePoint.lat.toFixed(6)}, {plan.referencePoint.lng.toFixed(6)}</p>
     {entry?<div aria-label="꼭지점 좌표 입력" className="mt-2 space-y-2">
@@ -75,7 +72,6 @@ export function SearchAreaPanel({controller,onChoose,onClose,managementRequest,o
       <summary className="min-h-11 cursor-pointer list-none px-3 py-2 text-xs"><span className="flex min-h-7 items-center justify-between gap-3"><span className="min-w-0 font-bold">수색 설정 · {(state.method??plan?.method)==='parallel'?'평행선':'확대사각형'} · {state.editing?'편집 중':'구역 확정'}</span><span className="shrink-0 font-bold text-sky-800"><span className="group-open/settings:hidden">펼치기 ＋</span><span className="hidden group-open/settings:inline">접기 −</span></span></span>
       {state.editing&&!state.draft&&<span role="status" className="block pt-1">지도를 눌러 수색 중심을 선택하세요</span>}
       {state.error&&<span role="alert" className="block text-rose-700">{state.error}</span>}
-      <SearchSettingsNotice controller={controller}/>
       </summary>
       <SearchSettingsScroller>
       <div className="py-2">

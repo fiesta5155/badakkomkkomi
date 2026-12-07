@@ -68,7 +68,7 @@
 
 ## 2. Core Domain Services (`src/services`)
 
-- [`src/services/reportRecipientStorage.ts`](../../src/services/reportRecipientStorage.ts): 수신 이메일 형식 검증·읽기·저장·기본값 복원. 기존 `bada_custom_admin_email` 키를 유지하며 제보자명 저장과 분리. 미저장·잘못된 값은 `marine_admin@knps.or.kr`로 대체
+- [`src/services/searchSettingPreferences.ts`](../../src/services/searchSettingPreferences.ts): 계정별 마지막 확정 수색 설정 저장·복원 및 입력 증감 규칙
 
 - [`src/services/porpoiseLocationPicker.ts`](../../src/services/porpoiseLocationPicker.ts): `createPorpoiseLocationPicker()` — 첫 클릭 수동 선택, 활성 버튼 재클릭마다 캐시 없는 GPS 조회. 중복·실패·시간 초과·수동 선택·종료 후 늦은 응답을 제어하며 저장은 기존 관찰 모달에 위임
 - [`src/services/porpoiseExportService.ts`](../../src/services/porpoiseExportService.ts): `buildPorpoiseCsv()`, `createPorpoiseCsvFile()`, `sharePorpoiseCsv()`, `downloadPorpoiseCsv()` — 현지 관찰일시 보존·오름차순 정렬·14열 CSV·UTF-8 BOM, 현재 로그인 실명 적용. `bada_finless_porpoise_records_v1` 읽기·쓰기를 수행하지 않으며 전달받은 기록을 변경하지 않음
@@ -108,7 +108,7 @@ UI 프레임워크에 의존하지 않는 순수 비즈니스 로직 및 외부 
 - [`src/services/githubLayerSyncService.ts`](../../src/services/githubLayerSyncService.ts): `resolveViteBasePath()`, `inferDefaultGitHubRepoCoords()`, `loadGitHubSyncConfig()`, `saveGitHubSyncConfig()`, `commitLayersToGitHubRepository()`
 - [`src/services/ecmwfWeatherService.ts`](../../src/services/ecmwfWeatherService.ts): `buildEcmwfWeatherUrls()`, `alignEcmwfWindAndWaveSeries()`, `evaluateHourlyWeatherSeries()`, `evaluateCombinedWeatherGrade()`, `resolveEffectiveThresholds()`
 - [`src/services/weatherThresholdStorage.ts`](../../src/services/weatherThresholdStorage.ts): 기상 기준 저장·불러오기·초기화. 버전 없는 구형 표준값(14/20kn, 1.0/1.8m)은 새 기본값으로 전환하고 다른 사용자 지정값은 유지합니다. 새 저장값에는 `criteriaVersion: 2`를 기록합니다.
-- [`src/services/emailReportService.ts`](../../src/services/emailReportService.ts): `buildFieldReportEmailSubject()`, `buildFieldReportEmailBody()`, `buildMailtoUri()`
+- [`src/services/emailReportService.ts`](../../src/services/emailReportService.ts): `buildEmailReportPayload()`, `sendFieldReport()`: 현장제보 본문·사진 공유, 미지원 환경 ZIP 저장
 - [`src/services/kakaoMapLoader.ts`](../../src/services/kakaoMapLoader.ts): `loadKakaoMapSdk()`, `leafletZoomToKakaoLevel()`, `kakaoLevelToLeafletZoom()`, `diagnoseKakaoMapFailure()`
 - [`src/services/workspaceDraftRepository.ts`](../../src/services/workspaceDraftRepository.ts): `loadWorkspaceDraft()`, `saveWorkspaceDraft()`, `sanitizeWorkspaceDraft()`, `isValidRouteWaypointsDraft()`, `classifyGpsError()`
 

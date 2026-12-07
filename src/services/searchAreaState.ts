@@ -1,19 +1,21 @@
 import {createSearchPlan,isSearchCoordinate,normalizeSearchBearing,searchPlanFromCorners,validSearchPlan,type SearchCoordinate,type SearchDrag,type SearchMethod,type SearchPlan} from './searchAreaGeometry.ts';
-import {EMPTY_SEARCH_TRACK_INPUTS,generateSearchTrack,type SearchTrackInputs,type SearchTrackResult} from './searchTracks.ts';
+import {generateSearchTrack,type SearchTrackInputs,type SearchTrackResult} from './searchTracks.ts';
+import {DEFAULT_SEARCH_SETTINGS} from './searchSettingPreferences.ts';
 import {searchAreaSnapshot,validatedTrackSnapshot} from './searchPlanRecord.ts';
 export interface SearchAreaState {menuOpen:boolean;editing:boolean;method:SearchMethod|null;anchor:SearchCoordinate|null;draft:SearchPlan|null;confirmed:SearchPlan|null;error:string;focusRevision:number;coordinateInputOpen:boolean;mobDraftPending:boolean}
-export function createSearchAreaController(options:{now?:()=>string;id?:()=>string}={}){
+export function createSearchAreaController(options:{now?:()=>string;id?:()=>string;getDefaults?:()=>SearchTrackInputs;getIdentity?:()=>string|null|undefined;onConfirmSettings?:(inputs:SearchTrackInputs)=>void}={}){
   let state:SearchAreaState={menuOpen:false,editing:false,method:null,anchor:null,draft:null,confirmed:null,error:'',focusRevision:0,coordinateInputOpen:false,mobDraftPending:false};
   let preview:SearchPlan|null=null;
   let previewInputs:SearchTrackInputs|null=null,previewInputsAt:string|null=null;
-  let inputs={...EMPTY_SEARCH_TRACK_INPUTS},draftInputs:SearchTrackInputs|null=null,inputsAt:string|null=null,draftInputsAt:string|null=null;
+  let inputs={...(options.getDefaults?.()??DEFAULT_SEARCH_SETTINGS)},draftInputs:SearchTrackInputs|null=null,inputsAt:string|null=null,draftInputsAt:string|null=null;
+  let draftIdentity=options.getIdentity?.();
   let mobDraft:{state:SearchAreaState;inputs:SearchTrackInputs;draftInputs:SearchTrackInputs|null;inputsAt:string|null;draftInputsAt:string|null}|null=null;
   const trackListeners=new Set<()=>void>();
   let cachedArea:SearchPlan|null|undefined,cachedInputs:SearchTrackInputs|undefined,cachedAt:string|null|undefined,cachedTrack:SearchTrackResult;
   const now=options.now??(()=>new Date().toISOString());
   const currentArea=()=>preview??(state.editing?state.draft:state.confirmed);
   const emitTrack=()=>trackListeners.forEach(fn=>fn());
-  const beginInputs=()=>{draftInputs={...inputs};draftInputsAt=inputsAt;};
+  const beginInputs=()=>{draftIdentity=options.getIdentity?.();draftInputs={...inputs};draftInputsAt=inputsAt;};
   const listeners=new Set<()=>void>(),liveListeners=new Set<()=>void>();
   const emitLive=()=>liveListeners.forEach(fn=>fn());
   const publish=(next:SearchAreaState)=>{preview=null;previewInputs=null;previewInputsAt=null;state=next;listeners.forEach(fn=>fn());emitLive();emitTrack();};
@@ -72,7 +74,7 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
     openMenu(){if(!state.menuOpen)publish({...state,menuOpen:true});},
     closeMenu(){if(state.menuOpen)publish({...state,menuOpen:false});},
     focus(){if(currentArea())publish({...state,focusRevision:state.focusRevision+1});},
-    start(method:SearchMethod){if(mobDraft)return;beginInputs();publish({...state,menuOpen:false,editing:true,method,anchor:null,draft:null,error:'',coordinateInputOpen:false});},
+    start(method:SearchMethod){if(mobDraft)return;beginInputs();draftInputs={...(options.getDefaults?.()??DEFAULT_SEARCH_SETTINGS)};draftInputsAt=null;publish({...state,menuOpen:false,editing:true,method,anchor:null,draft:null,error:'',coordinateInputOpen:false});},
     select(lat:number,lng:number){
       if(!state.editing||state.draft||!isSearchCoordinate({lat,lng}))return;
       const at=(options.now??(()=>new Date().toISOString()))();
@@ -91,7 +93,7 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
       publish({...state,menuOpen:false,editing:true,method:current.method,anchor:null,draft:{...result.plan,confirmed:false,updatedAt:now()},error:'',focusRevision:state.focusRevision+1});
       return{ok:true as const};
     },
-    confirm(){if(preview||!validSearchPlan(state.draft))return;inputs=draftInputs??inputs;inputsAt=draftInputsAt??inputsAt;draftInputs=null;draftInputsAt=null;publish({...state,editing:false,anchor:null,method:null,draft:null,confirmed:{...state.draft,confirmed:true,updatedAt:now()},error:''});},
+    confirm(){if(preview||!validSearchPlan(state.draft))return;inputs=draftInputs??inputs;inputsAt=draftInputsAt??inputsAt;if(draftIdentity===options.getIdentity?.()&&generateSearchTrack(state.draft,inputs,inputsAt).status==='ready')options.onConfirmSettings?.({...inputs});draftInputs=null;draftInputsAt=null;publish({...state,editing:false,anchor:null,method:null,draft:null,confirmed:{...state.draft,confirmed:true,updatedAt:now()},error:''});},
     edit(){if(state.confirmed){beginInputs();publish({...state,menuOpen:false,editing:true,method:state.confirmed.method,anchor:null,draft:{...state.confirmed,confirmed:false},error:''});}},
     reset(){if(state.editing)publish({...state,anchor:null,draft:null,error:'',coordinateInputOpen:false});},
     cancel,

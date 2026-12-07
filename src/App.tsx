@@ -165,7 +165,6 @@ export function App() {
     toggleLayer,
     saveOperationalLayers,
     retryFailedGeoJsonLayers,
-    updateAdminEmail,
   } = useAppConfig();
   const {
     records: porpoiseRecords,
@@ -481,7 +480,7 @@ export function App() {
   const searchModalOpen=isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen;
   const searchMapPicking=isPorpoiseAddMode||isReportPickMode||rockPicking;
   const otherSearchWork=searchModalOpen||searchMapPicking;
-  const search=useSearchArea(route.screen==='notebook',otherSearchWork&&searchPanelOpen,searchModalOpen&&!searchMapPicking);
+  const search=useSearchArea(route.screen==='notebook',otherSearchWork&&searchPanelOpen,searchModalOpen&&!searchMapPicking,performed.uid);
   const performedEditing=!!performed.editor&&mob.phase==='default';
   const searchEditing=searchPanelOpen&&search.state.editing||performedEditing;
   const beginPerformed=(source?:{planId:string;sessionId:string|null},basis:PerformedAreaView|null=null)=>{setIsLayerModalOpen(false);setSearchPanelOpen(false);setHistoryHits([]);setIsMapFocused(false);void performed.begin(source,basis);};
@@ -2118,8 +2117,6 @@ export function App() {
             pointName={reportTargetFeature?.properties.name}
             initialLat={reportLat}
             initialLng={reportLng}
-            adminConfig={config.admin}
-            onUpdateAdminEmail={updateAdminEmail}
             defaultReporterName={lastReporterName}
             onChangeReporterName={setLastReporterName}
             onPickLocationOnMap={() => {

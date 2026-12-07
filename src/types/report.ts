@@ -10,8 +10,6 @@ export interface FieldReportData {
 }
 
 export interface EmailReportPayload {
-  to: string;
-  cc?: string;
   subject: string;
   body: string;
 }

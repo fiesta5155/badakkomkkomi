@@ -52,7 +52,7 @@
   - **`[저장 (운영 반영)]` = 즉시 운영 반영**: 상세 관리 화면에서 **`[저장 (운영 반영)]`** 버튼을 누르면 즉시 활성 지도와 기기 영속 저장소(`IndexedDB` + `localStorage`, 최대 12개 버전 스냅샷 및 즉시 롤백 지원)에 운영 본으로 반영되며, 원격 GitHub 토큰 설정 시 `main` 브랜치 원자적 자동 커밋 및 GitHub Pages 배포까지 원클릭으로 수행합니다.
 - **C. 현장정보 제보 (`FieldReportModal` + `emailReportService`)**:
   - 접안 포인트 상세창 또는 독립 제보 버튼(**`지도에서 위치 선택`** 지원)을 통해 위경도 좌표·현장 사진·자유 메모를 입력합니다.
-  - 수신 이메일은 형식 확인 후 기기에 기억하며 기본 주소(`marine_admin@knps.or.kr`)로 복원할 수 있습니다. 규격화된 제보 내용을 메일 앱(`mailto:`)·공유창에 전달하며 최종 전송은 메일 앱에서 진행합니다. 앱에서는 실제 발송 성공 여부를 확인하지 않습니다.
+  - 본문과 최대 4장 사진을 공유창으로 전달합니다. 카카오맵·구글지도 위치 링크를 포함하며 공유 미지원 환경에서는 본문과 사진을 ZIP으로 저장합니다.
 - **D. 개인 상괭이 관찰 기록 (`PorpoiseObservationModal` + `usePorpoiseStorage`)**:
   - 지도 정보 관리의 상괭이 카드 **다운로드 아이콘(관찰기록 내보내기)**에서 현재 기기의 전체 기록을 관찰일시 순으로 UTF-8 BOM CSV(현지 조사표 14열)로 내보냅니다. 실명 등록이 완료된 로그인 프로필의 `realName`을 조사자로 사용하며, 저장된 현지 관찰일시와 기존 저장 키·구조는 그대로 유지합니다. 파일 공유 지원 기기에서는 기본 공유창을, 미지원 환경에서는 다운로드를 사용합니다.
   - 지도에서 상괭이 목격 위치를 탭하면 현재 일시와 기본 개체수(`1마리`)가 자동 입력되며, 기기 내부(`localStorage`)에 저장되어 전용 상괭이 표식으로 렌더링됩니다. (기획 명세에 따라 사진·메모·통계 기능 제외, 개별 조회·수정·삭제 및 레이어 표시/숨김 지원)
@@ -190,8 +190,8 @@ bada-kkomkkomi/
 │   │   ├── githubLayerSyncService.ts  # [저장] 시 GitHub Git Data API 기반 원격 main 브랜치 원자적 자동 커밋
 │   │   ├── ecmwfWeatherService.ts     # ECMWF IFS(풍속) + WAM(파고) 전용 URL 생성 및 KST 타임스탬프 결합기
 │   │   ├── weatherThresholdStorage.ts # 공통 기상 기준 저장·복원 및 구형 기본값 호환 처리
-│   │   ├── emailReportService.ts      # 이메일 제보 전문 포맷팅, mailto URI 생성, 클립보드 복사
-│   │   ├── reportRecipientStorage.ts  # 제보 수신 이메일 검증·기기 저장·기본 주소 복원 (제보자명과 분리)
+│   │   ├── emailReportService.ts      # 현장제보 본문·사진 공유 및 미지원 환경 ZIP 저장
+│   │   ├── searchSettingPreferences.ts # 계정별 마지막 확정 수색 설정 및 내부 증감 규칙
 │   │   ├── routeGeoService.ts         # Haversine 직선거리·예상시간 계산 및 실측 해안선 교차 경고
 │   │   ├── routeLegLabelService.ts    # 줌 레벨·구간 길이 적응형 지도 구간 배지(시간·NM) 포맷팅 서비스
 │   │   ├── routePortSelectionService.ts # 136개 등록 항구 즉시 선택(applyDirectPortSelection)·유효성 검증·편집 후 정규화 서비스

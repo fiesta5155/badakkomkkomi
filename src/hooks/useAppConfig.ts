@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { DEFAULT_REPORT_RECIPIENT, loadReportRecipient, saveReportRecipient } from '../services/reportRecipientStorage';
 import type { AppConfig, MapLayerConfig } from '../types/config';
 import {
   buildDefaultLayerStyle,
@@ -58,8 +57,8 @@ const DEFAULT_LAYERS: MapLayerConfig[] = [
 
 const DEFAULT_CONFIG: AppConfig = {
   admin: {
-    report_recipient_email: DEFAULT_REPORT_RECIPIENT,
-    report_cc_email: 'field_safety@knps.or.kr',
+    report_recipient_email: '',
+    report_cc_email: '',
     department_name: '국립공원공단 해양조사팀',
   },
   default_region: {
@@ -94,7 +93,7 @@ export function useAppConfig() {
 
   const [config, setConfig] = useState<AppConfig>(() => ({
     ...DEFAULT_CONFIG,
-    admin: { ...DEFAULT_CONFIG.admin, report_recipient_email: loadReportRecipient() },
+    admin: { ...DEFAULT_CONFIG.admin, report_recipient_email: '' },
   }));
   const [layers, setLayers] = useState<MapLayerConfig[]>(() =>
     syncBootMeta?.layers
@@ -223,7 +222,7 @@ export function useAppConfig() {
 
       staticConfig = {
         ...staticConfig,
-        admin: { ...staticConfig.admin, report_recipient_email: loadReportRecipient() },
+        admin: { ...staticConfig.admin, report_recipient_email: '' },
       };
 
       if (!isMounted) return;
@@ -266,20 +265,6 @@ export function useAppConfig() {
       controller.abort();
     };
   }, [fetchStaticGeoJsonForLayers]);
-
-  // 운영자 이메일 로컬 수정
-  const updateAdminEmail = useCallback((newEmail: string) => {
-    const trimmed = newEmail.trim();
-    if (!saveReportRecipient(trimmed)) return false;
-    setConfig((prev) => ({
-      ...prev,
-      admin: {
-        ...prev.admin,
-        report_recipient_email: trimmed,
-      },
-    }));
-    return true;
-  }, []);
 
   // 빠른 레이어 표시/숨김 토글 (StrictMode 이중 실행 방지를 위해 상태 업데이터 외부에서 영속 저장 수행)
   const toggleLayer = useCallback(
@@ -391,7 +376,6 @@ export function useAppConfig() {
     remoteCommitUrl,
     snapshots,
     isLoading,
-    updateAdminEmail,
     toggleLayer,
     saveOperationalLayers,
     retryFailedGeoJsonLayers,

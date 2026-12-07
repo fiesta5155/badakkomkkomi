@@ -6,12 +6,9 @@ import {
   Send,
   Compass,
   MapPin,
-  Settings2,
 } from 'lucide-react';
 import type { FieldReportData } from '../../types/report';
-import type { AdminConfig } from '../../types/config';
 import { sendFieldReport } from '../../services/emailReportService';
-import { DEFAULT_REPORT_RECIPIENT, isValidReportRecipient } from '../../services/reportRecipientStorage';
 
 interface FieldReportModalProps {
   isOpen: boolean;
@@ -20,8 +17,6 @@ interface FieldReportModalProps {
   pointName?: string;
   initialLat: number;
   initialLng: number;
-  adminConfig: AdminConfig;
-  onUpdateAdminEmail: (newEmail: string) => boolean;
   onPickLocationOnMap: () => void;
   defaultReporterName?: string;
   onChangeReporterName?: (name: string) => void;
@@ -34,8 +29,6 @@ export function FieldReportModal({
   pointName,
   initialLat,
   initialLng,
-  adminConfig,
-  onUpdateAdminEmail,
   onPickLocationOnMap,
   defaultReporterName = '',
   onChangeReporterName,
@@ -45,12 +38,6 @@ export function FieldReportModal({
   const [reporterName, setReporterName] = useState(defaultReporterName);
   const [photos, setPhotos] = useState<string[]>([]);
   const [isSending, setIsSending] = useState(false);
-  const [sendResult, setSendResult] = useState<string | null>(null);
-  const [isEditingEmail, setIsEditingEmail] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [recipientEmailInput, setRecipientEmailInput] = useState(
-    adminConfig.report_recipient_email,
-  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -107,21 +94,7 @@ export function FieldReportModal({
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSaveRecipientEmail = () => {
-    const trimmed = recipientEmailInput.trim();
-    if (!isValidReportRecipient(trimmed)) {
-      setEmailError('유효한 이메일 주소를 입력해주세요.');
-      return;
-    }
-    if (!onUpdateAdminEmail(trimmed)) {
-      setEmailError('이 기기에 주소를 저장하지 못했습니다. 저장소 설정을 확인해주세요.');
-      return;
-    }
-    setEmailError(null);
-    setIsEditingEmail(false);
-  };
-
-  const handleSubmit = async (e: FormEvent, method:'mailto'|'share'='mailto') => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if(isSending)return;
     if (!memo.trim()) {
@@ -130,7 +103,6 @@ export function FieldReportModal({
     }
 
     setIsSending(true);
-    setSendResult(null);
 
     const reportData: FieldReportData = {
       pointId,
@@ -143,16 +115,11 @@ export function FieldReportModal({
       createdAt: new Date().toISOString(),
     };
 
-    const res = await sendFieldReport(reportData, adminConfig, method);
+    const res = await sendFieldReport(reportData);
     setIsSending(false);
 
-    if (res.success) {
-      setSendResult(res.method === 'share'
-        ? '공유창 처리를 마쳤습니다. 실제 발송 여부는 확인할 수 없습니다.'
-        : '메일 앱 실행을 요청했습니다. 실제 발송 여부는 확인할 수 없습니다.');
-    } else {
-      alert(res.error || '메일 앱 또는 공유창을 열지 못했습니다.');
-    }
+    if (res.error) alert(res.error);
+    else if(res.method==='download')alert('공유를 지원하지 않아 본문과 사진을 파일로 저장했습니다.');
   };
 
   return (
@@ -178,48 +145,6 @@ export function FieldReportModal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="mt-2 flex min-w-0 items-center gap-2 text-xs font-bold text-slate-600">
-          <span className="shrink-0">수신</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-[#0066b3]" title={adminConfig.report_recipient_email}>
-            {adminConfig.report_recipient_email}
-          </span>
-          <button type="button" aria-expanded={isEditingEmail} aria-controls="report-email-settings"
-            onClick={() => {
-              setRecipientEmailInput(adminConfig.report_recipient_email);
-              setEmailError(null);
-              setIsEditingEmail((v) => !v);
-            }}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2 text-xs font-bold text-[#0066b3]">
-            <Settings2 className="h-3.5 w-3.5" />변경
-          </button>
-        </div>
-        {isEditingEmail && (
-          <div id="report-email-settings" className="mt-2 space-y-2">
-            <label htmlFor="report-recipient-email-input" className="block text-xs font-extrabold text-[#003360]">
-              수신 이메일
-            </label>
-            <div className="flex gap-2">
-              <input id="report-recipient-email-input" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-                value={recipientEmailInput} onChange={(e) => { setRecipientEmailInput(e.target.value); setEmailError(null); }}
-                aria-invalid={Boolean(emailError)} aria-describedby={emailError ? 'report-email-error' : undefined}
-                placeholder={DEFAULT_REPORT_RECIPIENT}
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-400 bg-white px-3 py-2 font-mono text-base text-[#003360] focus:border-[#0066b3] focus:outline-none" />
-              <button type="button" onClick={handleSaveRecipientEmail}
-                className="min-h-11 shrink-0 rounded-xl bg-[#00846c] px-3 py-2 text-xs font-bold text-white">저장</button>
-            </div>
-            {emailError && <p id="report-email-error" role="alert" className="text-xs text-red-700">{emailError}</p>}
-            <button type="button" onClick={() => {
-              if (onUpdateAdminEmail(DEFAULT_REPORT_RECIPIENT)) {
-                setRecipientEmailInput(DEFAULT_REPORT_RECIPIENT);
-                setEmailError(null);
-                setIsEditingEmail(false);
-              } else {
-                setEmailError('기본 주소를 저장하지 못했습니다. 저장소 설정을 확인해주세요.');
-              }
-            }} className="min-h-11 rounded-xl px-2 text-xs font-bold text-[#0066b3]">기본 주소로 복원</button>
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* 1. 제보 위치 정보 및 지도 위치 재지정 버튼 */}
           <div className="space-y-1">
@@ -330,9 +255,6 @@ export function FieldReportModal({
             </div>
           </div>
 
-          {sendResult && (
-            <p role="status" className="text-xs leading-relaxed text-slate-600">{sendResult}</p>
-          )}
 
           {/* 제출 버튼 */}
           <button
@@ -341,10 +263,8 @@ export function FieldReportModal({
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00854a] via-[#00846c] to-[#0066b3] py-3.5 text-sm font-black text-white shadow-md transition enabled:active:scale-[0.96] disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
-            <span>{isSending ? '이메일 준비 중...' : '이메일로 제보하기'}</span>
+            <span>{isSending ? '공유 준비 중...' : '현장제보 공유하기'}</span>
           </button>
-          {photos.length>0&&<><button type="button" disabled={isSending} onClick={event=>void handleSubmit(event,'share')} className="flex min-h-11 w-full items-center justify-center rounded-xl border border-sky-200 bg-white px-3 text-sm font-bold text-[#003360] disabled:opacity-50">사진과 함께 공유</button><p className="text-xs leading-relaxed text-slate-600">이메일에서는 사진을 직접 첨부하고, 사진 공유에서는 받는 사람을 직접 입력해주세요.</p></>}
-          <p className="text-center text-xs leading-relaxed text-slate-600">메일 앱에서 내용을 확인한 후 최종 전송해주세요.</p>
         </form>
       </div>
     </dialog>

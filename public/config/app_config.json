@@ -1,7 +1,7 @@
 {
   "admin": {
-    "report_recipient_email": "marine_admin@knps.or.kr",
-    "report_cc_email": "field_safety@knps.or.kr",
+    "report_recipient_email": "",
+    "report_cc_email": "",
     "department_name": "국립공원공단 해양조사팀"
   },
   "default_region": {

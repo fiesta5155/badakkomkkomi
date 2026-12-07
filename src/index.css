@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+.search-setting-number { appearance: textfield; -moz-appearance: textfield; }
+.search-setting-number::-webkit-inner-spin-button,
+.search-setting-number::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
 @layer base {
   :root {
     color-scheme: light;
