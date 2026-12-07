@@ -372,3 +372,13 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [searchHistoryVisibility.ts](../../src/services/searchHistoryVisibility.ts): 계정별 개별 수색구역 표시·원본 공유 관계·목록별 전체 선택
 
 - [searchMapFocus.ts](../../src/services/searchMapFocus.ts): 사용자 지도 확인 요청의 일회성 처리 · 오버레이 갱신과 카메라 이동 분리
+
+
+### MOB 집중모드와 선별 자료 반출
+
+- [src/services/mobRecord.ts](../../src/services/mobRecord.ts): 계정별 MOB 로컬 기록·좌표 변환·GPS 신뢰도
+- [src/services/searchSelectiveExport.ts](../../src/services/searchSelectiveExport.ts): 명시적 선택과 직접 연결 ID만 포함하는 GeoJSON·ZIP
+- [src/components/notebook/MobPanels.tsx](../../src/components/notebook/MobPanels.tsx): MOB 집중모드·좌표 수정·이력 조회
+- [src/components/notebook/SearchExportPanel.tsx](../../src/components/notebook/SearchExportPanel.tsx): 계획·수색이력·MOB 통합 선별 반출
+- [src/tests/mobRecordExport.test.ts](../../src/tests/mobRecordExport.test.ts): 좌표·보존·격리·선별 반출 계약
+- [src/tests/mobFocusExport.browser.mjs](../../src/tests/mobFocusExport.browser.mjs): 두 지도 어댑터의 MOB 집중모드·좌표 수정·복원·ZIP 다운로드 검증

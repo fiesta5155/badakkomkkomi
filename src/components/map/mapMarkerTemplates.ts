@@ -4,10 +4,9 @@ import type { MarinePort } from '../../types/port';
 import { getRouteLegLabelParts } from '../../services/routeLegLabelService.ts';
 import { ROCK_STATES, type RockMapPoint } from '../../services/rockDockingModel.ts';
 
-export function buildMobMarkerSpec(temporary: boolean): MarkerTemplateSpec {
-  const label=temporary?'선택 위치':'사고 추정 위치';
-  return {width:132,height:44,anchorX:66,anchorY:22,xAnchorRatio:.5,yAnchorRatio:.5,
-    html:`<div data-mob-marker="${temporary?'temporary':'confirmed'}" role="img" aria-label="${label}" style="pointer-events:none;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:4px;width:132px;height:44px;border:2px ${temporary?'dashed':'solid'} #dc2626;border-radius:22px;background:${temporary?'white':'#dc2626'};color:${temporary?'#dc2626':'white'};font-size:12px;font-weight:800;box-shadow:0 1px 4px #0003"><span style="width:16px;height:16px;border:3px solid currentColor;border-radius:50%;box-sizing:border-box"></span>${label}</div>`};
+export function buildMobMarkerSpec(_temporary=false): MarkerTemplateSpec {
+ return {width:44,height:62,anchorX:22,anchorY:60,xAnchorRatio:.5,yAnchorRatio:60/62,
+ html:'<div data-mob-marker="confirmed" role="button" tabindex="0" aria-label="MOB 사고 추정 위치 상세" style="width:44px;height:62px;cursor:pointer"><span style="display:block;text-align:center;color:#fff;background:#7f1d1d;border-radius:4px;font:bold 10px sans-serif;line-height:14px">MOB</span><svg aria-hidden="true" viewBox="0 0 44 48" width="44" height="48"><path d="M22 46C18 39 3 29 3 21a19 19 0 1 1 38 0c0 8-15 18-19 25Z" fill="#dc2626" stroke="white" stroke-width="2"/><circle cx="22" cy="21" r="11" fill="none" stroke="white" stroke-width="4"/><path d="m14 13 5 5m6 6 5 5m0-16-5 5m-6 6-5 5" fill="none" stroke="#dc2626" stroke-width="2"/></svg></div>'};
 }
 
 export interface MarkerTemplateSpec {

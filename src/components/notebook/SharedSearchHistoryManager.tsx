@@ -10,12 +10,12 @@ import {RefreshCw} from 'lucide-react';
 import {SearchRecordCard} from './SearchRecordCard';
 import {recordAction,recordTime,recordMethod} from './searchRecordPresentation';
 const button='min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-xs font-bold disabled:opacity-40';
-interface ManagerPresentation {onPreview?:(row:SharedSearchHistory)=>void;active?:boolean;refreshKey?:number;embedded?:boolean;names?:Record<string,string>;onCount?:(count:number|null)=>void}
+interface ManagerPresentation {onExport?:(key?:string)=>void;onPreview?:(row:SharedSearchHistory)=>void;active?:boolean;refreshKey?:number;embedded?:boolean;names?:Record<string,string>;onCount?:(count:number|null)=>void}
 export function SharedSearchHistoryManager(props:ManagerPresentation){
  const auth=useContext(FirebaseAuthContext);
  return <SharedManagerSession key={auth?.status==='ready'?auth.user?.uid:'unavailable'} auth={auth} {...props}/>;
 }
-function SharedManagerSession({auth,active:visible=true,refreshKey=0,embedded=false,names={},onCount,onPreview}:{auth:React.ContextType<typeof FirebaseAuthContext>}&ManagerPresentation){
+function SharedManagerSession({onExport,auth,active:visible=true,refreshKey=0,embedded=false,names={},onCount,onPreview}:{auth:React.ContextType<typeof FirebaseAuthContext>}&ManagerPresentation){
  const [page,setPage]=useState<SharedSearchPage|null>(null),[role,setRole]=useState<'staff'|'admin'|null>(null),[cursor,setCursor]=useState<string|undefined>(),[recovery,setRecovery]=useState<InvalidSharedSearchPage|null>(null),[recoveryCursor,setRecoveryCursor]=useState<string|undefined>();
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState<SharedSearchCommand|null>(null),[recoveryRetry,setRecoveryRetry]=useState<SharedSearchRecoveryCommand|null>(null);
  const lock=useRef(false),live=useRef(true),uid=auth?.user?.uid;
@@ -50,7 +50,7 @@ function SharedManagerSession({auth,active:visible=true,refreshKey=0,embedded=fa
   {page&&auth?.status==='ready'&&<>
    {!!page.invalidCount&&<p role="status">일부 기록을 표시하지 못했습니다. 정상 기록은 계속 이용할 수 있습니다.</p>}
    {!embedded&&!page.scannedCount&&<p className="py-4 text-center text-slate-500">공용 기록이 없습니다.</p>}
-   <ul className="space-y-2">{page.records.filter(row=>row.recordStatus==='published').map(row=><SharedRow onPreview={onPreview} key={row.id} row={row} name={row.authorUid===uid?names[row.sourcePlanId]:undefined} editable={role==='admin'||row.authorUid===uid} busy={busy||pending} onSend={(action,vessel)=>void send({id:row.id,uid:uid!,input:action==='delete'?row:{...row,vessel},expected:row,action,operationId:crypto.randomUUID()})}/>)}</ul>
+   <ul className="space-y-2">{page.records.filter(row=>row.recordStatus==='published').map(row=><SharedRow onExport={onExport} onPreview={onPreview} key={row.id} row={row} name={row.authorUid===uid?names[row.sourcePlanId]:undefined} editable={role==='admin'||row.authorUid===uid} busy={busy||pending} onSend={(action,vessel)=>void send({id:row.id,uid:uid!,input:action==='delete'?row:{...row,vessel},expected:row,action,operationId:crypto.randomUUID()})}/>)}</ul>
    {page.records.some(row=>row.recordStatus==='deleted')&&<details><summary className="flex min-h-11 cursor-pointer items-center text-slate-500">삭제된 기록</summary><ul className="space-y-2">{page.records.filter(row=>row.recordStatus==='deleted').map(row=><SharedRow key={row.id} row={row} editable={false} busy={busy} onSend={()=>{}}/>)}</ul></details>}
    {page.nextCursor&&<button className={recordAction} disabled={busy||pending} onClick={()=>void load(page.nextCursor!)}>더 보기</button>}
    {role==='admin'&&<details><summary className="flex min-h-11 cursor-pointer items-center text-slate-500">불러오지 못한 기록 관리</summary><button className={button} disabled={busy||pending} onClick={()=>void loadRecovery(cursor)}>불량 공유본 관리자 복구</button>
@@ -70,10 +70,10 @@ function SharedManagerSession({auth,active:visible=true,refreshKey=0,embedded=fa
   </>}
  </section>;
 }
-function SharedRow({row,name,editable,busy,onSend,onPreview}:{row:SharedSearchHistory;onPreview?:(row:SharedSearchHistory)=>void;name?:string;editable:boolean;busy:boolean;onSend:(action:'update'|'delete',vessel:'101'|'103')=>void}){
+function SharedRow({onExport,row,name,editable,busy,onSend,onPreview}:{onExport?:(key?:string)=>void;row:SharedSearchHistory;onPreview?:(row:SharedSearchHistory)=>void;name?:string;editable:boolean;busy:boolean;onSend:(action:'update'|'delete',vessel:'101'|'103')=>void}){
  const [vessel,setVessel]=useState(row.vessel);
  useEffect(()=>setVessel(row.vessel),[row.vessel]);
- return <li><SearchRecordCard mapVisibility={row.recordStatus==='published'?<HistoryDisplayCheckbox id={sharedDisplayKey(row)} name={name??row.vessel+'호 공유본'}/>:undefined} title={name??`${row.vessel}호 ${recordMethod(row.method)}`} date={recordTime(row.sourceType==='gps_session'?row.startedAt!:row.planSavedAt)} method={<>{recordMethod(row.method)} · {row.vessel}호{row.recordStatus==='deleted'?' · 삭제됨':''}</>}>{onPreview&&row.recordStatus==='published'&&<button type="button" className={recordAction} disabled={busy} onClick={()=>onPreview(row)}>지도에서 보기</button>}<details><summary className="flex min-h-11 cursor-pointer items-center text-xs text-slate-500">좌표 보기</summary><ol className="text-xs tabular-nums">{row.vertices.map((p,i)=><li key={i}>{'ABCD'[i]}: {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</li>)}</ol></details>
+ return <li><SearchRecordCard mapVisibility={row.recordStatus==='published'?<HistoryDisplayCheckbox id={sharedDisplayKey(row)} name={name??row.vessel+'호 공유본'}/>:undefined} title={name??`${row.vessel}호 ${recordMethod(row.method)}`} date={recordTime(row.sourceType==='gps_session'?row.startedAt!:row.planSavedAt)} method={<>{recordMethod(row.method)} · {row.vessel}호{row.recordStatus==='deleted'?' · 삭제됨':''}</>}>{onPreview&&row.recordStatus==='published'&&<button type="button" className={recordAction} disabled={busy} onClick={()=>onPreview(row)}>지도에서 보기</button>}{onExport&&row.recordStatus==='published'&&<button type="button" className={recordAction} disabled={busy} onClick={()=>onExport('shared:'+row.id)}>반출</button>}<details><summary className="flex min-h-11 cursor-pointer items-center text-xs text-slate-500">좌표 보기</summary><ol className="text-xs tabular-nums">{row.vertices.map((p,i)=><li key={i}>{'ABCD'[i]}: {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</li>)}</ol></details>
  {editable&&row.recordStatus==='published'&&<><label>공유본 선박 <select aria-label="관리할 공유본 선박" className="min-h-11 text-base" value={vessel} disabled={busy} onChange={e=>setVessel(e.target.value as typeof vessel)}><option value="101">101호</option><option value="103">103호</option></select></label><div className="flex flex-wrap gap-2"><button className={button} disabled={busy||vessel===row.vessel} onClick={async()=>{if(await confirmSearchAction(`공유본의 선박을 ${vessel}호로 갱신할까요? 구역과 기록 시각은 위 미리보기를 확인하세요.`,'공유본 갱신'))onSend('update',vessel);}}>공유본 갱신</button><button className={button} disabled={busy} onClick={async()=>{if(await confirmSearchAction('공유본을 삭제할까요? 로컬 기록은 유지되며 같은 기록의 재게시는 차단됩니다.','공유본 삭제'))onSend('delete',row.vessel);}}>공유본 삭제</button></div></>}
  </SearchRecordCard></li>;
 }

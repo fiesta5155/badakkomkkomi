@@ -598,7 +598,7 @@ export function KakaoMapCanvas({
     const ctx = clickContextRef.current;
     if(ctx.performedEditor){ctx.performedEditor.onPick({lat,lng});return;}
     if(ctx.searchArea?.getSnapshot().editing){ctx.searchArea.select(lat,lng);return;}
-    if (ctx.mobState.selecting) { ctx.onMapClickForMob?.(lat,lng); return; }
+    if (ctx.mobState.selecting) return;
     if (ctx.isReportPickMode) {
       ctx.onMapClickForReport(lat, lng);
       return;
@@ -649,6 +649,7 @@ export function KakaoMapCanvas({
     kakaoMaps.event.addListener(map, 'click', onMapClick);
     kakaoMaps.event.addListener(map, 'zoom_changed', syncViewportToParent);
     kakaoMaps.event.addListener(map, 'dragend', syncViewportToParent);
+    kakaoMaps.event.addListener(map, 'center_changed', syncViewportToParent);
 
     // 트러블슈팅 #6: 컨테이너 리사이즈(모바일 주소창 변화/모달 전환) 시 중심점 유지 relayout
     const resizeObserver = new ResizeObserver(() => {
@@ -664,6 +665,7 @@ export function KakaoMapCanvas({
       kakaoMaps.event.removeListener(map, 'click', onMapClick);
       kakaoMaps.event.removeListener(map, 'zoom_changed', syncViewportToParent);
       kakaoMaps.event.removeListener(map, 'dragend', syncViewportToParent);
+      kakaoMaps.event.removeListener(map, 'center_changed', syncViewportToParent);
       appliedOverlayTypeIdsRef.current = [];
       mapRef.current = null;
       container.innerHTML = '';
@@ -1009,18 +1011,18 @@ export function KakaoMapCanvas({
 
   useEffect(() => {
     const map=mapRef.current;if(!map || activeMainTab!=='notebook')return;
-    const overlays=[mobState.location,mobState.draft].flatMap((point,index)=>{
+    const overlays=[mobState.location].flatMap((point,index)=>{
       if(!point)return [];
       const spec=buildMobMarkerSpec(index===1),content=createOverlayElement(kakaoMaps,spec);
-      content.style.pointerEvents='none';
-      return [new kakaoMaps.CustomOverlay({map,position:new kakaoMaps.LatLng(point.lat,point.lng),content,xAnchor:spec.xAnchorRatio,yAnchor:spec.yAnchorRatio,zIndex:index===0?1400:1450,clickable:false})];
+      content.style.pointerEvents='auto';content.addEventListener('click',event=>{event.stopPropagation();mobState.onMarkerClick?.();});content.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();mobState.onMarkerClick?.();}});
+      return [new kakaoMaps.CustomOverlay({map,position:new kakaoMaps.LatLng(point.lat,point.lng),content,xAnchor:spec.xAnchorRatio,yAnchor:spec.yAnchorRatio,zIndex:1400,clickable:true})];
     });
     return ()=>overlays.forEach(o=>o.setMap(null));
-  },[kakaoMaps,activeMainTab,mobState.location,mobState.draft]);
+  },[kakaoMaps,activeMainTab,mobState.location,mobState.onMarkerClick]);
 
   useEffect(() => {
     const map=mapRef.current,from=mobState.origin,to=mobState.location;
-    if(!map || activeMainTab!=='notebook' || !from || !to || !calculateMobNavigation(from,to))return;
+    if(!map || activeMainTab!=='notebook' || mobState.previous || !from || !to || !calculateMobNavigation(from,to))return;
     const line=new kakaoMaps.Polyline({map,path:[new kakaoMaps.LatLng(from.lat,from.lng),new kakaoMaps.LatLng(to.lat,to.lng)],strokeWeight:2,strokeColor:mobState.previous?'#b45309':'#dc2626',strokeOpacity:.8,strokeStyle:'dash',zIndex:1250});
     return ()=>line.setMap(null);
   },[kakaoMaps,activeMainTab,mobState.origin,mobState.location,mobState.previous]);

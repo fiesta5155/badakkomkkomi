@@ -326,6 +326,7 @@ function MapEventsAndCameraController({
       onZoomChange(z);
       onViewportChange(c.lat, c.lng, z);
     },
+    move() {const c=map.getCenter();onViewportChange(c.lat,c.lng,map.getZoom());},
     moveend() {
       const z = map.getZoom();
       const c = map.getCenter();
@@ -466,7 +467,6 @@ export function LegacyLeafletCanvas({
   permitFocus,
   onSelectPermit,
   mobState = EMPTY_MOB_MAP,
-  onMapClickForMob,
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
@@ -595,7 +595,7 @@ export function LegacyLeafletCanvas({
         isPorpoiseAddMode={isPorpoiseAddMode}
         isReportPickMode={isReportPickMode || mapPicking}
         onMapClickForPorpoise={onMapClickForPorpoise}
-        onMapClickForReport={performedEditor ? (lat,lng)=>performedEditor.onPick({lat,lng}) : searchEditing ? (lat,lng)=>searchArea?.select(lat,lng) : mobState.selecting ? (onMapClickForMob ?? (() => {})) : onMapClickForReport}
+        onMapClickForReport={performedEditor ? (lat,lng)=>performedEditor.onPick({lat,lng}) : searchEditing ? (lat,lng)=>searchArea?.select(lat,lng) : mobState.selecting ? (() => {}) : onMapClickForReport}
         onMapClickForRoute={onMapClickForRoute}
         onUpdateWeatherCoords={onUpdateWeatherCoords}
         onZoomChange={setCurrentZoom}
@@ -707,8 +707,8 @@ export function LegacyLeafletCanvas({
           zIndexOffset={hazard ? 380 : 140} eventHandlers={{ click: event => { L.DomEvent.stopPropagation(event.originalEvent); setSelectedReference(current => current === key ? null : key); } }} />;
       })}
 
-      {activeMainTab === 'notebook' && mobState.origin && mobState.location && calculateMobNavigation(mobState.origin,mobState.location) && <Pane name="bada-mob-link" style={{zIndex:SEARCH_MAP_LAYERS.mob}}><Polyline positions={[[mobState.origin.lat,mobState.origin.lng],[mobState.location.lat,mobState.location.lng]]} pathOptions={{color:mobState.previous?'#b45309':'#dc2626',weight:2,dashArray:'6 6',opacity:.8,interactive:false,className:'mob-connection-line'}} /></Pane>}
-      {activeMainTab === 'notebook' && [mobState.location,mobState.draft].map((point,index) => point && <Marker key={index===0?'mob-confirmed':'mob-temporary'} position={[point.lat,point.lng]} icon={mobIcons[index]} interactive={false} zIndexOffset={index===0?1400:1450} />)}
+      {activeMainTab === 'notebook' && !mobState.previous && mobState.origin && mobState.location && calculateMobNavigation(mobState.origin,mobState.location) && <Pane name="bada-mob-link" style={{zIndex:SEARCH_MAP_LAYERS.mob}}><Polyline positions={[[mobState.origin.lat,mobState.origin.lng],[mobState.location.lat,mobState.location.lng]]} pathOptions={{color:mobState.previous?'#b45309':'#dc2626',weight:2,dashArray:'6 6',opacity:.8,interactive:false,className:'mob-connection-line'}} /></Pane>}
+      {activeMainTab === 'notebook' && mobState.location && <Marker position={[mobState.location.lat,mobState.location.lng]} icon={mobIcons[0]} interactive zIndexOffset={1400} eventHandlers={{click:()=>mobState.onMarkerClick?.()}}/>}
 
       {/* 2. [3.1 꼬미의 바다수첩] 갯바위 접안 및 소규모 선착장 마커 */}
       {activeMainTab === 'notebook' &&

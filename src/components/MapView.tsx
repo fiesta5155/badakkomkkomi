@@ -419,13 +419,13 @@ export function MapView({
           mobState={mobState}
           onMapClickForMob={onMapClickForMob}
           rockPoints={rockPoints}
-          onSelectRock={isMapFocused ? undefined : onSelectRock}
+          onSelectRock={isMapFocused||mobState.active ? undefined : onSelectRock}
           searchHistoryItems={searchHistoryItems}
           onSelectHistory={onSelectHistory}
           warningFocus={warningFocus}
-          onSelectWarning={isMapFocused ? undefined : onSelectWarning}
+          onSelectWarning={isMapFocused||mobState.active ? undefined : onSelectWarning}
           permitFocus={permitFocus}
-          onSelectPermit={isMapFocused ? undefined : onSelectPermit}
+          onSelectPermit={isMapFocused||mobState.active ? undefined : onSelectPermit}
           kakaoMaps={kakaoNamespace}
           baseMapType={baseMapType}
           overlayMapTypes={overlayMapTypes}
@@ -435,7 +435,7 @@ export function MapView({
                 hazardPoints={hazardPoints}
                 portNamePoints={portNamePoints}
           selectedFeature={selectedFeature}
-          onSelectFeature={mapActions.onSelectFeature}
+          onSelectFeature={mobState.active?()=>{}:mapActions.onSelectFeature}
           layers={layers}
           geoJsonLayersData={geoJsonLayersData}
           showPorpoiseLayer={showPorpoiseLayer}
@@ -490,13 +490,13 @@ export function MapView({
             mobState={mobState}
             onMapClickForMob={onMapClickForMob}
             rockPoints={rockPoints}
-          onSelectRock={isMapFocused ? undefined : onSelectRock}
+          onSelectRock={isMapFocused||mobState.active ? undefined : onSelectRock}
           searchHistoryItems={searchHistoryItems}
           onSelectHistory={onSelectHistory}
           warningFocus={warningFocus}
-            onSelectWarning={isMapFocused ? undefined : onSelectWarning}
+            onSelectWarning={isMapFocused||mobState.active ? undefined : onSelectWarning}
             permitFocus={permitFocus}
-            onSelectPermit={isMapFocused ? undefined : onSelectPermit}
+            onSelectPermit={isMapFocused||mobState.active ? undefined : onSelectPermit}
             baseMapType={baseMapType}
             overlayMapTypes={overlayMapTypes}
             activeMainTab={activeMainTab}
@@ -505,7 +505,7 @@ export function MapView({
                 hazardPoints={hazardPoints}
                 portNamePoints={portNamePoints}
             selectedFeature={selectedFeature}
-            onSelectFeature={mapActions.onSelectFeature}
+            onSelectFeature={mobState.active?()=>{}:mapActions.onSelectFeature}
             layers={layers}
             geoJsonLayersData={geoJsonLayersData}
             showPorpoiseLayer={showPorpoiseLayer}
@@ -545,7 +545,7 @@ export function MapView({
         </Suspense>
       )}
 
-      <div hidden={isMapFocused}>
+      <div hidden={isMapFocused||mobState.active}>
       {/* 1-B. 공간정보 GeoJSON 레이어 로드 오류 발생 시 재시도 배너 */}
       {layerLoadErrorIds.length > 0 && (
         <div

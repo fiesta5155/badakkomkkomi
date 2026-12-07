@@ -1,6 +1,6 @@
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import {useEffect} from 'react';
-import {X} from 'lucide-react';
+import {X,List} from 'lucide-react';
 import type {SearchRecordManagementRequest} from '../../services/searchRecordManagement';
 import {SearchComparisonPanel} from './SearchComparisonPanel';
 import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
@@ -44,7 +44,7 @@ function SearchCoordinates({controller,memory,onMemoryChange,onReset}:{controlle
     {onReset&&<button type="button" className={button+' ml-2 mt-1'} disabled={dragging} onClick={onReset}>다시 지정</button>}
   </details>;
 }
-export function SearchAreaPanel({onRefreshHistory,controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{onRefreshHistory?:()=>void;controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
+export function SearchAreaPanel({onExport,onMobHistory,onRefreshHistory,controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{onExport?:(key?:string)=>void;onMobHistory?:()=>void;onRefreshHistory?:()=>void;controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dragging=useSyncExternalStore(controller.subscribePreview,controller.isPreviewing);
   const library=useSearchPlanLibrary(controller,!hidden,gps,onActivateRecord);
@@ -63,7 +63,7 @@ export function SearchAreaPanel({onRefreshHistory,controller,onChoose,onClose,ma
   return <>
     {gps&&<SearchGpsControls onPerformedRecord={onPerformedRecord} gps={gps} controller={controller} library={library} mobActive={suspended} uiVisible={workspaceVisible&&controlsVisible}/>}
     <div hidden={hidden||!workspaceVisible||modalOpen}><section id="search-support-panel" aria-label="수색지원" className="pointer-events-auto mx-auto w-full max-w-xl rounded-xl border border-sky-200 bg-white px-2 text-[#003360]">
-      <div className="flex items-center justify-between"><span className="text-xs font-bold">수색지원</span><button type="button" onClick={onClose} aria-label="수색지원 닫기" title="수색지원 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-sky-50"><X className="h-5 w-5" aria-hidden="true"/></button></div>
+      <div className="flex items-center justify-between"><span className="text-xs font-bold">수색지원</span><div className="flex"><button type="button" className="flex h-11 w-11 items-center justify-center" aria-label="MOB 이력함" onClick={onMobHistory}><List size={18}/></button><button type="button" onClick={onClose} aria-label="수색지원 닫기" title="수색지원 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-sky-50"><X className="h-5 w-5" aria-hidden="true"/></button></div></div>
       {state.menuOpen&&!state.mobDraftPending&&!suspended&&<div role="region" aria-label="수색 방식 선택" className="grid grid-cols-2 gap-2 pb-2">{(['parallel','expanding-square'] as const).map(method=><button type="button" key={method} onClick={()=>onChoose(method)} className="flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl border border-sky-200 bg-white px-1 py-1 text-[11px] font-bold text-[#003360]"><SearchPatternIcon method={method}/><span className="min-w-0 break-keep">{method==='parallel'?'평행선 수색':'확대사각형 수색'}</span></button>)}</div>}
     </section></div>
     <div hidden={hidden||suspended||!workspaceVisible||modalOpen}>
@@ -100,6 +100,6 @@ export function SearchAreaPanel({onRefreshHistory,controller,onChoose,onClose,ma
     </section>}
     {!state.confirmed&&!state.editing&&library.error&&library.view==='closed'&&<p role="alert" className="rounded-xl bg-white p-2 text-xs text-rose-700">{library.error}</p>}
     </div>
-    <SearchPlanLibraryPanel onRefreshHistory={onRefreshHistory} onSharedPreview={onSharedPreview} performedManager={performedManager} onPerformedRecord={onPerformedRecord} library={library} gps={gps} hidden={!workspaceVisible||hidden&&!library.external}/>
+    <SearchPlanLibraryPanel onExport={onExport} onRefreshHistory={onRefreshHistory} onSharedPreview={onSharedPreview} performedManager={performedManager} onPerformedRecord={onPerformedRecord} library={library} gps={gps} hidden={!workspaceVisible||suspended||hidden&&!library.external}/>
   </>;
 }

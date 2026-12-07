@@ -1,25 +1,26 @@
+import {requireMobRecord,type MobRecord,type MobSource} from './mobRecord.ts';
 import type { GpsFix, GpsFailure } from './gpsPositionRequest.ts';
 import { MOB_GPS_STALE_MS, validMobCoordinate } from './mobNavigation.ts';
 export interface MobPosition { lat: number; lng: number; timestamp: number }
-export interface MobMapState { selecting: boolean; location: MobPosition | null; draft: MobPosition | null; origin?: GpsFix | null; previous?: boolean }
+export interface MobMapState { active?:boolean;selecting: boolean; location: MobPosition | null; draft: MobPosition | null; origin?: GpsFix | null; previous?: boolean;onMarkerClick?:()=>void }
 export const EMPTY_MOB_MAP: MobMapState = { selecting: false, location: null, draft: null };
 
 export interface MobState extends MobMapState {
-  phase: 'default' | 'armed' | 'active'; remaining: number;
+  draftSource?:MobSource;record:MobRecord|null;phase: 'default' | 'armed' | 'active'; remaining: number;
   gps: 'idle' | 'pending' | 'success' | 'error'; fix: GpsFix | null; error: GpsFailure | null;
   watching: boolean; trackingError: GpsFailure | null; gpsStale: boolean; background: boolean;
 }
-const initial = (): MobState => ({ phase: 'default', remaining: 0, gps: 'idle', fix: null, error: null, watching: false, trackingError: null, gpsStale: true, background: false, ...EMPTY_MOB_MAP });
+const initial = (): MobState => ({ record:null, phase: 'default', remaining: 0, gps: 'idle', fix: null, error: null, watching: false, trackingError: null, gpsStale: true, background: false, ...EMPTY_MOB_MAP });
 export const MOB_ARM_MS = 5000;
 export function createMobSupport(options: {
   requestGps: (success: (fix: GpsFix) => void, failure: (error: GpsFailure) => void) => () => void;
   watchGps?: (success: (fix: GpsFix) => void, failure: (error: GpsFailure) => void) => () => void;
-  now?: () => number;
+  latestFix?:()=>GpsFix|null;now?: () => number;
   schedule?: (callback: () => void, ms: number) => () => void;
 }) {
   let state = initial(), deadline = 0, generation = 0;
   let stopTimer: (() => void) | undefined, cancelGps: (() => void) | undefined, stopWatch: (() => void) | undefined, stopFreshness: (() => void) | undefined;
-  let gpsEpoch = 0, centered = false;
+  let gpsEpoch = 0, centered = false;let latestFix:GpsFix|null=null;
   let onLocation: (fix: GpsFix, center: boolean) => void = () => {};
   const listeners = new Set<() => void>(), now = options.now ?? Date.now;
   const schedule = options.schedule ?? ((callback, ms) => { const timer = setTimeout(callback, ms); return () => clearTimeout(timer); });
@@ -48,7 +49,7 @@ export function createMobSupport(options: {
       if (state.fix && fix.timestamp < state.fix.timestamp) return false;
       const same = state.fix?.timestamp === fix.timestamp && state.fix.lat === fix.lat && state.fix.lng === fix.lng && state.fix.accuracy === fix.accuracy;
       if (!same || state.gps !== 'success' || (watched && state.trackingError)) {
-        publish({ ...state, gps: 'success', fix, error: null, trackingError: watched ? null : state.trackingError });
+        publish({ ...state, record:state.record&&!state.record.initialGps?{...state.record,initialGps:{...fix}}:state.record, gps: 'success', fix, error: null, trackingError: watched ? null : state.trackingError });
         freshness();
         if (!same) { const center = !centered && !state.gpsStale; if (center) centered = true; onLocation(fix, center); }
       }
@@ -78,6 +79,7 @@ export function createMobSupport(options: {
     stopTimer = schedule(tick, Math.min(1000, left));
   };
   return {
+    setLatestFix(fix:GpsFix|null){latestFix=fix;},
     getSnapshot: () => state,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     setOnLocation(fn: (fix: GpsFix, center: boolean) => void) { onLocation = fn; },
@@ -94,14 +96,16 @@ export function createMobSupport(options: {
       else if (state.selecting) publish({ ...state, selecting: false, draft: null });
     },
     startPosition() { if (state.phase === 'active') publish({ ...state, selecting: true, draft: null }); },
-    selectPosition(lat: number, lng: number) {
+    selectPosition(lat: number, lng: number, source:MobSource='지도 지정') {
       if (state.phase !== 'active' || !state.selecting || !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) return;
-      publish({ ...state, draft: { lat, lng, timestamp: now() } });
+      publish({ ...state,draftSource:source==='지도 지정'&&state.draft?.lat===lat&&state.draft.lng===lng?state.draftSource:source, draft: { lat, lng, timestamp: now() } });
     },
     cancelPosition() { if (state.selecting) publish({ ...state, selecting: false, draft: null }); },
-    confirmPosition() {
-      if (state.phase === 'active' && state.selecting && state.draft) publish({ ...state, location: { ...state.draft, timestamp: now() }, draft: null, selecting: false });
+    confirmPosition(source:MobSource=state.draftSource??'지도 지정') {
+      if (state.phase === 'active' && state.selecting && state.draft) {const location={...state.draft,timestamp:now()},entry={...location,source};publish({...state,location,draft:null,selecting:false,record:state.record?{...state.record,initialLocation:state.record.initialLocation??entry,location:entry,changes:[...state.record.changes,entry]}:null});}
     },
+    restore(value:MobRecord){const record=requireMobRecord(value);if(record.endedAt!==null)return;end();generation++;publish({...initial(),record,phase:'active',location:record.location?{lat:record.location.lat,lng:record.location.lng,timestamp:record.location.timestamp}:null});startGps(true);},
+    setMemo(memo:string){if(state.record&&memo.length<=1000)publish({...state,record:{...state.record,memo}});},
     end,
     press() {
       if (state.phase === 'active') return;
@@ -109,7 +113,7 @@ export function createMobSupport(options: {
       if (now() >= deadline) { end(); return; }
       stopTimer?.(); stopTimer = undefined;
       generation++;
-      publish({ ...initial(), phase: 'active', gps: 'pending' });
+      publish({ ...initial(), record:{schemaVersion:1,id:crypto.randomUUID(),startedAt:now(),endedAt:null,initialGps:options.latestFix?.()??latestFix,initialLocation:null,location:null,changes:[],memo:''},phase: 'active', gps: 'pending' });
       startGps(true);
     },
   };
