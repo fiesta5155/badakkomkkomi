@@ -13,14 +13,12 @@ export interface SearchAreaMapAdapter {
 // only metric geographic plans leave this component. No React root update per move.
 export function SearchAreaOverlay({controller,adapter}:{controller:SearchAreaController;adapter:SearchAreaMapAdapter}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot),svg=useRef<SVGSVGElement>(null);
-  const fitted=useRef<string|null>(null);
-  const focused=useRef(0);
   useEffect(()=>{
-    const plan=state.draft??(state.focusRevision!==focused.current?state.confirmed:null);
-    if(!plan||(fitted.current===plan.id&&state.focusRevision===focused.current))return;let frame=0;
-    const fit=()=>{const box=svg.current?.getBoundingClientRect();if(!box||box.width===0||box.height===0){frame=requestAnimationFrame(fit);return;}adapter.fit(plan);fitted.current=plan.id;focused.current=state.focusRevision;};
+    const plan=state.draft??state.confirmed;
+    if(!plan||!controller.needsMapFocus())return;let frame=0;
+    const fit=()=>{const box=svg.current?.getBoundingClientRect();if(!box||box.width===0||box.height===0){frame=requestAnimationFrame(fit);return;}if(!controller.needsMapFocus())return;adapter.fit(plan);controller.markMapFocused(plan.id,state.focusRevision);};
     frame=requestAnimationFrame(fit);return()=>cancelAnimationFrame(frame);
-  },[adapter,state.draft,state.confirmed,state.focusRevision]);
+  },[controller,adapter,state.draft,state.confirmed,state.focusRevision]);
   useEffect(()=>{
     const root=svg.current;if(!root)return;
     type Drag={id:number;action:SearchDrag;start:SearchCoordinate;base:SearchPlan;latest:SearchPlan;snap:SearchResizeSnapState;unlock:()=>void};

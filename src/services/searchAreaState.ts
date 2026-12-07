@@ -13,6 +13,8 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
   const trackListeners=new Set<()=>void>();
   let cachedArea:SearchPlan|null|undefined,cachedInputs:SearchTrackInputs|undefined,cachedAt:string|null|undefined,cachedTrack:SearchTrackResult;
   const now=options.now??(()=>new Date().toISOString());
+  let fittedRevision=0,fittedDraftId:string|null=null;
+  const acknowledgeView=()=>{fittedRevision=state.focusRevision;if(state.draft)fittedDraftId=state.draft.id;};
   const currentArea=()=>preview??(state.editing?state.draft:state.confirmed);
   const emitTrack=()=>trackListeners.forEach(fn=>fn());
   const beginInputs=()=>{draftIdentity=options.getIdentity?.();draftInputs={...inputs};draftInputsAt=inputsAt;};
@@ -28,14 +30,16 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
     if(delta===0)return null;
     return {...selected,directionDeg:String(normalizeSearchBearing(direction+delta))};
   };
-  const cancel=()=>{draftInputs=null;draftInputsAt=null;publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,error:'',coordinateInputOpen:false});};
+  const cancel=()=>{acknowledgeView();draftInputs=null;draftInputsAt=null;publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,error:'',coordinateInputOpen:false});};
   return {
     getSnapshot:()=>state,
+    needsMapFocus:()=>state.focusRevision>fittedRevision||!!state.draft&&state.draft.id!==fittedDraftId,
+    markMapFocused(id:string,revision:number){fittedDraftId=id;fittedRevision=revision;},
     subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
     setCoordinateInputOpen(value:boolean){if(state.coordinateInputOpen!==value)publish({...state,coordinateInputOpen:value});},
     // Covering the workspace is not cancelling its draft. A new snapshot still
     // invalidates a delayed plan-to-GPS intent, without applying edit buffers.
-    suspendForModal(){publish({...state,menuOpen:false});},
+    suspendForModal(){acknowledgeView();publish({...state,menuOpen:false});},
     suspendForMob(){
       if(mobDraft)return;
       // Invalidate delayed plan-to-GPS start intents without touching sent sharing requests.
@@ -52,6 +56,7 @@ export function createSearchAreaController(options:{now?:()=>string;id?:()=>stri
     getInputs:()=>previewInputs??draftInputs??inputs,
     restore(value:unknown,options:{focus?:boolean}={}){
       const plan=validatedTrackSnapshot(value);if(!plan)return false;
+      fittedDraftId=plan.id;if(options.focus===false)fittedRevision=state.focusRevision;
       inputs={spacingNm:String(plan.settings.spacingNm),directionDeg:String(plan.settings.directionDeg),speedKn:String(plan.settings.speedKn)};inputsAt=plan.updatedAt;draftInputs=null;draftInputsAt=null;
       publish({...state,menuOpen:false,editing:false,method:null,anchor:null,draft:null,confirmed:searchAreaSnapshot(plan),error:'',coordinateInputOpen:false,focusRevision:state.focusRevision+(options.focus===false?0:1)});return true;
     },

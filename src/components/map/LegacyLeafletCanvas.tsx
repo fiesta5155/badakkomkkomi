@@ -1,3 +1,5 @@
+import {SavedSearchFocus} from './SavedSearchFocus';
+import type {SavedSearchMapFocus} from '../../services/searchMapFocus';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import {SharedSearchPreviewOverlay} from './SharedSearchPreviewOverlay';
 import {createPortal} from 'react-dom';
@@ -67,6 +69,7 @@ export interface LegacyLeafletCanvasProps {
   warningFocus?: WarningMapFocus | null;
   onSelectHistory?: (id:string,point?:{lat:number;lng:number})=>void;
   searchHistoryItems?: readonly SearchHistoryItem[];
+  savedSearchFocus?:SavedSearchMapFocus|null;
   onSelectWarning?: (id: string) => void;
   baseMapType: KakaoBaseMapType;
   overlayMapTypes: KakaoOverlayMapType[];
@@ -433,6 +436,7 @@ function useLeafletSearchAdapter(){const map=useMap();
   }),[map]);
 return adapter;}
 function LeafletHistoryLabels({items}:{items:readonly SearchHistoryItem[]}){const map=useMap();const adapter=useMemo<HistoryLabelAdapter>(()=>({project:p=>map.latLngToContainerPoint([p.lat,p.lng]),offset:()=>map.containerPointToLayerPoint([0,0]),size:()=>{const s=map.getSize();return{width:s.x,height:s.y};},subscribe:fn=>{map.on('move zoom resize',fn);return()=>{map.off('move zoom resize',fn);};}}),[map]);return createPortal(<SearchHistoryLabels items={items} adapter={adapter}/>,map.getPanes().tooltipPane);}
+function LeafletSavedSearchFocus({request}:{request:SavedSearchMapFocus}){const adapter=useLeafletSearchAdapter();return <SavedSearchFocus request={request} adapter={adapter}/>;}
 function LeafletSharedPreview({preview,items}:{preview:SharedSearchHistory;items:readonly SearchHistoryItem[]}){const adapter=useLeafletSearchAdapter();return <SharedSearchPreviewOverlay preview={preview} adapter={adapter} historyItems={items}/>;}
 function LeafletPerformed({editor,tracks}:{editor:PerformedMapEditor|null;tracks:readonly HistoryGpsTrack[]}){const adapter=useLeafletSearchAdapter();return <PerformedAreaOverlay adapter={adapter} editor={editor} tracks={tracks}/>;}
 function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps?:SearchGpsRecorder|null}){
@@ -466,7 +470,7 @@ export function LegacyLeafletCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, searchHistoryItems=[],
+  onSelectWarning, onSelectHistory, savedSearchFocus, searchHistoryItems=[],
   baseMapType,
   overlayMapTypes,
   activeMainTab,
@@ -604,6 +608,7 @@ export function LegacyLeafletCanvas({
       />
 
       {!isMapFocused&&activeMainTab==='notebook'&&(performedEditor||historyGpsTracks.length>0)&&<LeafletPerformed editor={performedEditor} tracks={historyGpsTracks}/>}
+      {activeMainTab==='notebook'&&savedSearchFocus&&<LeafletSavedSearchFocus request={savedSearchFocus}/>}
       {activeMainTab==='notebook'&&sharedSearchPreview&&<LeafletSharedPreview preview={sharedSearchPreview} items={searchHistoryItems}/>}
       {activeMainTab==='notebook'&&searchHistoryItems.length>0&&<LeafletHistoryLabels items={searchHistoryItems}/>}
       {searchGps&&activeMainTab==='notebook'&&<LeafletSearchGps controller={searchGps}/>}

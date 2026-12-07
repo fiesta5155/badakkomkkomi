@@ -1,3 +1,5 @@
+import {SavedSearchFocus} from './SavedSearchFocus';
+import type {SavedSearchMapFocus} from '../../services/searchMapFocus';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import {SharedSearchPreviewOverlay} from './SharedSearchPreviewOverlay';
 import {KakaoHistoryLabels} from './KakaoHistoryLabels';
@@ -71,6 +73,7 @@ export interface KakaoMapCanvasProps {
   warningFocus?: WarningMapFocus | null;
   onSelectHistory?: (id:string,point?:{lat:number;lng:number})=>void;
   searchHistoryItems?: readonly SearchHistoryItem[];
+  savedSearchFocus?:SavedSearchMapFocus|null;
   onSelectWarning?: (id: string) => void;
   kakaoMaps: KakaoMapsNamespace;
   baseMapType: KakaoBaseMapType;
@@ -464,7 +467,7 @@ export function KakaoMapCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, searchHistoryItems=[],
+  onSelectWarning, onSelectHistory, savedSearchFocus, searchHistoryItems=[],
   kakaoMaps,
   baseMapType,
   overlayMapTypes,
@@ -668,7 +671,7 @@ export function KakaoMapCanvas({
   }, [kakaoMaps, handleCoordinateClick]);
 
   useEffect(()=>{
-    const map=mapRef.current;if(!map||!searchArea&&!performedEditor&&!historyGpsTracks.length&&!sharedSearchPreview){setSearchAdapter(null);return;}
+    const map=mapRef.current;if(!map||!searchArea&&!performedEditor&&!historyGpsTracks.length&&!sharedSearchPreview&&!savedSearchFocus){setSearchAdapter(null);return;}
     const adapter:SearchAreaMapAdapter={
       fitRectangle:corners=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));map.setBounds(bounds,180,40,280,40);},
       project:p=>map.getProjection().containerPointFromCoords(new kakaoMaps.LatLng(p.lat,p.lng)),
@@ -678,7 +681,7 @@ export function KakaoMapCanvas({
       fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.setBounds(bounds,210,48,Math.min(window.innerHeight*.6,Math.max(dock+60,window.innerHeight-(document.querySelector<HTMLElement>('[aria-label="수색구역 설정"]')?.getBoundingClientRect().top||window.innerHeight)+12)),38);},
     };
     setSearchAdapter(adapter);
-  },[kakaoMaps,searchArea,!!performedEditor,historyGpsTracks.length>0,!!sharedSearchPreview]);
+  },[kakaoMaps,searchArea,!!performedEditor,historyGpsTracks.length>0,!!sharedSearchPreview,!!savedSearchFocus]);
 
   useEffect(()=>{const map=mapRef.current;if(!map||!searchGps||activeMainTab!=='notebook')return;return bindKakaoGpsLayers(kakaoMaps,map,searchGps);},[kakaoMaps,searchGps,activeMainTab]);
   useEffect(()=>{
@@ -1514,6 +1517,7 @@ export function KakaoMapCanvas({
       className="bada-kakao-map h-full w-full"
       aria-label="카카오맵 해역 캔버스"
     />
+    {activeMainTab==='notebook'&&savedSearchFocus&&searchAdapter&&<SavedSearchFocus request={savedSearchFocus} adapter={searchAdapter}/>}
     {activeMainTab==='notebook'&&sharedSearchPreview&&searchAdapter&&<SharedSearchPreviewOverlay preview={sharedSearchPreview} adapter={searchAdapter} historyItems={searchHistoryItems}/>}
     {activeMainTab==='notebook'&&searchHistoryItems.length>0&&<KakaoHistoryLabels items={searchHistoryItems} sdk={kakaoMaps} mapRef={mapRef} containerRef={containerRef}/>}
     {searchAdapter&&!isMapFocused&&activeMainTab==='notebook'&&(performedEditor||historyGpsTracks.length>0)&&<PerformedAreaOverlay adapter={searchAdapter} editor={performedEditor} tracks={historyGpsTracks}/>}

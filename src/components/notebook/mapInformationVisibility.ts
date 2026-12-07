@@ -1,5 +1,5 @@
 export const MAP_INFORMATION_VISIBILITY_KEY = 'bada_map_information_visibility_v1';
-export const DEFAULT_MAP_INFORMATION_VISIBILITY = { search_history: false, hazard: true, port_names: true, permits: true, porpoise: true };
+export const DEFAULT_MAP_INFORMATION_VISIBILITY = { search_history: true, hazard: true, port_names: true, permits: true, porpoise: true };
 export type MapInformationVisibility = typeof DEFAULT_MAP_INFORMATION_VISIBILITY;
 export function loadMapInformationVisibility(storage: Pick<Storage, 'getItem'>): MapInformationVisibility {
   const result = { ...DEFAULT_MAP_INFORMATION_VISIBILITY };

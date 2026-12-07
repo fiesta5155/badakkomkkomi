@@ -472,3 +472,5 @@ A→B→C→D는 기존 시계방향 순서를 따른다. 임의 정렬·좌표 
 - [useContactDirectory.ts](src/hooks/useContactDirectory.ts): 공용 동기화 및 기존 관리자 권한·로컬 상태 연결
 
 - [searchHistoryVisibility.ts](src/services/searchHistoryVisibility.ts): 계정별 개별 수색구역 표시·원본 공유 관계·목록별 전체 선택
+
+- [searchMapFocus.ts](src/services/searchMapFocus.ts): 사용자 지도 확인 요청의 일회성 처리 · 오버레이 갱신과 카메라 이동 분리

@@ -34,7 +34,7 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
       if(!result.activeId||snapshot!==controller.getSnapshot()||snapshot.editing||snapshot.confirmed)return;
       const record=await searchPlanRepository.get(result.activeId);
       // Late DB responses never overwrite a new draft, MOB action, or navigation.
-      if(valid&&enabledRef.current&&snapshot===controller.getSnapshot()&&controller.restore(record.plan)){associations.set(controller,record);setActiveRecord(record);}
+      if(valid&&enabledRef.current&&snapshot===controller.getSnapshot()&&controller.restore(record.plan,{focus:false})){associations.set(controller,record);setActiveRecord(record);}
     }).catch(reason=>{if(valid)setError(searchStorageError(reason).message);}).finally(()=>{if(valid)setLoading(false);});
     return()=>{valid=false;};
   },[controller,enabled]);
@@ -72,7 +72,7 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
     if(snapshot!==controller.getSnapshot())throw new SearchRecordError('conflict','수색 상태가 변경됐습니다. 다시 확인하세요.');
     const activated=await searchPlanRepository.activate(record.id);
     if(live.current&&enabledRef.current&&snapshot===controller.getSnapshot()){
-      if(!controller.restore(activated.plan))throw new SearchRecordError('corrupt','계획을 복원하지 못했습니다.');if(gpsState?.comparison||gpsState?.viewed?.planId!==record.id&&gpsState?.session?.planId!==record.id)gps?.clearView();remember(activated);onActivateRecord?.();setView('closed');
+      if(!controller.restore(activated.plan,{focus:false}))throw new SearchRecordError('corrupt','계획을 복원하지 못했습니다.');if(gpsState?.comparison||gpsState?.viewed?.planId!==record.id&&gpsState?.session?.planId!==record.id)gps?.clearView();remember(activated);onActivateRecord?.();setView('closed');
     }
   });
   const rename=(entry:SearchPlanSummary)=>{setRenaming(entry);setName(entry.name);setError('');setView('rename');};

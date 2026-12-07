@@ -3,13 +3,14 @@ import {useEffect,useRef} from 'react';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import type {SearchAreaMapAdapter} from './SearchAreaOverlay';
 import {layoutHistoryLabels,type SearchHistoryRenderable} from '../../services/searchHistory';
+import {consumeSearchMapFocus} from '../../services/searchMapFocus';
 
 // A disposable view of the shared snapshot; never restores or saves a plan.
 export function SharedSearchPreviewOverlay({preview,adapter,historyItems=[]}:{preview:SharedSearchHistory;adapter:SearchAreaMapAdapter;historyItems?:readonly SearchHistoryRenderable[]}){
  const root=useRef<SVGSVGElement>(null);
  const represented=historyItems.some(item=>'sharedIds'in item&&item.sharedIds?.includes(preview.id));
  const date=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit'}).format(new Date(preview.sourceType==='gps_session'?preview.startedAt!:preview.planSavedAt)).replaceAll(' ','').replace(/\.$/,'');
- useEffect(()=>{adapter.fitRectangle?.(preview.vertices);},[preview,adapter]);
+ useEffect(()=>{if(adapter.fitRectangle)consumeSearchMapFocus(preview,()=>adapter.fitRectangle!(preview.vertices));},[preview,adapter]);
  useEffect(()=>{
   const item={storage:'shared' as const,id:'shared-preview:'+preview.id,vertices:preview.vertices,center:preview.center,label:preview.vessel+'호\n'+date,planOnly:true};
   const draw=()=>{const svg=root.current;if(!svg)return;const points=preview.vertices.map(adapter.project),box=svg.getBoundingClientRect();svg.querySelector('polygon')?.setAttribute('points',points.map(p=>p.x+','+p.y).join(' '));const label=layoutHistoryLabels(represented?historyItems:[...historyItems,item],adapter.project,box.width,box.height,row=>row===item?{width:90,height:38}:undefined).find(row=>row.id===item.id),group=svg.querySelector('g');if(group){group.style.display=label?'':'none';if(label)group.setAttribute('transform',`translate(${label.x+label.width/2} ${label.y+label.height/2})`);}};

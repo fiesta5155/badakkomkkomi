@@ -14,7 +14,7 @@ export interface HistoryGpsTrack {id:string;paths:SearchCoordinate[][]}
 const EMPTY_TRACKS:HistoryGpsTrack[]=[],EMPTY_SHARED:SharedPerformedArea[]=[];
 export function usePerformedSearch(enabled:boolean){
  const auth=useContext(FirebaseAuthContext),uid=auth?.status==='ready'?auth.user?.uid??null:null,identity=useRef(uid);identity.current=uid;
- const [local,setLocal]=useState<PerformedArea[]>([]),[localError,setLocalError]=useState(''),[unreadable,setUnreadable]=useState(0);
+ const [local,setLocal]=useState<PerformedArea[]>([]),[localError,setLocalError]=useState(''),[unreadable,setUnreadable]=useState(0),[localLoaded,setLocalLoaded]=useState(false);
  const [editor,setEditor]=useState<PerformedEditor|null>(null),[operation,setOperation]=useState({uid,error:'',busy:false}),[tracks,setTracks]=useState<{uid:string|null;items:HistoryGpsTrack[]}>({uid,items:[]}),[management,setManagement]=useState(false);
  const [admin,setAdmin]=useState({uid,enabled:false});
  const isAdmin=!!uid&&admin.uid===uid&&admin.enabled;
@@ -22,7 +22,7 @@ export function usePerformedSearch(enabled:boolean){
  const lock=useRef(false),pending=useRef(new Map<string,PerformedShareCommand>()),activeKeys=useRef(new Set<string>()),generation=useRef(0);
  const [store]=useState(()=>createSharedSearchMapStore<SharedPerformedArea>(async(actor,current)=>{const client=getFirebaseClient();if(!client||client.auth.currentUser?.uid!==actor)throw new PerformedSearchAccessError();return listPerformedShares(client.db,actor,current);},{permissionMessage:'공용 수행구역 접근 권한을 확인하세요. Google 로그인·계정 정보를 확인한 뒤 새로고침하세요.',loginMessage:'공용 수행구역을 조회하려면 Google 로그인이 필요합니다.'}));
  const sharedState=useSyncExternalStore(store.subscribe,store.getSnapshot);
- const refreshLocal=useCallback(async()=>{try{const result=await searchPlanRepository.listPerformed();setLocal(result.records);setUnreadable(result.unreadable);setLocalError('');}catch(error){setLocalError(error instanceof Error?error.message:'이 기기 기록 조회 실패');}},[]);
+ const refreshLocal=useCallback(async()=>{try{const result=await searchPlanRepository.listPerformed();setLocal(result.records);setUnreadable(result.unreadable);setLocalError('');setLocalLoaded(true);}catch(error){setLocalError(error instanceof Error?error.message:'이 기기 기록 조회 실패');}},[]);
  useEffect(()=>{void refreshLocal();return subscribeSearchPlanChanges(()=>{void refreshLocal();});},[refreshLocal]);
  useEffect(()=>{store.setContext(enabled||management,uid);return()=>store.setContext(false,uid);},[store,enabled,management,uid]);
  useEffect(()=>subscribePerformedShares(store.invalidate),[store]);
@@ -64,6 +64,6 @@ export function usePerformedSearch(enabled:boolean){
  };
  const pick=(point:SearchCoordinate)=>setEditor(old=>{if(!isSearchCoordinate(point)||!old||old.uid!==identity.current||old.bounds)return old;if(!old.anchor)return{...old,anchor:point};const bounds=boundsBetween(old.anchor,point);return bounds?{...old,bounds,anchor:null}:old;});
  const toggleGps=(key:string,paths:SearchCoordinate[][],on:boolean)=>setTracks(old=>({uid,items:[...(old.uid===uid?old.items:[]).filter(t=>t.id!==key),...(on?[{id:key,paths}]:[])]}));
- return{uid,isAdmin,canEdit,local,views,localError,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,refreshLocal,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
+ return{uid,isAdmin,canEdit,local,views,localError,localLoaded,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,refreshLocal,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
 }
 export type PerformedSearch=ReturnType<typeof usePerformedSearch>;

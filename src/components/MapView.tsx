@@ -1,3 +1,4 @@
+import type {SavedSearchMapFocus} from '../services/searchMapFocus';
 import type {SharedSearchHistory} from '../services/sharedSearchHistoryModel';
 import type {PerformedMapEditor} from './map/PerformedAreaOverlay';
 import type {HistoryGpsTrack} from '../hooks/usePerformedSearch';
@@ -97,6 +98,7 @@ export interface MapViewProps {
   warningFocus?: WarningMapFocus | null;
   onSelectHistory?: (id:string,point?:{lat:number;lng:number})=>void;
   searchHistoryItems?: readonly SearchHistoryItem[];
+  savedSearchFocus?:SavedSearchMapFocus|null;
   onSelectWarning?: (id: string) => void;
   onViewportObserved?: (view: { lat: number; lng: number; zoom: number }) => void;
   isMapFocused: boolean;
@@ -167,7 +169,7 @@ export function MapView({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, searchHistoryItems=EMPTY_SEARCH_HISTORY,
+  onSelectWarning, onSelectHistory, savedSearchFocus, searchHistoryItems=EMPTY_SEARCH_HISTORY,
   onViewportObserved,
   isMapFocused,
   onMapFocusChange,
@@ -410,7 +412,7 @@ export function MapView({
       {/* 1. 메인 지도 캔버스 (Kakao Map Primary vs Legacy Leaflet Fallback) */}
       {activeEngine === 'kakao' && kakaoNamespace ? (
         <KakaoMapCanvas
-          sharedSearchPreview={sharedSearchPreview} searchGps={searchGps}
+          savedSearchFocus={savedSearchFocus} sharedSearchPreview={sharedSearchPreview} searchGps={searchGps}
           searchArea={searchArea}
           performedEditor={performedEditor} historyGpsTracks={historyGpsTracks}
           searchEditing={searchEditing}
@@ -480,7 +482,7 @@ export function MapView({
           }
         >
           <LegacyLeafletCanvas
-            sharedSearchPreview={sharedSearchPreview}
+            savedSearchFocus={savedSearchFocus} sharedSearchPreview={sharedSearchPreview}
             searchGps={searchGps}
           searchArea={searchArea}
           performedEditor={performedEditor} historyGpsTracks={historyGpsTracks}
