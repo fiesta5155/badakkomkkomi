@@ -48,3 +48,10 @@ export const changeMobCoordinateFormat=(draft:MobCoordinateDraft,format:MobCoord
 
 export const mobTime=(at:number)=>new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 export const mobElapsed=(ms:number)=>{const seconds=Math.floor(Math.max(0,ms)/1000);return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');};
+
+export function mobDisplayDdm(value:number,axis:'lat'|'lng'){
+ const fields=mobCoordinateFields(value,axis,'DDM');let degrees=Number(fields.degrees),minutes=Number(Number(fields.minutes).toFixed(4));if(minutes>=60){degrees++;minutes=0;}return degrees+'° '+minutes.toFixed(4)+'′ '+fields.hemisphere;
+}
+export function mobDetailTime(at:number){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(at).map(part=>[part.type,part.value]));return parts.year+'.'+parts.month+'.'+parts.day+' '+parts.hour+':'+parts.minute+':'+parts.second;
+}

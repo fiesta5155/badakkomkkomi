@@ -2,7 +2,7 @@ import {buildMobMarkerSpec} from '../components/map/mapMarkerTemplates.ts';
 import {prepareSharedSearch,sharedSearchId} from '../services/sharedSearchHistoryModel.ts';
 import test from 'node:test';import assert from 'node:assert/strict';import {unzipSync,strFromU8} from 'fflate';
 import {createMobSupport} from '../services/mobSupport.ts';
-import {loadMobRecords,saveMobRecord,removeMobRecord,mobGpsUsable,mobCoordinateFields,readMobAxis,mobCoordinateDraft,readMobCoordinateDraft,changeMobCoordinateFormat,type MobRecord} from '../services/mobRecord.ts';
+import {loadMobRecords,saveMobRecord,removeMobRecord,mobGpsUsable,mobDisplayDdm,mobDetailTime,mobCoordinateFields,readMobAxis,mobCoordinateDraft,readMobCoordinateDraft,changeMobCoordinateFormat,type MobRecord} from '../services/mobRecord.ts';
 import {selectedSearchExport,type SearchExportCatalog,type ExportEntry} from '../services/searchSelectiveExport.ts';
 import {createSearchPlan} from '../services/searchAreaGeometry.ts';import {generateSearchTrack} from '../services/searchTracks.ts';import {makeSearchRecord} from '../services/searchPlanRecord.ts';import type {SearchGpsSession} from '../services/searchGpsModel.ts';import type {PerformedArea} from '../services/performedSearchArea.ts';
 const at=Date.parse('2026-12-07T03:00:00Z'),id='00000000-0000-4000-8000-000000000001',id2='00000000-0000-4000-8000-000000000002',id3='00000000-0000-4000-8000-000000000003';
@@ -68,4 +68,11 @@ test('compact MOB formatting carries rounded minutes and seconds without inventi
 test('fixed N/E editor rejects southern, western, invalid and negative input instead of changing its direction',()=>{
  for(const point of [{lat:-34,lng:128},{lat:34,lng:-128},{lat:91,lng:128},{lat:34,lng:181},{lat:NaN,lng:128}])assert.throws(()=>mobCoordinateDraft(point));
  let draft=mobCoordinateDraft(point,'DD');draft={...draft,fields:{...draft.fields,lat:{...draft.fields.lat,degrees:'-34'}},edited:{lat:true,lng:false}};assert.throws(()=>readMobCoordinateDraft(draft));assert.throws(()=>changeMobCoordinateFormat(draft,'DDM'));
+});
+
+test('MOB detail DDM formatting is display-only, rounds minutes, carries overflow and retains historical hemispheres',()=>{
+ const original=structuredClone(point);assert.equal(mobDisplayDdm(34.5,'lat'),'34° 30.0000′ N');assert.equal(mobDisplayDdm(-128.25,'lng'),'128° 15.0000′ W');assert.equal(mobDisplayDdm(34.999999999999,'lat'),'35° 0.0000′ N');assert.match(mobDisplayDdm(point.lat,'lat'),/\.\d{4}′ N$/);assert.deepEqual(point,original);
+});
+test('MOB detail timestamps use compact KST dates and a 00-hour midnight',()=>{
+ assert.equal(mobDetailTime(Date.UTC(2026,11,7,3,4,5)),'26.12.07 12:04:05');assert.equal(mobDetailTime(Date.UTC(2026,11,6,15,0,0)),'26.12.07 00:00:00');
 });
