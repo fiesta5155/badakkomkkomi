@@ -2,7 +2,7 @@ import {buildMobMarkerSpec} from '../components/map/mapMarkerTemplates.ts';
 import {prepareSharedSearch,sharedSearchId} from '../services/sharedSearchHistoryModel.ts';
 import test from 'node:test';import assert from 'node:assert/strict';import {unzipSync,strFromU8} from 'fflate';
 import {createMobSupport} from '../services/mobSupport.ts';
-import {loadMobRecords,saveMobRecord,removeMobRecord,mobGpsUsable,mobCoordinateFields,readMobAxis,parseMobCoordinates,type MobRecord} from '../services/mobRecord.ts';
+import {loadMobRecords,saveMobRecord,removeMobRecord,mobGpsUsable,mobCoordinateFields,readMobAxis,mobCoordinateDraft,readMobCoordinateDraft,changeMobCoordinateFormat,type MobRecord} from '../services/mobRecord.ts';
 import {selectedSearchExport,type SearchExportCatalog,type ExportEntry} from '../services/searchSelectiveExport.ts';
 import {createSearchPlan} from '../services/searchAreaGeometry.ts';import {generateSearchTrack} from '../services/searchTracks.ts';import {makeSearchRecord} from '../services/searchPlanRecord.ts';import type {SearchGpsSession} from '../services/searchGpsModel.ts';import type {PerformedArea} from '../services/performedSearchArea.ts';
 const at=Date.parse('2026-12-07T03:00:00Z'),id='00000000-0000-4000-8000-000000000001',id2='00000000-0000-4000-8000-000000000002',id3='00000000-0000-4000-8000-000000000003';
@@ -20,10 +20,9 @@ test('MOB local persistence isolates accounts, deduplicates an incident, archive
  assert.throws(()=>saveMobRecord('A',{...r,endedAt:at+3000},{getItem:storage.getItem,setItem(){throw Error('quota');}}));assert.equal(loadMobRecords('A',storage)[0].endedAt,null);
  saveMobRecord('A',{...r,endedAt:at+5000},storage);removeMobRecord('A',id,storage);assert.deepEqual(loadMobRecords('A',storage),[]);
 });
-test('DDM, DMS, DD and hemispheres round-trip precisely; invalid and ambiguous inputs are rejected',()=>{
+test('DDM, DMS, DD and historical hemispheres round-trip precisely; invalid numeric input is rejected',()=>{
  for(const format of ['DDM','DMS','DD'] as const)for(const [axis,value]of [['lat',point.lat],['lng',point.lng],['lat',-34.123456789],['lng',-128.987654321]] as const)assert.ok(Math.abs(readMobAxis(mobCoordinateFields(value,axis,format),axis,format)-value)<1e-10);
- assert.deepEqual(parseMobCoordinates('34.5, 128.25'),{lat:34.5,lng:128.25});assert.deepEqual(parseMobCoordinates('N34 30 E128 15'),{lat:34.5,lng:128.25});assert.deepEqual(parseMobCoordinates('34 30 0 N 128 15 0 E'),{lat:34.5,lng:128.25});
- for(const value of ['34 128','128.25, 34.5','N34 60 E128 15','N34 30 60 E128 15 0','N90 1 E128 0','N34.5 30 E128 15','34,128,2'])assert.throws(()=>parseMobCoordinates(value));
+ for(const patch of [{degrees:'-34'},{degrees:'91'},{minutes:'60'},{seconds:'60'},{degrees:'34.5'}])assert.throws(()=>readMobAxis({...mobCoordinateFields(34,'lat','DMS'),...patch},'lat','DMS'));
 });
 test('poor, future, stale and simulated GPS cannot supply normal distance and bearing',()=>{
  assert.equal(mobGpsUsable(fix,at),true);for(const f of [{...fix,accuracy:51},{...fix,timestamp:at-30000},{...fix,timestamp:at+2000},{...fix,isSimulated:true},null])assert.equal(mobGpsUsable(f as typeof fix,at),false);
@@ -52,3 +51,21 @@ test('a public GPS snapshot exports geometry only and never draws in a coinciden
 });
 
 test('MOB buoy marker uses a centered 44px target and the same unfilled LifeBuoy silhouette',()=>{const marker=buildMobMarkerSpec();assert.equal(marker.width,44);assert.equal(marker.height,44);assert.equal(marker.anchorX,22);assert.equal(marker.anchorY,22);assert.equal(marker.xAnchorRatio,.5);assert.equal(marker.yAnchorRatio,.5);assert.match(marker.html,/width="30" height="30"/);assert.match(marker.html,/fill="none"/);assert.match(marker.html,/stroke="white"/);assert.match(marker.html,/cx="12" cy="12" r="4"/);assert.ok(!marker.html.includes('background:'));});
+
+test('compact MOB display rounds only visible fields and retains untouched coordinates across all format changes',()=>{
+ let draft=mobCoordinateDraft(point);assert.match(draft.fields.lat.minutes,/^\d+\.\d{4}$/);assert.deepEqual(readMobCoordinateDraft(draft),point);
+ for(const format of ['DMS','DD','DDM','DD','DMS'] as const){draft=changeMobCoordinateFormat(draft,format);assert.deepEqual(readMobCoordinateDraft(draft),point);if(format==='DMS')assert.match(draft.fields.lng.seconds,/^\d+\.\d{2}$/);if(format==='DD')assert.match(draft.fields.lat.degrees,/^\d+\.\d{6}$/);}
+});
+test('editing one coordinate keeps the other exact and accepts additional user decimal precision',()=>{
+ let draft=mobCoordinateDraft(point);draft={...draft,fields:{...draft.fields,lat:{...draft.fields.lat,minutes:'48.123456789'}},edited:{lat:true,lng:false}};
+ const expected={lat:34+48.123456789/60,lng:point.lng};assert.deepEqual(readMobCoordinateDraft(draft),expected);
+ draft=changeMobCoordinateFormat(draft,'DD');assert.deepEqual(readMobCoordinateDraft(draft),expected);draft={...draft,fields:{...draft.fields,lng:{...draft.fields.lng,degrees:'128.1234567890123'}},edited:{lat:false,lng:true}};
+ assert.deepEqual(readMobCoordinateDraft(draft),{lat:expected.lat,lng:128.1234567890123});
+});
+test('compact MOB formatting carries rounded minutes and seconds without inventing invalid 60 values',()=>{
+ for(const format of ['DDM','DMS'] as const){const original={lat:34.999999999999,lng:128.999999999999},draft=mobCoordinateDraft(original,format);assert.equal(draft.fields.lat.degrees,'35');assert.equal(Number(draft.fields.lat.minutes),0);assert.deepEqual(readMobCoordinateDraft(draft),original);if(format==='DMS')assert.equal(Number(draft.fields.lat.seconds),0);}
+});
+test('fixed N/E editor rejects southern, western, invalid and negative input instead of changing its direction',()=>{
+ for(const point of [{lat:-34,lng:128},{lat:34,lng:-128},{lat:91,lng:128},{lat:34,lng:181},{lat:NaN,lng:128}])assert.throws(()=>mobCoordinateDraft(point));
+ let draft=mobCoordinateDraft(point,'DD');draft={...draft,fields:{...draft.fields,lat:{...draft.fields.lat,degrees:'-34'}},edited:{lat:true,lng:false}};assert.throws(()=>readMobCoordinateDraft(draft));assert.throws(()=>changeMobCoordinateFormat(draft,'DDM'));
+});

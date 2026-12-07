@@ -31,15 +31,20 @@ export function readMobAxis(fields:MobAxisFields,axis:'lat'|'lng',format:MobCoor
  if(!(axis==='lat'?['N','S']:['E','W']).includes(fields.hemisphere)||d>limit||m>=60||s>=60||(format!=='DD'&&!Number.isInteger(d))||(format==='DMS'&&!Number.isInteger(m))||d===limit&&(m!==0||s!==0))throw Error('좌표 범위를 확인하세요.');
  const value=d+m/60+s/3600;return ['S','W'].includes(fields.hemisphere)?-value:value;
 }
-export function parseMobCoordinates(text:string):{lat:number;lng:number}{
- const value=text.trim(),dd=value.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
- if(dd){const point={lat:Number(dd[1]),lng:Number(dd[2])};if(!validMobCoordinate(point))throw Error('좌표 범위를 확인하세요.');return point;}
- const normalized=value.replace(/[°º′'″"]/g,' ').replace(/,/g,' ').replace(/\s+/g,' ').trim().toUpperCase();
- const match=normalized.match(/^([NS])\s*([\d. ]+)\s+([EW])\s*([\d. ]+)$/)??normalized.match(/^([\d. ]+)\s*([NS])\s+([\d. ]+)\s*([EW])$/)?.map((v,i,a)=>i===1?a[2]:i===2?a[1]:i===3?a[4]:i===4?a[3]:v);
- if(!match)throw Error('위도·경도와 N/S, E/W를 확인하세요.');
- const parse=(hemi:string,raw:string,axis:'lat'|'lng')=>{const parts=raw.trim().split(/\s+/);if(parts.length<1||parts.length>3)throw Error('좌표 형식을 확인하세요.');return readMobAxis({hemisphere:hemi,degrees:parts[0],minutes:parts[1]??'0',seconds:parts[2]??'0'},axis,parts.length===1?'DD':parts.length===2?'DDM':'DMS');};
- return {lat:parse(match[1],match[2],'lat'),lng:parse(match[3],match[4],'lng')};
+export interface MobCoordinateDraft {format:MobCoordinateFormat;point:{lat:number;lng:number};fields:Record<'lat'|'lng',MobAxisFields>;edited:Record<'lat'|'lng',boolean>}
+export function mobCoordinateDraft(point:{lat:number;lng:number},format:MobCoordinateFormat='DDM'):MobCoordinateDraft{
+ if(!validMobCoordinate(point)||point.lat<0||point.lng<0||Object.is(point.lat,-0)||Object.is(point.lng,-0))throw Error('위도(N)·경도(E) 좌표만 입력할 수 있습니다.');
+ const field=(value:number,axis:'lat'|'lng')=>{const fields=mobCoordinateFields(value,axis,format);if(format==='DD')return {...fields,degrees:value.toFixed(6)};
+ let degrees=Number(fields.degrees),minutes=Number(fields.minutes),seconds=Number(fields.seconds);
+ if(format==='DDM'){minutes=Number(minutes.toFixed(4));if(minutes>=60){degrees++;minutes=0;}return {...fields,degrees:String(degrees),minutes:minutes.toFixed(4)};}
+ seconds=Number(seconds.toFixed(2));if(seconds>=60){minutes++;seconds=0;}if(minutes>=60){degrees++;minutes=0;}return {...fields,degrees:String(degrees),minutes:String(minutes),seconds:seconds.toFixed(2)};};
+ return {format,point:{...point},fields:{lat:field(point.lat,'lat'),lng:field(point.lng,'lng')},edited:{lat:false,lng:false}};
 }
+export function readMobCoordinateDraft(draft:MobCoordinateDraft){
+ const axis=(key:'lat'|'lng')=>draft.edited[key]?readMobAxis({...draft.fields[key],hemisphere:key==='lat'?'N':'E'},key,draft.format):draft.point[key];
+ const point={lat:axis('lat'),lng:axis('lng')};if(!validMobCoordinate(point)||point.lat<0||point.lng<0)throw Error('위도(N)·경도(E) 좌표를 확인하세요.');return point;
+}
+export const changeMobCoordinateFormat=(draft:MobCoordinateDraft,format:MobCoordinateFormat)=>mobCoordinateDraft(readMobCoordinateDraft(draft),format);
 
 export const mobTime=(at:number)=>new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 export const mobElapsed=(ms:number)=>{const seconds=Math.floor(Math.max(0,ms)/1000);return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');};
