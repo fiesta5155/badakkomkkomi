@@ -14,7 +14,8 @@ export function SearchGpsControls({gps,controller,library,mobActive=false,uiVisi
  const area=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
  const auth=useContext(FirebaseAuthContext),uid=auth?.status==='ready'?auth.user?.uid:null;
  const planId=area.draft?.id??area.confirmed?.id;
- const compared=state.comparison?.plan.id===planId&&state.comparison.selected.length===1?state.comparison.rows.find(row=>row.id===state.comparison?.selected[0]):null;
+ const comparison=state.comparison;
+ const compared=comparison&&comparison.plan.id===planId&&comparison.selected.length===1?comparison.rows.find(row=>row.id===comparison.selected[0]):null;
  const linked=[state.session,state.viewed,state.recovery,compared].find(row=>row&&row.planId===planId),linkedId=linked?.id,linkedVessel=linked?.vessel;
  const sessionStatus=state.session?.status;
  useEffect(()=>{gps.setNextVessel(loadSearchVessel(uid,linkedVessel));},[gps,uid,planId,linkedId,linkedVessel,sessionStatus]);
