@@ -24,3 +24,13 @@ export function createSearchSettingsPreferences(initialUid:string|null|undefined
   let uid=initialUid;
   return {setIdentity:(value:string|null|undefined)=>{uid=value;},getIdentity:()=>uid,getDefaults:()=>loadSearchSettings(uid),onConfirmSettings:(settings:SearchTrackInputs)=>saveSearchSettings(uid,settings)};
 }
+export type SearchVesselPreference=''|'101'|'103';
+const vesselKey=(uid:string)=>`bada_search_vessel_v1:${encodeURIComponent(uid)}`;
+export function loadSearchVessel(uid:string|null|undefined,linkedVessel?:unknown,storage?:Pick<Storage,'getItem'>):SearchVesselPreference {
+  if(linkedVessel==='101'||linkedVessel==='103')return linkedVessel;
+  try{const value=uid?(storage??globalThis.localStorage)?.getItem(vesselKey(uid)):null;return value==='101'||value==='103'?value:'';}catch{return '';}
+}
+export function saveSearchVessel(uid:string|null|undefined,value:SearchVesselPreference,storage?:Pick<Storage,'setItem'>){
+  if(!uid||!['','101','103'].includes(value))return;
+  try{(storage??globalThis.localStorage)?.setItem(vesselKey(uid),value);}catch{/* Selection stays usable without persistence. */}
+}

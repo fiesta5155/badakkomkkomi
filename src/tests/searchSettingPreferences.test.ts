@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSearchAreaController} from '../services/searchAreaState.ts';
-import {DEFAULT_SEARCH_SETTINGS,loadSearchSettings,saveSearchSettings,stepSearchSetting} from '../services/searchSettingPreferences.ts';
+import {DEFAULT_SEARCH_SETTINGS,loadSearchSettings,saveSearchSettings,stepSearchSetting,loadSearchVessel,saveSearchVessel} from '../services/searchSettingPreferences.ts';
 test('steps are decimal-safe, permit spacing above 1 NM and wrap to the next regular bearing',()=>{
  let spacing='0.1';for(const expected of ['0.2','0.3','0.4']){spacing=stepSearchSetting('spacingNm',spacing,1);assert.equal(spacing,expected);}
  assert.equal(stepSearchSetting('spacingNm','1',1),'1.1');assert.equal(stepSearchSetting('speedKn','5',1),'6');
  for(const [raw,up,down] of [['0','45','315'],['30','45','0'],['350','0','315'],['315','0','270'],['90.123','135','90']]){assert.equal(stepSearchSetting('directionDeg',raw,1),up);assert.equal(stepSearchSetting('directionDeg',raw,-1),down);}
+});
+test('vessel choices survive reload, remain account-specific and defer to linked GPS records',()=>{
+ const rows=new Map<string,string>(),storage={getItem:(key:string)=>rows.get(key)??null,setItem:(key:string,value:string)=>{rows.set(key,value);}};
+ assert.equal(loadSearchVessel('A',undefined,storage),'');saveSearchVessel('A','101',storage);saveSearchVessel('B','103',storage);
+ assert.equal(loadSearchVessel('A',undefined,storage),'101');assert.equal(loadSearchVessel('B',undefined,storage),'103');assert.equal(loadSearchVessel(null,undefined,storage),'');
+ assert.equal(loadSearchVessel('A','103',storage),'103');assert.equal(loadSearchVessel('B','invalid',storage),'103');saveSearchVessel('A','',storage);assert.equal(loadSearchVessel('A',undefined,storage),'');
+ assert.equal(loadSearchVessel('C',undefined,{getItem:()=>'{invalid}'}),'');assert.equal(loadSearchVessel('A',undefined,{getItem:()=>{throw Error('denied');}}),'');
 });
 test('only valid confirmed settings persist per UID; cancel, restore, and account changes cannot overwrite them',()=>{
  const data=new Map<string,string>(),storage={getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>{data.set(k,v);}};let uid='A';

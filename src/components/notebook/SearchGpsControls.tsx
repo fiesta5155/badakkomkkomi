@@ -1,7 +1,9 @@
 import {cancelSearchConfirmation,confirmSearchAction} from './searchConfirmation';
 import {gpsActiveDuration,gpsDurationLabel} from '../../services/searchGpsTime';
 import {searchPlanRepository} from '../../services/searchPlanRepository';
-import {useSyncExternalStore,useState,useRef} from 'react';
+import {useSyncExternalStore,useState,useRef,useContext,useEffect} from 'react';
+import {FirebaseAuthContext} from '../../hooks/useFirebaseAuth';
+import {loadSearchVessel,saveSearchVessel,type SearchVesselPreference} from '../../services/searchSettingPreferences';
 import {SearchGpsDock} from './SearchGpsDock';
 import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
 import type {SearchAreaController} from '../../services/searchAreaState';
@@ -10,6 +12,12 @@ const button='touch-manipulation select-none min-h-11 shrink-0 whitespace-nowrap
 export function SearchGpsControls({gps,controller,library,mobActive=false,uiVisible=true,onPerformedRecord}:{gps:SearchGpsRecorder;controller:SearchAreaController;library:SearchPlanLibrary;mobActive?:boolean;uiVisible?:boolean;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
  const state=useSyncExternalStore(gps.subscribe,gps.getSnapshot),track=useSyncExternalStore(controller.subscribeTrack,controller.getTrack),s=state.session;
  const area=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
+ const auth=useContext(FirebaseAuthContext),uid=auth?.status==='ready'?auth.user?.uid:null;
+ const planId=area.draft?.id??area.confirmed?.id;
+ const compared=state.comparison?.plan.id===planId&&state.comparison.selected.length===1?state.comparison.rows.find(row=>row.id===state.comparison?.selected[0]):null;
+ const linked=[state.session,state.viewed,state.recovery,compared].find(row=>row&&row.planId===planId),linkedId=linked?.id,linkedVessel=linked?.vessel;
+ const sessionStatus=state.session?.status;
+ useEffect(()=>{gps.setNextVessel(loadSearchVessel(uid,linkedVessel));},[gps,uid,planId,linkedId,linkedVessel,sessionStatus]);
  const [starting,setStarting]=useState(false),[error,setError]=useState(''),startingLock=useRef(false),finishing=useRef(false);
  const start=async()=>{if(startingLock.current)return;startingLock.current=true;setStarting(true);setError('');try{if(!navigator.geolocation?.watchPosition)throw Error('이 기기에서 위치 서비스를 사용할 수 없습니다.');try{if(navigator.permissions&&(await navigator.permissions.query({name:'geolocation'})).state==='denied')throw Error('위치 권한이 거부됐습니다. 브라우저 설정에서 허용하세요.');}catch(e){if(e instanceof Error&&e.message.includes('거부'))throw e;}const record=await library.ensureForRecording();if(record)await gps.start(record);}catch(e){setError(e instanceof Error?e.message:'기록을 시작하지 못했습니다.');}finally{startingLock.current=false;setStarting(false);}};
  const finish=async()=>{if(finishing.current||gps.getSnapshot().busy)return;finishing.current=true;const id=gps.getSnapshot().session?.id;try{cancelSearchConfirmation();if(await confirmSearchAction('GPS 항적 기록을 종료하고 저장할까요?','종료하고 저장','계속 기록')){if(gps.getSnapshot().session?.id===id)await gps.finish();}}finally{finishing.current=false;}};
@@ -19,7 +27,7 @@ export function SearchGpsControls({gps,controller,library,mobActive=false,uiVisi
   {s&&track.status==='ready'&&s.planId!==track.plan.id&&<p className="text-xs text-amber-800">다른 계획에 연결된 GPS 회차입니다.</p>}
   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
   {s&&<p role="status" className={'min-w-0 text-[11px] font-bold tabular-nums '+(s.status==='completed'?'basis-full':'flex-1 basis-24')}>{s.status==='recording'?'기록 중':s.status==='completed'?'기록 종료':'일시정지'} · {gpsDurationLabel(elapsed)} · {s.distanceNm.toFixed(2)} NM</p>}
-  {(!s||s.status==='completed')&&!state.recovery&&<label className="flex min-h-11 min-w-0 flex-1 items-center gap-1 text-xs">선박<select aria-label="GPS 기록 선박" value={state.nextVessel??''} disabled={starting||state.busy||mobActive} onChange={e=>gps.setNextVessel(e.target.value as ''|'101'|'103')} className="h-11 min-w-0 flex-1 rounded-xl border border-sky-200 bg-white px-2 text-base"><option value="">선박 미지정</option><option value="101">101호</option><option value="103">103호</option></select></label>}
+  {(!s||s.status==='completed')&&!state.recovery&&<label className="flex min-h-11 min-w-0 flex-1 items-center gap-1 text-xs">선박<select aria-label="GPS 기록 선박" value={state.nextVessel??''} disabled={starting||state.busy||mobActive} onChange={e=>{const value=e.target.value as SearchVesselPreference;gps.setNextVessel(value);saveSearchVessel(uid,value);}} className="h-11 min-w-0 flex-1 rounded-xl border border-sky-200 bg-white px-2 text-base"><option value="">선박 미지정</option><option value="101">101호</option><option value="103">103호</option></select></label>}
    {(!s||s.status==='completed')&&!state.recovery&&<button type="button" className={button} disabled={starting||state.busy||mobActive||track.status!=='ready'||area.editing||!!state.error} onClick={()=>void start()}>항적 기록 시작</button>}
    {s?.status==='recording'&&<button type="button" className={button} disabled={state.busy} onClick={()=>gps.pause()}>일시정지</button>}
    {s&&(s.status==='paused'||s.status==='interrupted')&&<button type="button" className={button} disabled={state.busy||mobActive} onClick={()=>void gps.resume()}>기록 재개</button>}

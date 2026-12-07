@@ -675,7 +675,7 @@ export function KakaoMapCanvas({
       unproject:p=>{const point=map.getProjection().coordsFromContainerPoint(new kakaoMaps.Point(p.x,p.y));return{lat:point.getLat(),lng:point.getLng()};},
       subscribe:draw=>{const events=['bounds_changed','zoom_changed','idle'];events.forEach(name=>kakaoMaps.event.addListener(map,name,draw));return()=>events.forEach(name=>kakaoMaps.event.removeListener(map,name,draw));},
       lock:()=>{const draggable=map.getDraggable(),zoomable=map.getZoomable();map.setDraggable(false);map.setZoomable(false);return()=>{map.setDraggable(draggable);map.setZoomable(zoomable);};},
-      fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.setBounds(bounds,210,48,Math.min(window.innerHeight*.6,Math.max(190,Math.ceil(window.innerHeight*.35)+44)+dock),38);},
+      fit:plan=>{map.relayout();const bounds=new kakaoMaps.LatLngBounds();plan.corners.forEach(p=>bounds.extend(new kakaoMaps.LatLng(p.lat,p.lng)));const dock=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--search-gps-dock-height'))||0;map.setBounds(bounds,210,48,Math.min(window.innerHeight*.6,Math.max(dock+60,window.innerHeight-(document.querySelector<HTMLElement>('[aria-label="수색구역 설정"]')?.getBoundingClientRect().top||window.innerHeight)+12)),38);},
     };
     setSearchAdapter(adapter);
   },[kakaoMaps,searchArea,!!performedEditor,historyGpsTracks.length>0,!!sharedSearchPreview]);
