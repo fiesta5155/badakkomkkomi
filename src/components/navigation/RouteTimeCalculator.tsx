@@ -306,7 +306,7 @@ export function RouteTimeCalculator({
       return (
         <section
           aria-label="바닷길 직선거리 시간계산"
-          className="knps-hud-surface bada-hud-panel pointer-events-auto mx-auto w-full max-w-xl rounded-2xl border border-[#00a79d]/60 px-3 py-3 text-[#003360]"
+          className="bada-hud-panel pointer-events-auto mx-auto w-full max-w-xl rounded-xl border border-sky-200 bg-white px-3 py-2 text-[#003360]"
           style={{ boxShadow: '0 2px 8px rgba(0, 51, 96, 0.08)' }}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
@@ -326,48 +326,17 @@ export function RouteTimeCalculator({
     const speedPosition = Math.max(0, Math.min(100, ((speedKnots - 5) / 30) * 100));
     return (
       <section
-        className={`knps-hud-surface bada-banner-border bada-hud-panel pointer-events-auto relative mx-auto flex max-h-[min(70dvh,calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] w-full flex-col overflow-hidden rounded-2xl border-2 bg-white/96 text-[#003360] shadow-2xl backdrop-blur-md ${freeDrawStage === 'summary' ? 'max-w-xl p-3' : 'max-w-[720px] p-3 sm:p-4'}`}
+        className={`bada-hud-panel pointer-events-auto relative mx-auto flex max-h-[min(70dvh,calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] w-full flex-col overflow-hidden rounded-xl border border-sky-200 bg-white text-[#003360] shadow-sm ${freeDrawStage === 'summary' ? 'max-w-xl p-3' : 'max-w-[720px] px-3 py-2'}`}
         aria-label="바닷길 직선거리 시간계산"
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
       >
-        <div aria-hidden="true" className="knps-tricolor-bar pointer-events-none absolute inset-x-0 top-0 h-1" />
         <div className="flex items-center justify-between gap-2">
-          <strong className={`text-sky-700 ${freeDrawStage === 'summary' ? 'text-xs font-bold' : 'text-base font-black'}`}>직선거리 기준 예상 소요시간</strong>
-          {freeDrawStage !== 'summary' && <button
-            type="button"
-            onClick={() => setSheetStage(isExpanded ? 'compact' : 'full')}
-            aria-expanded={isExpanded}
-            className={`flex min-h-9 min-w-16 items-center justify-center rounded-lg border border-sky-300 bg-sky-50 px-2 text-xs font-bold text-[#003360] active:scale-95 ${isExpanded ? 'sm:min-h-10 sm:min-w-24 sm:border-sky-400 sm:text-sm' : ''}`}
-          >
-            {isExpanded ? '접기 ▲' : '열기 ▼'}
-          </button>}
+          <div className="min-w-0 flex-1"><strong className="block text-[10px] leading-4 font-medium text-slate-500">직선거리 기준 예상 소요시간</strong><strong className="block text-2xl leading-7 font-bold tabular-nums">{timeFormatted}</strong><p className="text-[11px] leading-4 tabular-nums text-slate-600">{distanceSummary} · {speedKnots} kn</p></div>
+          <div className="flex shrink-0 items-center gap-1"><button type="button" aria-label="되돌리기" title="되돌리기" onClick={()=>onRemoveWaypoint(waypoints[waypoints.length-1].id)} className="flex h-11 w-11 items-center justify-center rounded-lg text-[#003360] active:bg-sky-50"><Undo2 size={18} aria-hidden="true"/></button><button type="button" aria-label="초기화" title="초기화" onClick={onResetRoute} className="flex h-11 w-11 items-center justify-center rounded-lg text-rose-700 active:bg-rose-50"><Trash2 size={18} aria-hidden="true"/></button><button type="button" onClick={()=>setSheetStage(isExpanded?'compact':'full')} aria-expanded={isExpanded} aria-label={isExpanded?'계산기 패널 접기':'계산기 패널 펼치기'} className="flex h-11 w-11 items-center justify-center rounded-lg text-[11px] font-bold text-[#003360] active:bg-sky-50">{isExpanded?'접기 ▴':'열기 ▾'}</button></div>
         </div>
-        {freeDrawStage !== 'summary' && <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 rounded-xl border border-sky-200 bg-[#f0f9ff] px-2 py-1.5 sm:mt-2 sm:px-3 sm:py-2">
-          <div className="flex min-w-0 items-center gap-1 whitespace-nowrap">
-            <Clock className="h-4 w-4 shrink-0 text-[#003360] sm:h-6 sm:w-6" aria-hidden="true" />
-            <strong className="text-[23px] leading-none font-black tabular-nums text-[#003360] sm:text-3xl">{timeFormatted}</strong>
-          </div>
-          <span className="hidden h-7 border-l border-slate-300 sm:block" aria-hidden="true" />
-          <div className="flex items-center gap-1 whitespace-nowrap text-[10px] font-black tabular-nums sm:text-xs">
-            <MapPin className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-            {distanceSummary}
-          </div>
-          <div className="flex items-center gap-1 whitespace-nowrap text-[10px] font-black tabular-nums sm:text-xs">
-            <Gauge className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-            {speedKnots} kn
-          </div>
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => onRemoveWaypoint(waypoints[waypoints.length - 1].id)} className="flex min-h-9 items-center gap-0.5 rounded-lg border border-amber-500 bg-amber-50 px-1.5 text-[10px] font-bold whitespace-nowrap text-amber-900 sm:px-2 sm:text-xs">
-              <Undo2 className="h-3 w-3 sm:h-4 sm:w-4" aria-hidden="true" />되돌리기
-            </button>
-            <button type="button" onClick={onResetRoute} className="flex min-h-9 items-center gap-0.5 rounded-lg border border-rose-400 bg-rose-50 px-1.5 text-[10px] font-bold whitespace-nowrap text-rose-900 sm:px-2 sm:text-xs">
-              <Trash2 className="h-3 w-3 sm:h-4 sm:w-4" aria-hidden="true" />초기화
-            </button>
-          </div>
-        </div>}
         {freeDrawStage === 'summary' && <p className="mt-1 text-[11px] font-bold text-slate-600">지도를 눌러 첫 번째 지점을 선택하세요.</p>}
-        {freeDrawStage === 'compact' && <div className="mt-1.5 flex min-w-0 items-start gap-2 rounded-xl border border-sky-200 bg-[#f0f9ff] px-2 py-1.5 sm:mt-2">
+        {freeDrawStage === 'compact' && <div className="mt-1.5 flex min-w-0 items-start gap-2 border-t border-sky-100 px-2 py-1.5 sm:mt-2">
           <strong className="shrink-0 text-[11px] leading-4 text-sky-700">이동경로</strong>
           {islandLoadState.status === 'error' ? (
             <div className="min-w-0 flex-1 text-[11px] font-bold leading-4 text-rose-700" role="alert">
@@ -386,7 +355,7 @@ export function RouteTimeCalculator({
         </div>}
         {isExpanded && (
           <div className="bada-contained-scroll-region mt-2 min-h-0 space-y-2 overflow-y-auto overscroll-contain" onTouchMove={(event) => event.stopPropagation()}>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-sky-200 bg-[#f0f9ff] px-3 py-2 text-xs font-bold sm:px-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-sky-100 px-1 py-2 text-xs font-bold sm:px-4">
               <strong className="shrink-0 text-[#003360]">선박 속력</strong>
               <div className="min-w-28 flex-1 px-6 pt-7">
                 <div className="relative">

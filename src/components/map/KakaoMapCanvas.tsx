@@ -1,3 +1,4 @@
+import {ROUTE_LINE_STYLE,createRouteLegLabelLayout,type RouteLegLabelElement} from '../../services/routeLegLabelService';
 import {SavedSearchFocus} from './SavedSearchFocus';
 import type {SavedSearchMapFocus} from '../../services/searchMapFocus';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
@@ -1240,64 +1241,11 @@ export function KakaoMapCanvas({
     const createdLegBadges: KakaoCustomOverlay[] = [];
     const createdWaypoints: KakaoCustomOverlay[] = [];
 
-    // 9-A. 구간(Leg)별 실제 해안선 우회 바닷길 곡선(Option A: leg.pathPositions, 3-Tier 고대비 케이싱)
-    routeLegs.forEach((leg, legIdx) => {
-      const isSelected = selectedLegIndex === legIdx;
-      const rawCoords =
-        leg.pathPositions && leg.pathPositions.length >= 2
-          ? leg.pathPositions
-          : ([
-              [leg.from.lat, leg.from.lng],
-              [leg.to.lat, leg.to.lng],
-            ] as [number, number][]);
-      const seaRoutePath = rawCoords.map(
-        ([lat, lng]) => new kakaoMaps.LatLng(lat, lng),
-      );
-      const mainColor = isSelected
-        ? '#34d399'
-        : leg.safetyLevel === 'danger'
-          ? '#f59e0b'
-          : '#00e5ff';
-
-      // Tier 1: 심해 다크 외곽 케이싱 (위성/지형 배경과 완벽 분리)
-      createdLines.push(
-        new kakaoMaps.Polyline({
-          map,
-          path: seaRoutePath,
-          strokeWeight: isSelected ? 11 : 8.5,
-          strokeColor: '#020617',
-          strokeOpacity: 0.88,
-          strokeStyle: 'solid',
-          zIndex: isSelected ? 310 : 280,
-        }),
-      );
-
-      // Tier 2: 안전등급 / 선택 상태 메인 코어 라인
-      createdLines.push(
-        new kakaoMaps.Polyline({
-          map,
-          path: seaRoutePath,
-          strokeWeight: isSelected ? 6.5 : 4.8,
-          strokeColor: mainColor,
-          strokeOpacity: 0.96,
-          strokeStyle: 'solid',
-          zIndex: isSelected ? 315 : 285,
-        }),
-      );
-
-      // Tier 3: 내부 방향성 점선 하이라이트 코어
-      createdLines.push(
-        new kakaoMaps.Polyline({
-          map,
-          path: seaRoutePath,
-          strokeWeight: isSelected ? 2.2 : 1.6,
-          strokeColor: isSelected ? '#ecfdf5' : '#e0f2fe',
-          strokeOpacity: 0.9,
-          strokeStyle: 'shortdash',
-          zIndex: isSelected ? 320 : 290,
-        }),
-      );
+    // Uniform straight-route presentation, independent of land crossings and selection.
+    routeLegs.forEach(leg=>{const coordinates=leg.pathPositions&&leg.pathPositions.length>=2?leg.pathPositions:[[leg.from.lat,leg.from.lng],[leg.to.lat,leg.to.lng]],path=coordinates.map(([lat,lng])=>new kakaoMaps.LatLng(lat,lng));
+      createdLines.push(new kakaoMaps.Polyline({map,path,strokeWeight:ROUTE_LINE_STYLE.outlineWidth,strokeColor:ROUTE_LINE_STYLE.outline,strokeOpacity:ROUTE_LINE_STYLE.outlineOpacity,strokeStyle:'solid',zIndex:280}),new kakaoMaps.Polyline({map,path,strokeWeight:ROUTE_LINE_STYLE.width,strokeColor:ROUTE_LINE_STYLE.color,strokeOpacity:1,strokeStyle:'solid',zIndex:285}));
     });
+    const labelElements:RouteLegLabelElement[]=[];
 
     // 9-B. 실항로 곡선 50% 누적 거리 중점(leg.midLat, leg.midLng)에 소요시간·거리 배지 배치 (섬·내륙 겹침 원천 차단)
     if (showLegDurationOnMap || showLegDistanceOnMap) {
@@ -1339,9 +1287,12 @@ export function KakaoMapCanvas({
           zIndex: isSelected ? 460 : 420,
           clickable: Boolean(onSelectLeg),
         });
-        createdLegBadges.push(badgeOverlay);
+        createdLegBadges.push(badgeOverlay);labelElements.push({id:leg.id,from:leg.from,to:leg.to,center:{lat:badgeLat,lng:badgeLng},element:el,priority:isSelected});
       });
     }
+
+    const labelLayout=createRouteLegLabelLayout(labelElements,point=>map.getProjection().containerPointFromCoords(new kakaoMaps.LatLng(point.lat,point.lng)),container);
+    for(const event of ['idle','zoom_changed','dragend'])kakaoMaps.event.addListener(map,event,labelLayout.update);
 
     // 9-C. 출발·경유·도착지 마커 (60fps 포인터 캡처 드래그 이동 + [✕] 즉시 취소 + 왕복 도착지 선택 지원)
     routeWaypoints.forEach((wp, idx) => {
@@ -1386,6 +1337,7 @@ export function KakaoMapCanvas({
     waypointOverlaysRef.current = createdWaypoints;
 
     return () => {
+      for(const event of ['idle','zoom_changed','dragend'])kakaoMaps.event.removeListener(map,event,labelLayout.update);labelLayout.destroy();
       createdLines.forEach((p) => p.setMap(null));
       createdLegBadges.forEach((o) => o.setMap(null));
       createdWaypoints.forEach((o) => o.setMap(null));

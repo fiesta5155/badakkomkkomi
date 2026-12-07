@@ -368,7 +368,7 @@ dialog.bada-modal-dialog::backdrop {
 .workspace-page-title img { width:20px; height:20px; object-fit:contain; }
 .workspace-page-title h1 { margin:0; font-size:11px; font-weight:800; white-space:nowrap; }
 .workspace-switch-button { --nav-accent:var(--knps-blue-primary); --nav-hover:#e0f2fe; border-color:var(--nav-accent); color:var(--nav-accent); font-size:11px; }
-.workspace-switch-button[data-target="notebook"] { --nav-accent:var(--npip-emerald); --nav-hover:#ecfdf5; }
+.workspace-switch-button[data-target="notebook"] { --nav-accent:var(--npip-emerald); --nav-hover:#ecfdf5; border-color:transparent; background:transparent; box-shadow:none; }
 .notebook-tool-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) 52px; gap:4px; width:100%; }
 .notebook-tool-grid [data-search-emergency-control] { width:100%; }
 .notebook-floating-panels { padding-inline-end:52px; }

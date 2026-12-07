@@ -302,29 +302,8 @@ export function buildRouteWaypointSpec(
   _orderIdx: number,
   _waypointId?: string,
 ): MarkerTemplateSpec {
-  const bg =
-    type === 'start' ? '#10b981' : type === 'waypoint' ? '#f59e0b' : '#ef4444';
-  const html = `
-    <div class="bada-draggable-overlay" title="드래그하여 정박지 위치 미세 조정" style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;">
-      <div style="
-        width: 18px;
-        height: 18px;
-        border-radius: 9999px;
-        background: ${bg};
-        border: 2px solid #ffffff;
-        box-shadow: 0 2px 7px rgba(0,0,0,0.75);
-      "></div>
-    </div>
-  `;
-  return {
-    html,
-    width: 24,
-    height: 24,
-    anchorX: 12,
-    anchorY: 12,
-    xAnchorRatio: 0.5,
-    yAnchorRatio: 0.5,
-  };
+  const color=type==='start'?'#4C9B87':type==='end'?'#C96969':'#E8E5D5',size=type==='waypoint'?8:12;
+  return {html:'<div class="bada-draggable-overlay" style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none"><span data-route-waypoint="'+type+'" style="box-sizing:border-box;width:'+size+'px;height:'+size+'px;border-radius:50%;background:'+color+';border:1px solid rgba(31,41,55,.25)"></span></div>',width:44,height:44,anchorX:22,anchorY:22,xAnchorRatio:.5,yAnchorRatio:.5};
 }
 
 /**
@@ -367,78 +346,10 @@ export function buildRouteLegBadgeSpec(
     };
   }
 
-  const isSelected = Boolean(options?.isSelected);
-  const safetyLevel = options?.safetyLevel ?? 'safe';
-  const legIndexAttr =
-    typeof options?.legIndex === 'number'
-      ? `data-select-leg-index="${options.legIndex}"`
-      : '';
-
-  const borderColor = isSelected
-    ? '#34d399'
-    : safetyLevel === 'danger'
-      ? '#f59e0b'
-      : safetyLevel === 'caution'
-        ? '#38bdf8'
-        : '#22d3ee';
-  const boxShadow = isSelected
-    ? '0 0 0 2px rgba(52, 211, 153, 0.35), 0 4px 12px rgba(0,0,0,0.85)'
-    : '0 3px 10px rgba(0,0,0,0.78)';
-
-  const durationHtml = labelParts.durationText
-    ? `<span style="color: ${isSelected ? '#6ee7b7' : '#fbbf24'}; font-size: 12px;">약 ${escapeHtml(labelParts.durationText)}</span>`
-    : '';
-  const separatorHtml =
-    labelParts.durationText && labelParts.distanceText
-      ? `<span style="color: #64748b;">·</span>`
-      : '';
-  const distanceHtml = labelParts.distanceText
-    ? `<span style="color: #e0f2fe;">${escapeHtml(labelParts.distanceText)}</span>`
-    : '';
-
-  const html = `
-    <div style="
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: auto;
-    ">
-      <button
-        type="button"
-        ${legIndexAttr}
-        title="${escapeHtml(labelParts.combinedText)}"
-        style="
-          display: inline-flex;
-          align-items: center;
-          gap: 5px;
-          padding: 4px 10px;
-          border-radius: 9999px;
-          background: rgba(2, 6, 23, 0.94);
-          border: ${isSelected ? '2.5px' : '2px'} solid ${borderColor};
-          color: #f8fafc;
-          font-size: 11px;
-          font-weight: 900;
-          font-variant-numeric: tabular-nums;
-          white-space: nowrap;
-          box-shadow: ${boxShadow};
-          cursor: pointer;
-        "
-      >
-        ${durationHtml}
-        ${separatorHtml}
-        ${distanceHtml}
-      </button>
-    </div>
-  `;
-  return {
-    html,
-    width: 124,
-    height: 28,
-    anchorX: 62,
-    anchorY: 14,
-    xAnchorRatio: 0.5,
-    yAnchorRatio: 0.5,
-  };
+  const isSelected=Boolean(options?.isSelected),distance=labelParts.distanceText?.replace(/(NM|km)$/,' $1'),full=[labelParts.durationText,distance].filter(Boolean).join(' · '),compact=labelParts.durationText??distance??'';
+  const attr=typeof options?.legIndex==='number'?'data-select-leg-index="'+options.legIndex+'"':'';
+  const html='<div data-route-leg-label style="position:absolute;transform:translate(-50%,-50%);visibility:hidden;pointer-events:auto;white-space:nowrap"><button type="button" '+attr+' aria-pressed="'+isSelected+'" aria-label="'+escapeHtml(full)+'" style="position:relative;display:block;min-height:22px;padding:0;border:0;border-radius:4px;background:rgba(232,229,213,.9);color:#003360;font:normal '+(isSelected?'700':'500')+' 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer"><span data-route-label-full style="display:inline-block;padding:3px 5px">'+escapeHtml(full)+'</span><span data-route-label-compact style="position:absolute;left:0;top:0;visibility:hidden;display:inline-block;padding:3px 5px">'+escapeHtml(compact)+'</span></button></div>';
+  return {html,width:0,height:0,anchorX:0,anchorY:0,xAnchorRatio:0,yAnchorRatio:0};
 }
 
 /**

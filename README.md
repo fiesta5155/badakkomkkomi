@@ -484,3 +484,6 @@ A→B→C→D는 기존 시계방향 순서를 따른다. 임의 정렬·좌표 
 - [src/components/notebook/SearchExportPanel.tsx](src/components/notebook/SearchExportPanel.tsx): 계획·수색이력·MOB 통합 선별 반출
 - [src/tests/mobRecordExport.test.ts](src/tests/mobRecordExport.test.ts): 좌표·보존·격리·선별 반출 계약
 - [src/tests/mobFocusExport.browser.mjs](src/tests/mobFocusExport.browser.mjs): 두 지도 어댑터의 MOB 집중모드·좌표 수정·복원·ZIP 다운로드 검증
+
+구간 거리·시간 라벨은 [routeLegLabelService.ts](src/services/routeLegLabelService.ts)의 화면상 길이·충돌·히스테리시스 기준을 두 지도에서 재사용한다. [표시 계약 테스트](src/tests/routePresentation.test.ts)는 기존 거리·시간 계산 및 이동경로·섬 명칭 표시와 분리한다.
+[모바일·PC 지도 UI 검증](src/tests/routePresentation.browser.mjs)은 구간 라벨 전환·표시 OFF·지점 드래그·초기화·화면 전환을 확인한다.

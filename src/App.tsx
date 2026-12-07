@@ -1552,10 +1552,10 @@ export function App() {
             <button
               type="button"
               onClick={() => replaceNavPanel('route')}
-              className={`flex h-8 items-center justify-center gap-1 rounded-xl border-2 px-2 text-[11px] font-black tabular-nums transition active:scale-95 sm:h-9 sm:text-xs ${
+              className={`flex h-8 items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-black tabular-nums transition active:scale-95 sm:h-9 sm:text-xs ${
                 navSubTab === 'route'
-                  ? 'border-[#0284c7] bg-[#003360] text-white shadow-md'
-                  : 'border-sky-300 bg-white/96 text-[#003360] shadow-sm hover:border-[#0284c7]'
+                  ? 'border-sky-300 bg-sky-100 text-[#003360]'
+                  : 'border-sky-200 bg-white text-[#003360] hover:bg-sky-50'
               }`}
             >
               <Navigation className="hidden h-3.5 w-3.5 shrink-0 sm:inline" aria-hidden="true" />
@@ -1563,35 +1563,25 @@ export function App() {
               <span
                 className={`rounded px-1.5 py-0.2 text-[10px] font-extrabold ${
                   navSubTab === 'route'
-                    ? 'bg-sky-400/25 text-sky-100'
-                    : 'bg-sky-100 text-sky-900'
+                    ? 'text-[#003360]'
+                    : 'text-slate-600'
                 }`}
               >
-                {Math.round(routeCalculation.totalDurationMinutes)}분 · {routeCalculation.totalDistanceKm.toFixed(1)}km
+                {Math.round(routeCalculation.totalDurationMinutes)}분
               </span>
             </button>
             <button
               type="button"
               onClick={() => replaceNavPanel('weather')}
-              className={`flex h-8 items-center justify-center gap-1 rounded-xl border-2 px-2 text-[11px] font-black tabular-nums transition active:scale-95 sm:h-9 sm:text-xs ${
+              className={`flex h-8 items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-black tabular-nums transition active:scale-95 sm:h-9 sm:text-xs ${
                 navSubTab === 'weather'
-                  ? 'border-[#00a79d] bg-[#00846c] text-white shadow-md'
-                  : 'border-sky-300 bg-white/96 text-[#003360] shadow-sm hover:border-[#00a79d]'
+                  ? 'border-sky-300 bg-sky-100 text-[#003360]'
+                  : 'border-sky-200 bg-white text-[#003360] hover:bg-sky-50'
               }`}
             >
               <Waves className="hidden h-3.5 w-3.5 shrink-0 sm:inline" aria-hidden="true" />
               <span>날씨콕콕</span>
-              <span
-                className={`rounded px-1.5 py-0.2 text-[10px] font-extrabold ${
-                  marineWeather.current?.grade === 'bad'
-                    ? 'bg-[#DC2626] text-white'
-                    : marineWeather.current?.grade === 'moderate'
-                      ? 'bg-[#D97706] text-slate-950'
-                      : marineWeather.current?.grade === 'good'
-                        ? 'bg-[#16A34A] text-white'
-                        : 'bg-slate-200 text-slate-800'
-                }`}
-              >
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#003360]"><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{backgroundColor:marineWeather.current?.grade==='bad'?'#DC2626':marineWeather.current?.grade==='moderate'?'#D97706':marineWeather.current?.grade==='good'?'#16A34A':'#94a3b8'}}/>
                 {marineWeather.current?.grade === 'bad'
                   ? '나쁨'
                   : marineWeather.current?.grade === 'moderate'

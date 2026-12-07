@@ -1,3 +1,4 @@
+import {ROUTE_LINE_STYLE,createRouteLegLabelLayout} from '../../services/routeLegLabelService';
 import {SavedSearchFocus} from './SavedSearchFocus';
 import type {SavedSearchMapFocus} from '../../services/searchMapFocus';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
@@ -243,6 +244,15 @@ function getRouteLegBadgeIcon(
       iconAnchor: [spec.anchorX, spec.anchorY],
     });
   });
+}
+
+function RouteLegLabels({legs,selected,onSelect,duration,distance,unit}:{legs:RouteLeg[];selected:number|null;onSelect?: (index:number|null)=>void;duration:boolean;distance:boolean;unit:'NM'|'km'}){
+ const map=useMap();
+ useEffect(()=>{if(!duration&&!distance)return;
+  const markers:L.Marker[]=[],rows=legs.map((leg,index)=>{const center={lat:Number.isFinite(leg.midLat)?leg.midLat:(leg.from.lat+leg.to.lat)/2,lng:Number.isFinite(leg.midLng)?leg.midLng:(leg.from.lng+leg.to.lng)/2},marker=L.marker([center.lat,center.lng],{icon:getRouteLegBadgeIcon(leg.durationMinutes,leg.distanceNm,leg.bearingDeg,leg.cardinal,index,leg.safetyLevel??'safe',selected===index,duration,distance,unit),interactive:!!onSelect,zIndexOffset:selected===index?460:420}).addTo(map);marker.on('click',event=>{event.originalEvent?.stopPropagation();onSelect?.(selected===index?null:index);});markers.push(marker);return{id:leg.id,from:leg.from,to:leg.to,center,element:marker.getElement()!.querySelector<HTMLElement>('[data-route-leg-label]')!,priority:selected===index};});
+  const layout=createRouteLegLabelLayout(rows,point=>map.latLngToContainerPoint([point.lat,point.lng]),map.getContainer());map.on('moveend zoomend resize',layout.update);
+  return()=>{map.off('moveend zoomend resize',layout.update);layout.destroy();markers.forEach(marker=>marker.remove());};
+ },[map,legs,selected,onSelect,duration,distance,unit]);return null;
 }
 
 function getWeatherPinIcon(
@@ -781,94 +791,8 @@ export function LegacyLeafletCanvas({
                 );
               })}
 
-          {/* 구간별 실제 해안선 우회 바닷길 곡선(Option A: leg.pathPositions, 3-Tier 고대비 케이싱) */}
-          {routeLegs.map((leg, legIdx) => {
-            const pts: [number, number][] =
-              leg.pathPositions && leg.pathPositions.length >= 2
-                ? leg.pathPositions
-                : [
-                    [leg.from.lat, leg.from.lng],
-                    [leg.to.lat, leg.to.lng],
-                  ];
-            const isSelected = selectedLegIndex === legIdx;
-            const mainColor = isSelected
-              ? '#34d399'
-              : leg.safetyLevel === 'danger'
-                ? '#f59e0b'
-                : '#00e5ff';
-
-            return (
-              <span key={`leg-poly-group-${leg.id}`}>
-                <Polyline
-                  positions={pts}
-                  pathOptions={{
-                    color: '#020617',
-                    weight: isSelected ? 11 : 8.5,
-                    opacity: 0.88,
-                  }}
-                />
-                <Polyline
-                  positions={pts}
-                  pathOptions={{
-                    color: mainColor,
-                    weight: isSelected ? 6.5 : 4.8,
-                    opacity: 0.96,
-                  }}
-                />
-                <Polyline
-                  positions={pts}
-                  pathOptions={{
-                    color: isSelected ? '#ecfdf5' : '#e0f2fe',
-                    weight: isSelected ? 2.2 : 1.6,
-                    dashArray: '8 6',
-                    opacity: 0.9,
-                  }}
-                />
-              </span>
-            );
-          })}
-
-          {/* 실항로 곡선 50% 중점(leg.midLat, leg.midLng) 소요시간·해리 배지 */}
-          {(showLegDurationOnMap || showLegDistanceOnMap) &&
-            routeLegs.map((leg, legIdx) => {
-              const isSelected = selectedLegIndex === legIdx;
-              const badgeLat = Number.isFinite(leg.midLat)
-                ? leg.midLat
-                : (leg.from.lat + leg.to.lat) / 2;
-              const badgeLng = Number.isFinite(leg.midLng)
-                ? leg.midLng
-                : (leg.from.lng + leg.to.lng) / 2;
-              return (
-                <Marker
-                  key={`leg-badge-${leg.id}`}
-                  position={[badgeLat, badgeLng]}
-                  icon={getRouteLegBadgeIcon(
-                    leg.durationMinutes,
-                    leg.distanceNm,
-                    leg.bearingDeg,
-                    leg.cardinal,
-                    legIdx,
-                    leg.safetyLevel ?? 'safe',
-                    isSelected,
-                    showLegDurationOnMap,
-                    showLegDistanceOnMap,
-                    routeDistanceUnit,
-                  )}
-                  interactive={Boolean(onSelectLeg)}
-                  zIndexOffset={isSelected ? 460 : 420}
-                  eventHandlers={
-                    onSelectLeg
-                      ? {
-                          click: (e) => {
-                            e.originalEvent?.stopPropagation();
-                            onSelectLeg(isSelected ? null : legIdx);
-                          },
-                        }
-                      : undefined
-                  }
-                />
-              );
-            })}
+          {routeLegs.map(leg=>{const points:[number,number][]=leg.pathPositions&&leg.pathPositions.length>=2?leg.pathPositions:[[leg.from.lat,leg.from.lng],[leg.to.lat,leg.to.lng]];return <span key={'leg-poly-group-'+leg.id}><Polyline positions={points} pathOptions={{color:ROUTE_LINE_STYLE.outline,weight:ROUTE_LINE_STYLE.outlineWidth,opacity:ROUTE_LINE_STYLE.outlineOpacity,lineCap:'round',interactive:false}}/><Polyline positions={points} pathOptions={{color:ROUTE_LINE_STYLE.color,weight:ROUTE_LINE_STYLE.width,opacity:1,lineCap:'round',interactive:false}}/></span>;})}
+          <RouteLegLabels legs={routeLegs} selected={selectedLegIndex} onSelect={onSelectLeg} duration={showLegDurationOnMap} distance={showLegDistanceOnMap} unit={routeDistanceUnit}/>
 
           {routeWaypoints.map((wp, idx) => (
             <Marker
