@@ -5,8 +5,10 @@ import { getRouteLegLabelParts } from '../../services/routeLegLabelService.ts';
 import { ROCK_STATES, type RockMapPoint } from '../../services/rockDockingModel.ts';
 
 export function buildMobMarkerSpec(_temporary=false): MarkerTemplateSpec {
- return {width:44,height:62,anchorX:22,anchorY:60,xAnchorRatio:.5,yAnchorRatio:60/62,
- html:'<div data-mob-marker="confirmed" role="button" tabindex="0" aria-label="MOB 사고 추정 위치 상세" style="width:44px;height:62px;cursor:pointer"><span style="display:block;text-align:center;color:#fff;background:#7f1d1d;border-radius:4px;font:bold 10px sans-serif;line-height:14px">MOB</span><svg aria-hidden="true" viewBox="0 0 44 48" width="44" height="48"><path d="M22 46C18 39 3 29 3 21a19 19 0 1 1 38 0c0 8-15 18-19 25Z" fill="#dc2626" stroke="white" stroke-width="2"/><circle cx="22" cy="21" r="11" fill="none" stroke="white" stroke-width="4"/><path d="m14 13 5 5m6 6 5 5m0-16-5 5m-6 6-5 5" fill="none" stroke="#dc2626" stroke-width="2"/></svg></div>'};
+ // Exact Lucide LifeBuoy geometry, shared visually with the existing MOB banner icon.
+ const buoy='<circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24m5.66 0 4.24-4.24m-4.24 9.9 4.24 4.24m-9.9-4.24-4.24 4.24"/><circle cx="12" cy="12" r="4"/>';
+ return {width:44,height:44,anchorX:22,anchorY:22,xAnchorRatio:.5,yAnchorRatio:.5,
+ html:'<div data-mob-marker="confirmed" role="button" tabindex="0" aria-label="MOB 사고 추정 위치 상세" style="position:relative;width:44px;height:44px;cursor:pointer"><span style="position:absolute;top:-9px;left:0;width:44px;text-align:center;color:white;font:bold 10px/12px sans-serif;-webkit-text-stroke:2px #7f1d1d;paint-order:stroke fill">MOB</span><svg aria-hidden="true" viewBox="0 0 24 24" width="30" height="30" style="position:absolute;left:7px;top:7px" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="white" stroke-width="4">'+buoy+'</g><g stroke="#dc2626" stroke-width="2">'+buoy+'</g></svg></div>'};
 }
 
 export interface MarkerTemplateSpec {

@@ -1,3 +1,4 @@
+import {buildMobMarkerSpec} from '../components/map/mapMarkerTemplates.ts';
 import {prepareSharedSearch,sharedSearchId} from '../services/sharedSearchHistoryModel.ts';
 import test from 'node:test';import assert from 'node:assert/strict';import {unzipSync,strFromU8} from 'fflate';
 import {createMobSupport} from '../services/mobSupport.ts';
@@ -49,3 +50,5 @@ test('a public GPS snapshot exports geometry only and never draws in a coinciden
  c.entries.push({key:'shared:'+shared.id,kind:'shared-plan',value:shared,group:'수색이력',title:'공용 GPS 공유본',date:new Date(at).toISOString(),storage:'공용'});
  const result=selectedSearchExport(new Set(['shared:'+shared.id]),c);assert.equal(result.counts.sessions,0);assert.equal(result.counts.plans,0);assert.deepEqual(Object.keys(result.files),['수색이력.geojson']);
 });
+
+test('MOB buoy marker uses a centered 44px target and the same unfilled LifeBuoy silhouette',()=>{const marker=buildMobMarkerSpec();assert.equal(marker.width,44);assert.equal(marker.height,44);assert.equal(marker.anchorX,22);assert.equal(marker.anchorY,22);assert.equal(marker.xAnchorRatio,.5);assert.equal(marker.yAnchorRatio,.5);assert.match(marker.html,/width="30" height="30"/);assert.match(marker.html,/fill="none"/);assert.match(marker.html,/stroke="white"/);assert.match(marker.html,/cx="12" cy="12" r="4"/);assert.ok(!marker.html.includes('background:'));});

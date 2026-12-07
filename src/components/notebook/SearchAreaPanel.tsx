@@ -44,7 +44,7 @@ function SearchCoordinates({controller,memory,onMemoryChange,onReset}:{controlle
     {onReset&&<button type="button" className={button+' ml-2 mt-1'} disabled={dragging} onClick={onReset}>다시 지정</button>}
   </details>;
 }
-export function SearchAreaPanel({onExport,onMobHistory,onRefreshHistory,controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{onExport?:(key?:string)=>void;onMobHistory?:()=>void;onRefreshHistory?:()=>void;controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
+export function SearchAreaPanel({mobReference,onExport,onMobHistory,onRefreshHistory,controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{mobReference?:{lat:number;lng:number}|null;onExport?:(key?:string)=>void;onMobHistory?:()=>void;onRefreshHistory?:()=>void;controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dragging=useSyncExternalStore(controller.subscribePreview,controller.isPreviewing);
   const library=useSearchPlanLibrary(controller,!hidden,gps,onActivateRecord);
@@ -81,6 +81,7 @@ export function SearchAreaPanel({onExport,onMobHistory,onRefreshHistory,controll
       <div className="py-1">
       <button type="button" className={button} onClick={controller.openMenu}>{(state.method??plan?.method)==='parallel'?'평행선 수색':'확대사각형 수색'} ▾</button>
       {state.error&&<p role="alert" className="text-xs text-rose-700">{state.error}</p>}
+      {mobReference&&state.editing&&!state.draft&&<button type="button" className={button} onClick={()=>controller.select(mobReference.lat,mobReference.lng)}>MOB 위치</button>}
       <SearchTrackSettings controller={controller}/>
       <SearchCoordinates key={plan?.id??'empty'} controller={controller} memory={coordinateMemory} onMemoryChange={setCoordinateMemory} onReset={state.editing?()=>{setConfirmationError('');controller.reset();}:undefined}/>
       {confirmationError&&<p role="alert" className="text-xs text-rose-700">{confirmationError}</p>}

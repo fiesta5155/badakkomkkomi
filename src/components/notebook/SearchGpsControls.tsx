@@ -41,7 +41,7 @@ export function SearchGpsControls({gps,controller,library,mobActive=false,uiVisi
   {state.gpsError&&s?.status!=='completed'&&<p role="status" className="mt-1 text-xs text-amber-800">{state.gpsError}</p>}
   {s?.status==='completed'&&state.savedAt&&!state.error&&!state.busy&&<p className="mt-1 text-[10px] text-slate-600">기기에 저장했습니다.</p>}
   {state.busy&&<p role="status" className="text-xs">GPS 기록 저장 중…</p>}
-  {mobActive&&<p className="mt-1 text-xs">MOB 대응 중 · 기록 일시정지 · 종료 후 직접 재개</p>}
+  {mobActive&&<p className="mt-1 text-xs">MOB 위치 지정 중 · 기록 일시정지</p>}
  </SearchGpsDock>;
 }
 export function SearchGpsRecovery({gps,controller}:{gps:SearchGpsRecorder;controller:SearchAreaController}){const state=useSyncExternalStore(gps.subscribe,gps.getSnapshot);return (state.recovery||state.error)&&!state.session?<div className="rounded-xl border border-sky-200 bg-white p-2 text-xs">{state.recovery?'중단된 GPS 기록이 있습니다.':'GPS 기록을 읽지 못했습니다.'} {state.recovery&&<button type="button" className={button} disabled={state.busy} onClick={()=>void recoverGps(gps,controller)}>기록 복구</button>}{state.error&&<p role="alert">{state.error}</p>}</div>:null;}
