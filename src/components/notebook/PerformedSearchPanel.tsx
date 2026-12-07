@@ -1,3 +1,5 @@
+import {HistoryDisplayCheckbox,useHistoryDisplayList} from './SearchHistoryVisibility';
+import {performedDisplayKey} from '../../services/searchHistoryVisibility';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {SearchLibraryPresentation} from './SearchPlanLibraryPanel';
@@ -29,9 +31,6 @@ function PerformedInfoEditor({view,history,onCancel,onSaved}:{view:PerformedArea
   </form>
  </dialog>,document.body);
 }
-export function PerformedSearchFilters({filter,onFilter,source,onSource}:{history:PerformedSearch;filter:string;onFilter:(value:string)=>void;source:string;onSource:(value:string)=>void}){
- return <div className="history-inline-filters" role="group" aria-label="수색이력 필터"><select aria-label="수색이력 선박 필터" value={filter} onChange={e=>onFilter(e.target.value)} className="history-inline-select"><option value="all">전 선박</option><option value="101">101호</option><option value="103">103호</option><option value="unspecified">미지정</option></select><select aria-label="수색이력 출처 필터" value={source} onChange={e=>onSource(e.target.value)} className="history-inline-select"><option value="all">전 출처</option><option value="local">이 기기</option><option value="shared">공용</option></select></div>;
-}
 export function PerformedSearchNotices({history}:{history:PerformedSearch}){return <div className="text-[11px] text-[#003360]">{history.localError&&<p role="alert">{history.localError}</p>}{!!history.unreadable&&<p role="alert">읽지 못한 이 기기 기록 {history.unreadable}건 · 원본 보존</p>}{history.shared.loading&&<p role="status">공용 조회 중…</p>}{history.shared.error&&<p role="alert">공용: {history.shared.error}</p>}{history.shared.invalidCount>0&&<p role="status">공용 일부 기록 검증 실패</p>}{history.shared.stale&&history.shared.fetchedAt&&<p role="status">이전 공용 조회 자료 · {new Date(history.shared.fetchedAt).toLocaleString('ko-KR')}</p>}</div>;
 }
 export function PerformedEditorPanel({history,onCancel}:{history:PerformedSearch;onCancel:()=>void}){
@@ -54,11 +53,11 @@ export function PerformedHistoryPopup({views,history,onClose,onEdit}:{views:read
   <PerformedPopupBody key={(history.uid??'')+':'+view.key} view={view} history={history} onEdit={onEdit}/>
  </section>;
 }
-function PerformedPopupBody({view,history,onEdit}:{view:PerformedAreaView;history:PerformedSearch;onEdit:(v:PerformedAreaView)=>void}){
+export function PerformedPopupBody({view,history,onEdit}:{view:PerformedAreaView;history:PerformedSearch;onEdit:(v:PerformedAreaView)=>void}){
  const [basis,setBasis]=useState(view),[memo,setMemo]=useState(view.area.memo),[paths,setPaths]=useState<SearchCoordinate[][]>([]),[gpsError,setGpsError]=useState('');const owner=history.canEdit(view);const [info,setInfo]=useState<PerformedAreaView|null>(null);
  useEffect(()=>{if(memo===view.area.memo)setBasis(view);},[view.local?.revision,view.shared?.revision,view.area.memo,memo]);
  useEffect(()=>{let live=true;const l=view.local;setPaths([]);if(!l||l.authorUid!==history.uid||!l.sourceSessionId)return;void searchPlanRepository.getGps(l.sourceSessionId).then(s=>{if(live&&s.planId===l.sourcePlanId)setPaths(performedGpsPaths(s));}).catch(()=>{if(live)setGpsError('이 기기의 GPS 항적을 읽지 못했습니다.');});return()=>{live=false;};},[view.local?.id,view.local?.sourceSessionId,history.uid]);
- return <>{paths.length>0&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={history.tracks.some(t=>t.id===view.key)} onChange={e=>history.toggleGps(view.key,paths,e.target.checked)}/>GPS 항적 표시</label>}{gpsError&&<p role="alert">{gpsError}</p>}
+ return <><p className="py-1 text-slate-500">{view.shared?'공용':'기기 저장'}</p>{paths.length>0&&<label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={history.tracks.some(t=>t.id===view.key)} onChange={e=>history.toggleGps(view.key,paths,e.target.checked)}/>GPS 항적 표시</label>}{gpsError&&<p role="alert">{gpsError}</p>}
   {owner?<><label className="block">메모<textarea aria-label="수색이력 메모" maxLength={500} rows={2} value={memo} disabled={history.busy} onChange={e=>setMemo(e.target.value)} className="block w-full rounded border border-sky-200 p-1 text-base"/></label>{memo!==basis.area.memo&&<button type="button" className={button+' mt-1'} disabled={history.busy} onClick={()=>void history.save(infoTarget(basis,history.uid),{...infoTarget(basis,history.uid).area,memo})}>메모 저장</button>}<div className="mt-1 flex flex-wrap gap-2"><button type="button" className={button} disabled={history.busy} onClick={()=>setInfo(infoTarget(view,history.uid))}>정보 수정</button><button type="button" className={button} disabled={history.busy} onClick={()=>onEdit({...basis,area:{...basis.area,memo}})}>범위 수정</button><button type="button" className={button} aria-label="수색이력 삭제" disabled={history.busy} onClick={()=>void history.remove(basis)}><Trash2 size={15}/></button></div></>:view.area.memo&&<p className="whitespace-pre-wrap break-words py-1">{view.area.memo}</p>}
   {info&&history.canEdit(info)&&<PerformedInfoEditor view={info} history={history} onCancel={()=>setInfo(null)} onSaved={data=>{setMemo(data.memo);setBasis({...info,area:data});}}/>}
   {history.error&&<p role="alert" className="mt-1 text-rose-700">{history.error}</p>}
@@ -73,10 +72,11 @@ export function PerformedAreaManager({history,onView,onCreate,active,presentatio
  useEffect(()=>{const manual=refreshSeen.current!==refreshKey;refreshSeen.current=refreshKey;if(active&&manual)latest.current.refresh();if(active&&tab==='shared'){if(!manual)latest.current.manageShares();}else{latest.current.stopManagement();if(active&&!manual)void latest.current.refreshLocal();}},[active,tab,refreshKey,history.uid]);
  useEffect(()=>()=>latest.current.stopManagement(),[]);
  const views=history.views.filter(v=>tab==='local'?!!v.local:!!v.shared).map(v=>({...v,area:tab==='local'?v.local!:v.shared!})).sort((a,b)=>b.area.date.localeCompare(a.area.date));
+ useHistoryDisplayList(views.map(performedDisplayKey),active);
  useEffect(()=>{onCount(views.length);},[views.length,onCount]);
  return <section aria-label="수색 수행기록" className="space-y-2 text-xs">
   {tab==='local'&&presentation.actionHost&&createPortal(<button type="button" className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-200 bg-white px-2 text-[11px] font-bold active:bg-sky-100 disabled:opacity-40" disabled={!history.uid||history.busy||!active||presentation.disabled} onClick={onCreate}><Pentagon size={14} aria-hidden="true"/>수색범위 그리기</button>,presentation.actionHost)}
-  {views.map(v=>{const plan=v.local?.authorUid===history.uid?plans.find(p=>p.id===v.local?.sourcePlanId):undefined;const target=infoTarget(v,history.uid,tab);return <SearchRecordCard kind="performed" key={v.key} title={v.area.title||plan?.name||(v.area.vessel?v.area.vessel+'호 수색':'수색 기록')} date={<>{dateLabel(v.area.date)}{v.area.vessel&&` · ${v.area.vessel}호`}</>} method={plan?recordMethod(plan.method):'구역 기록'}>
+  {views.map(v=>{const plan=v.local?.authorUid===history.uid?plans.find(p=>p.id===v.local?.sourcePlanId):undefined;const target=infoTarget(v,history.uid,tab);return <SearchRecordCard mapVisibility={<HistoryDisplayCheckbox id={performedDisplayKey(v)} name={v.area.title||'수색 수행구역'}/>} kind="performed" key={v.key} title={v.area.title||plan?.name||(v.area.vessel?v.area.vessel+'호 수색':'수색 기록')} date={<>{dateLabel(v.area.date)}{v.area.vessel&&` · ${v.area.vessel}호`}</>} method={plan?recordMethod(plan.method):'구역 기록'}>
    <div className="flex flex-wrap gap-2"><button type="button" className={recordAction} onClick={()=>onView(v)}>지도에서 보기</button>{history.canEdit(target)&&<button type="button" className={recordAction} disabled={history.busy} onClick={()=>setInfo({uid:history.uid,view:target})}>정보 수정</button>}{tab==='local'&&v.local&&v.authorUid===history.uid&&<button type="button" className={recordAction} disabled={history.busy} onClick={async()=>{const uid=history.uid;setNotice(null);if(await history.publish(v)&&latest.current.uid===uid)setNotice({uid,text:'공유했습니다.'});}}>{v.shared?'공유본 갱신':'공유'}</button>}</div>
   </SearchRecordCard>;})}
   {info&&info.uid===history.uid&&history.canEdit(info.view)&&<PerformedInfoEditor key={info.view.key} view={info.view} history={history} onCancel={()=>setInfo(old=>old===info?null:old)}/>}

@@ -44,7 +44,7 @@ function SearchCoordinates({controller,memory,onMemoryChange,onReset}:{controlle
     {onReset&&<button type="button" className={button+' ml-2 mt-1'} disabled={dragging} onClick={onReset}>다시 지정</button>}
   </details>;
 }
-export function SearchAreaPanel({controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
+export function SearchAreaPanel({onRefreshHistory,controller,onChoose,onClose,managementRequest,onActivateRecord,hidden=false,suspended=false,mobPreparing=false,gps,workspaceVisible=true,controlsVisible=true,modalOpen=false,performedManager,onPerformedRecord,onSharedPreview}:{onRefreshHistory?:()=>void;controller:SearchAreaController;onSharedPreview?:(row:SharedSearchHistory)=>void;onChoose:(method:SearchMethod)=>void;onClose:()=>void;managementRequest?:SearchRecordManagementRequest|null;onActivateRecord?:()=>void;hidden?:boolean;suspended?:boolean;mobPreparing?:boolean;gps?:SearchGpsRecorder;workspaceVisible?:boolean;controlsVisible?:boolean;modalOpen?:boolean;performedManager?:(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=>ReactNode;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dragging=useSyncExternalStore(controller.subscribePreview,controller.isPreviewing);
   const library=useSearchPlanLibrary(controller,!hidden,gps,onActivateRecord);
@@ -100,6 +100,6 @@ export function SearchAreaPanel({controller,onChoose,onClose,managementRequest,o
     </section>}
     {!state.confirmed&&!state.editing&&library.error&&library.view==='closed'&&<p role="alert" className="rounded-xl bg-white p-2 text-xs text-rose-700">{library.error}</p>}
     </div>
-    <SearchPlanLibraryPanel onSharedPreview={onSharedPreview} performedManager={performedManager} onPerformedRecord={onPerformedRecord} library={library} gps={gps} hidden={!workspaceVisible||hidden&&!library.external}/>
+    <SearchPlanLibraryPanel onRefreshHistory={onRefreshHistory} onSharedPreview={onSharedPreview} performedManager={performedManager} onPerformedRecord={onPerformedRecord} library={library} gps={gps} hidden={!workspaceVisible||hidden&&!library.external}/>
   </>;
 }

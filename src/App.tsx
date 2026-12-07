@@ -1,3 +1,10 @@
+import {createSearchHistoryVisibility,performedDisplayKey,planDisplayKey,sessionDisplayKey,sharedDisplayKey} from './services/searchHistoryVisibility';
+import {SearchHistoryVisibilityContext} from './components/notebook/SearchHistoryVisibility';
+import {SavedSearchHistoryPopup} from './components/notebook/SavedSearchHistoryPopup';
+import {useSearchHistory} from './hooks/useSearchHistory';
+import {useSharedSearchMap} from './hooks/useSharedSearchMap';
+import {buildSearchHistoryMap,type SearchHistoryMapRecord} from './services/searchHistoryMapModel';
+import {searchRecordManagementTarget} from './services/searchRecordManagement';
 import {useContactDirectory} from './hooks/useContactDirectory';
 import {ContactDirectoryModal} from './components/notebook/ContactDirectoryModal';
 import type {FieldReportDraft} from './types/report';
@@ -6,11 +13,10 @@ import type {SearchRecordManagementRequest} from './services/searchRecordManagem
 import type {SearchLibraryPresentation} from './components/notebook/SearchPlanLibraryPanel';
 import {usePerformedSearch} from './hooks/usePerformedSearch';
 import {performedMapItems,type PerformedAreaView} from './services/performedSearchArea';
-import {PerformedEditorPanel,PerformedHistoryPopup,PerformedSearchFilters,PerformedSearchNotices,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
+import {PerformedEditorPanel,PerformedSearchNotices,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
 import {cancelSearchConfirmation,confirmSearchAction} from './components/notebook/searchConfirmation';
 import {NotebookToolbar,WorkspaceNavigation} from './components/notebook/NotebookHeader';
-import type {SearchHistorySourceFilter} from './services/searchHistoryMapModel';
-import {historyContains,searchHistoryFeatures,searchHistoryLayer,SEARCH_HISTORY_LAYER_ID,type SearchHistoryFilter} from './services/searchHistory';
+import {historyContains,searchHistoryFeatures,searchHistoryLayer,SEARCH_HISTORY_LAYER_ID} from './services/searchHistory';
 import { useRockDocking } from './hooks/useRockDocking';
 import { useMobSupport } from './hooks/useMobSupport';
 import { useSearchArea } from './hooks/useSearchArea';
@@ -30,7 +36,7 @@ import { EMPTY_REFERENCE_POINTS, hazardPointsFromGeoJson, type ReferenceMapPoint
 import { portNamePointsFromGeoJson } from './data/portNameMapPoints';
 import operationalPortNamesGeoJson from '../data/public-port-names.final-candidate.geojson?raw';
 import { DEFAULT_MAP_INFORMATION_VISIBILITY, loadMapInformationVisibility, MAP_INFORMATION_VISIBILITY_KEY, type MapInformationVisibility } from './components/notebook/mapInformationVisibility';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -253,10 +259,18 @@ export function App() {
   useEffect(()=>{setSharedPreview(null);},[performed.uid,route.screen]);
   const [searchManagementRequest,setSearchManagementRequest]=useState<SearchRecordManagementRequest|null>(null);
   useEffect(()=>{if(route.screen!=='notebook')setSearchManagementRequest(null);},[route.screen]);
-  const openSearchRecordManagement=()=>{setIsLayerModalOpen(false);setSearchManagementRequest(old=>({serial:(old?.serial??0)+1,target:null,shared:false}));};
-  const [historySource,setHistorySource]=useState<SearchHistorySourceFilter>('all');
-  const [historyFilter,setHistoryFilter]=useState<SearchHistoryFilter>('all'),[historyHits,setHistoryHits]=useState<string[]>([]);
-  const historyItems=useMemo(()=>performedMapItems(performed.views,historyFilter,historySource),[performed.views,historyFilter,historySource]);
+  const openSearchRecordManagement=(record?:SearchHistoryMapRecord)=>{setIsLayerModalOpen(false);setHistoryHits([]);setSearchManagementRequest(old=>({serial:(old?.serial??0)+1,target:searchRecordManagementTarget(record),shared:record?.source==='shared'}));};
+  const [historyDisplay]=useState(()=>createSearchHistoryVisibility(performed.uid,localStorage));
+  const displayState=useSyncExternalStore(historyDisplay.subscribe,historyDisplay.getSnapshot);
+  useLayoutEffect(()=>historyDisplay.setIdentity(performed.uid),[historyDisplay,performed.uid]);
+  const legacyLocal=useSearchHistory(route.screen==='notebook');
+  const legacyShared=useSharedSearchMap(mapVisibility.search_history&&route.screen==='notebook');
+  useLayoutEffect(()=>historyDisplay.setGroups(new Map(legacyLocal.entries.map(entry=>[planDisplayKey(entry.id),[planDisplayKey(entry.id),...entry.sessions.filter(row=>row.status==='completed').map(row=>sessionDisplayKey(row.id))]]))),[historyDisplay,legacyLocal.entries,performed.uid]);
+  const [historyHits,setHistoryHits]=useState<string[]>([]);
+  const performedItems=useMemo(()=>performedMapItems(performed.views.filter(view=>!displayState.hidden.has(performedDisplayKey(view))),'all','all').map(item=>({...item,storage:item.records.some(view=>!!view.shared)?'shared' as const:'local' as const})),[performed.views,displayState]);
+  const legacyItems=useMemo(()=>buildSearchHistoryMap(legacyLocal.entries,legacyShared.records,legacyShared.fetchedAt,'all','all',true,{allSavedPlans:true}).flatMap(item=>{const records=item.records.filter(record=>!displayState.hidden.has(record.source==='shared'?sharedDisplayKey({id:record.sharedId!,authorUid:record.authorUid!,sourcePlanId:record.planId,sourceSessionId:record.sessionId}):record.sessionId?sessionDisplayKey(record.sessionId):planDisplayKey(record.planId)));if(!records.length)return [];const record=records[0];return [{...item,records,planOnly:true,storage:records.some(record=>record.source!=='local')?'shared' as const:'local' as const,label:((record.sharedVessel??record.vessel)?(record.sharedVessel??record.vessel)+'호':'선박 미지정')+'\n'+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit'}).format(record.date).replace(/\s/g,'').replace(/\.$/,''),sharedIds:records.flatMap(record=>record.sharedId?[record.sharedId]:[])}];}),[legacyLocal.entries,legacyShared.records,legacyShared.fetchedAt,performed.uid,displayState]);
+  const historyItems=useMemo(()=>[...performedItems,...legacyItems],[performedItems,legacyItems]);
+  useEffect(()=>{if(!legacyLocal.loaded||legacyLocal.error||legacyLocal.unreadable||!legacyShared.loaded||legacyShared.loading||legacyShared.error||legacyShared.invalidCount||!performed.shared.loaded||performed.shared.loading||performed.shared.error||performed.shared.invalidCount||performed.unreadable||performed.localError)return;const keys=new Set([...legacyLocal.entries.flatMap(entry=>[planDisplayKey(entry.id),...entry.sessions.map(session=>sessionDisplayKey(session.id))]),...legacyShared.records.map(row=>sharedDisplayKey(row)),...performed.views.map(performedDisplayKey)]);historyDisplay.prune(keys);},[legacyLocal,legacyShared,performed.views,performed.shared,performed.unreadable,performed.localError,performed.uid,historyDisplay]);
   const historyData=useMemo(()=>searchHistoryFeatures(historyItems),[historyItems]);
   const visibleHistory=mapVisibility.search_history&&route.screen==='notebook'?historyItems:[];
   const visibilityRef = useRef(mapVisibility);
@@ -515,7 +529,7 @@ export function App() {
   const searchEntryVisible=searchWorkspaceVisible&&!isMapFocused;
   const searchControlsVisible=searchEntryVisible&&!otherSearchWork&&!searchOverlayOpen&&searchPanelOpen&&!historyDetailVisible&&!search.state.coordinateInputOpen;
   const performedMapEditor=useMemo(()=>performedEditing&&route.screen==='notebook'&&!isMapFocused&&!searchOverlayOpen&&!otherSearchWork&&performed.editor?{id:performed.editor.id,locked:performed.busy,bounds:performed.editor.bounds,anchor:performed.editor.anchor,onPick:performed.pick,onChange:(bounds:NonNullable<typeof performed.editor>['bounds'])=>performed.setEditor(old=>old?.uid===performed.uid?{...old,bounds}:old)}:null,[performed.editor,performedEditing,route.screen,isMapFocused,searchOverlayOpen,otherSearchWork,performed.busy,performed.uid]);
-  const performedManager=(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=><PerformedAreaManager active={active} presentation={presentation} history={performed} onCreate={()=>{close();beginPerformed();}} onView={view=>{close();setSearchPanelOpen(false);setMapInformationVisible('search_history',true);setHistoryFilter('all');setHistorySource('all');setHistoryHits([view.key]);}}/>;
+  const performedManager=(close:()=>void,active:boolean,presentation:SearchLibraryPresentation)=><PerformedAreaManager active={active} presentation={presentation} history={performed} onCreate={()=>{close();beginPerformed();}} onView={view=>{close();setSearchPanelOpen(false);setMapInformationVisible('search_history',true);setHistoryHits([view.key]);}}/>;
   const cancelMobArming=mob.cancelArming;
   useEffect(()=>{if(search.state.editing)cancelMobArming();},[search.state.editing,cancelMobArming]);
   useEffect(() => () => cancelManualGps.current?.(), []);
@@ -1435,7 +1449,7 @@ export function App() {
     : (customReportCoords?.lng ?? userLocation?.lng ?? 128.552);
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#e0f2fe] text-[#003360]">
+    <SearchHistoryVisibilityContext.Provider value={historyDisplay}><div className="relative h-dvh w-full overflow-hidden bg-[#e0f2fe] text-[#003360]">
       {/* 1. 초기 접속 인트로 허브 (HomeScreen): 새 접속 시 지도/SDK를 미리 로드하지 않고 즉시 표시하며,
           한 번 작업공간에 진입한 뒤 홈으로 복귀하면 오버레이로 열려 하단 작업공간 상태를 보존합니다. */}
       {isHomeScreen && (
@@ -1463,7 +1477,7 @@ export function App() {
         />
       )}
 
-      {historyDetailVisible&&<PerformedHistoryPopup key={(performed.uid??'')+historyHits.join(',')} views={visibleHistory.filter(row=>historyHits.includes(row.id)).flatMap(row=>row.records)} history={performed} onClose={()=>setHistoryHits([])} onEdit={view=>beginPerformed(undefined,view)}/>}
+      {historyDetailVisible&&<SavedSearchHistoryPopup key={(performed.uid??'')+historyHits.join(',')} performed={performedItems.filter(row=>historyHits.includes(row.id)).flatMap(row=>row.records)} legacy={legacyItems.filter(row=>historyHits.includes(row.id)).flatMap(row=>row.records)} history={performed} onClose={()=>setHistoryHits([])} onEdit={view=>beginPerformed(undefined,view)} onManage={openSearchRecordManagement}/>}
       {performedMapEditor&&<PerformedEditorPanel history={performed} onCancel={()=>performed.setEditor(null)}/>}
       {isCalendarScreen && (
         <Suspense fallback={<div className="h-dvh bg-white" />}>
@@ -1506,7 +1520,7 @@ export function App() {
               onPermit={()=>{mob.cancelArming();setIsPorpoiseAddMode(false);setIsReportPickMode(false);setRockPicking(false);setPermitPanel('list');}}
               onPorpoise={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsReportPickMode(false);setRockPicking(false);setRockMode(null);setPermitPanel(null);setSelectedPermit(null);setPermitFocus(null);if(!isPorpoiseAddMode){setSearchPanelOpen(false);showToast('지도에서 상괭이를 목격한 위치를 탭하세요.');}handlePorpoisePress();}}/>
               <div className="notebook-floating-panels pointer-events-none absolute inset-x-0 top-full mt-1 flex flex-col gap-1">
-              <SearchAreaPanel onSharedPreview={row=>{if(!performed.uid)return;setSharedPreview({row:{...row},uid:performed.uid});setSearchPanelOpen(false);setHistoryHits([]);setIsMapFocused(false);}} performedManager={performedManager} onPerformedRecord={beginPerformed} workspaceVisible={searchWorkspaceVisible} controlsVisible={searchControlsVisible} modalOpen={searchOverlayOpen} managementRequest={searchManagementRequest} onActivateRecord={()=>{setSearchPanelOpen(true);setHistoryHits([]);setIsMapFocused(false);}} gps={searchGps} controller={search.controller} onChoose={chooseSearch} onClose={()=>setSearchPanelOpen(false)} hidden={!searchPanelOpen||isMapFocused||historyDetailVisible||mob.phase==='active'} suspended={mob.phase==='active'} mobPreparing={mob.phase==='armed'}/>
+              <SearchAreaPanel onRefreshHistory={()=>{legacyLocal.refresh();legacyShared.refresh();}} onSharedPreview={row=>{if(!performed.uid)return;setSharedPreview({row:{...row},uid:performed.uid});setSearchPanelOpen(false);setHistoryHits([]);setIsMapFocused(false);}} performedManager={performedManager} onPerformedRecord={beginPerformed} workspaceVisible={searchWorkspaceVisible} controlsVisible={searchControlsVisible} modalOpen={searchOverlayOpen} managementRequest={searchManagementRequest} onActivateRecord={()=>{setSearchPanelOpen(true);setHistoryHits([]);setIsMapFocused(false);}} gps={searchGps} controller={search.controller} onChoose={chooseSearch} onClose={()=>setSearchPanelOpen(false)} hidden={!searchPanelOpen||isMapFocused||historyDetailVisible||mob.phase==='active'} suspended={mob.phase==='active'} mobPreparing={mob.phase==='armed'}/>
               {mob.phase === 'active' && searchControlsVisible && <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-white px-2 text-xs text-[var(--npip-rose)]">
                 <p role="status" className="min-w-0 py-1">
                   {mob.gps === 'pending' ? `GPS 갱신 중${userLocation ? ' · 지도는 이전 위치' : ''}` : mob.gps === 'success'
@@ -1637,7 +1651,7 @@ export function App() {
       >
         <MapView
           searchGps={searchPanelOpen&&!historyDetailVisible&&!performedEditing?searchGps:null}
-          performedEditor={performedMapEditor} historyGpsTracks={performed.tracks}
+          performedEditor={performedMapEditor} historyGpsTracks={performed.tracks.filter(track=>mapVisibility.search_history&&performedItems.some(item=>item.records.some(view=>view.key===track.id)))}
           searchArea={!performedEditing&&searchPanelOpen&&(search.state.editing||search.state.confirmed) ? search.controller : null}
           searchEditing={searchEditing}
           mobState={mobMapState}
@@ -1649,7 +1663,7 @@ export function App() {
           rockPoints={rockMarkers}
           onSelectRock={selectRock}
           onViewportObserved={observeRockViewport}
-          sharedSearchPreview={sharedPreview?.uid===performed.uid&&route.screen==='notebook'&&mob.phase==='default'&&!otherSearchWork&&!searchOverlayOpen?sharedPreview.row:null}
+          sharedSearchPreview={mapVisibility.search_history&&sharedPreview&&!displayState.hidden.has(sharedDisplayKey(sharedPreview.row))&&sharedPreview?.uid===performed.uid&&route.screen==='notebook'&&mob.phase==='default'&&!otherSearchWork&&!searchOverlayOpen?sharedPreview.row:null}
           onCloseSharedSearchPreview={()=>setSharedPreview(null)}
           searchHistoryItems={visibleHistory}
           onSelectHistory={selectHistory}
@@ -1836,8 +1850,7 @@ export function App() {
             onOpenNavigationalWarnings={() => { setWarningDocument(null); setIsNavigationalWarningOpen(true); }}
             onOpenRockDocking={() => { setIsLayerModalOpen(false); setRockSelectedId(null); setRockMode('list'); }}
             onManageSearchRecords={()=>openSearchRecordManagement()} historyVisible={mapVisibility.search_history} onToggleHistory={()=>{if(mapVisibility.search_history)setHistoryHits([]);setMapInformationVisible('search_history',!mapVisibility.search_history);}}
-            historyNotices={mapVisibility.search_history?<PerformedSearchNotices history={performed}/>:null}
-            historyControls={<PerformedSearchFilters history={performed} filter={historyFilter} onFilter={value=>setHistoryFilter(value as SearchHistoryFilter)} source={historySource} onSource={value=>setHistorySource(value as SearchHistorySourceFilter)}/>}
+            historyNotices={mapVisibility.search_history?<><PerformedSearchNotices history={performed}/>{legacyLocal.error&&<p role="alert" className="text-xs text-rose-700">{legacyLocal.error}</p>}{legacyShared.error&&<p role="alert" className="text-xs text-rose-700">{legacyShared.error}</p>}</>:null}
             rockDockingCount={rockWorkspace.points.length}
             dockingCount={totalDockingCount}
             hazardCount={independentHazards.length}
@@ -2251,7 +2264,7 @@ export function App() {
           />
         </Suspense>
       )}
-    </div>
+    </div></SearchHistoryVisibilityContext.Provider>
   );
 }
 

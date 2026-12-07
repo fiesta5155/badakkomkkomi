@@ -645,10 +645,10 @@ export function LegacyLeafletCanvas({
             key={(layer.id === 'hazard' ? `${versionKey}:${JSON.stringify(fc)}:${warningFocus?.id ?? ''}` : layer.id === PERMIT_LAYER_ID || layer.id===SEARCH_HISTORY_LAYER_ID ? `${versionKey}:${JSON.stringify(fc)}` : versionKey) + (mapPicking ? ':coordinate-pick' : '')}
             data={fc}
             style={(feature) => ({
-              color: strokeColor,
+              color: layer.id===SEARCH_HISTORY_LAYER_ID&&feature?.properties?.historyPlanOnly?'#2563eb':strokeColor,
               weight: strokeWidth + (layer.id === 'hazard' && feature?.properties?.warningId === warningFocus?.id ? 2 : 0),
               opacity: strokeOpacity,
-              fillColor,
+              fillColor: layer.id===SEARCH_HISTORY_LAYER_ID&&feature?.properties?.historyPlanOnly?'#93c5fd':fillColor,
               fillOpacity: layer.id===SEARCH_HISTORY_LAYER_ID ? feature?.properties?.historyFill??.6 : layer.id === 'hazard'
                 ? feature?.geometry.type === 'Polygon'
                   ? Math.min(1, fillOpacity + (feature.properties?.warningId === warningFocus?.id ? .08 : 0))

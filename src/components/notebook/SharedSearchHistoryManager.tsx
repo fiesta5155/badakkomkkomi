@@ -1,3 +1,5 @@
+import {HistoryDisplayCheckbox,useHistoryDisplayList} from './SearchHistoryVisibility';
+import {sharedDisplayKey} from '../../services/searchHistoryVisibility';
 import {confirmSearchAction} from './searchConfirmation';
 import {useContext,useEffect,useRef,useState} from 'react';
 import {FirebaseAuthContext} from '../../hooks/useFirebaseAuth';
@@ -17,6 +19,7 @@ function SharedManagerSession({auth,active:visible=true,refreshKey=0,embedded=fa
  const [page,setPage]=useState<SharedSearchPage|null>(null),[role,setRole]=useState<'staff'|'admin'|null>(null),[cursor,setCursor]=useState<string|undefined>(),[recovery,setRecovery]=useState<InvalidSharedSearchPage|null>(null),[recoveryCursor,setRecoveryCursor]=useState<string|undefined>();
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState<SharedSearchCommand|null>(null),[recoveryRetry,setRecoveryRetry]=useState<SharedSearchRecoveryCommand|null>(null);
  const lock=useRef(false),live=useRef(true),uid=auth?.user?.uid;
+ useHistoryDisplayList(page?.records.filter(row=>row.recordStatus==='published').map(row=>sharedDisplayKey(row))??[],visible);
  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
  const client=()=>{const c=getFirebaseClient();if(!c||auth?.status!=='ready'||!uid||c.auth.currentUser?.uid!==uid)throw Error('로그인 후 다시 시도하세요.');return{...c,uid};};
  const active=()=>live.current&&!!uid&&getFirebaseClient()?.auth.currentUser?.uid===uid;
@@ -70,7 +73,7 @@ function SharedManagerSession({auth,active:visible=true,refreshKey=0,embedded=fa
 function SharedRow({row,name,editable,busy,onSend,onPreview}:{row:SharedSearchHistory;onPreview?:(row:SharedSearchHistory)=>void;name?:string;editable:boolean;busy:boolean;onSend:(action:'update'|'delete',vessel:'101'|'103')=>void}){
  const [vessel,setVessel]=useState(row.vessel);
  useEffect(()=>setVessel(row.vessel),[row.vessel]);
- return <li><SearchRecordCard title={name??`${row.vessel}호 ${recordMethod(row.method)}`} date={recordTime(row.sourceType==='gps_session'?row.startedAt!:row.planSavedAt)} method={<>{recordMethod(row.method)} · {row.vessel}호{row.recordStatus==='deleted'?' · 삭제됨':''}</>}>{onPreview&&row.recordStatus==='published'&&<button type="button" className={recordAction} disabled={busy} onClick={()=>onPreview(row)}>지도에서 보기</button>}<details><summary className="flex min-h-11 cursor-pointer items-center text-xs text-slate-500">좌표 보기</summary><ol className="text-xs tabular-nums">{row.vertices.map((p,i)=><li key={i}>{'ABCD'[i]}: {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</li>)}</ol></details>
+ return <li><SearchRecordCard mapVisibility={row.recordStatus==='published'?<HistoryDisplayCheckbox id={sharedDisplayKey(row)} name={name??row.vessel+'호 공유본'}/>:undefined} title={name??`${row.vessel}호 ${recordMethod(row.method)}`} date={recordTime(row.sourceType==='gps_session'?row.startedAt!:row.planSavedAt)} method={<>{recordMethod(row.method)} · {row.vessel}호{row.recordStatus==='deleted'?' · 삭제됨':''}</>}>{onPreview&&row.recordStatus==='published'&&<button type="button" className={recordAction} disabled={busy} onClick={()=>onPreview(row)}>지도에서 보기</button>}<details><summary className="flex min-h-11 cursor-pointer items-center text-xs text-slate-500">좌표 보기</summary><ol className="text-xs tabular-nums">{row.vertices.map((p,i)=><li key={i}>{'ABCD'[i]}: {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</li>)}</ol></details>
  {editable&&row.recordStatus==='published'&&<><label>공유본 선박 <select aria-label="관리할 공유본 선박" className="min-h-11 text-base" value={vessel} disabled={busy} onChange={e=>setVessel(e.target.value as typeof vessel)}><option value="101">101호</option><option value="103">103호</option></select></label><div className="flex flex-wrap gap-2"><button className={button} disabled={busy||vessel===row.vessel} onClick={async()=>{if(await confirmSearchAction(`공유본의 선박을 ${vessel}호로 갱신할까요? 구역과 기록 시각은 위 미리보기를 확인하세요.`,'공유본 갱신'))onSend('update',vessel);}}>공유본 갱신</button><button className={button} disabled={busy} onClick={async()=>{if(await confirmSearchAction('공유본을 삭제할까요? 로컬 기록은 유지되며 같은 기록의 재게시는 차단됩니다.','공유본 삭제'))onSend('delete',row.vessel);}}>공유본 삭제</button></div></>}
  </SearchRecordCard></li>;
 }

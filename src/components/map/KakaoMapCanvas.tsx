@@ -864,10 +864,10 @@ export function KakaoMapCanvas({
           map,
           path: polyItem.rings,
           strokeWeight: strokeWeight + (polyItem.warningId && polyItem.warningId === warningFocus?.id ? 2 : 0),
-          strokeColor,
+          strokeColor:polyItem.historyId&&polyItem.historyPlanOnly?'#2563eb':strokeColor,
           strokeOpacity,
           strokeStyle:polyItem.historyId?(polyItem.historyPlanOnly?'shortdash':'solid'):strokeStyle,
-          fillColor,
+          fillColor:polyItem.historyId&&polyItem.historyPlanOnly?'#93c5fd':fillColor,
           fillOpacity: polyItem.historyId?polyItem.historyFill??.6:polyItem.warningId && polyItem.warningId === warningFocus?.id ? Math.min(1, fillOpacity + .08) : fillOpacity,
           zIndex,
         });
