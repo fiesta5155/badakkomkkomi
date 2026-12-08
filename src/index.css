@@ -361,14 +361,16 @@ dialog.bada-modal-dialog::backdrop {
 
 /* Fixed geometry prevents toolbar reflow while arming MOB or changing modes. */
 .bada-workspace { --workspace-map-controls-top: calc(var(--safe-top, 0px) + 116px); }
-.workspace-navigation { display:grid; grid-template-columns:52px minmax(0,1fr) 104px; gap:4px; height:48px; padding:1px 2px; border:1px solid #cbdde8; border-radius:12px; background:#ffffffF5; color:#003360; }
+.workspace-navigation { position:relative; display:grid; grid-template-columns:52px minmax(0,1fr) 104px; gap:4px; height:48px; padding:1px 2px; border:1px solid #cbdde8; border-radius:12px; background:#ffffffF5; color:#003360; }
 .workspace-navigation > .workspace-nav-button:first-child { min-width:44px; min-height:44px; margin-inline-start:6px; }
+/* Expand only the home hit area; preserve the grid and visible icon/text positions. */
+.workspace-navigation > .workspace-nav-button:first-child::after { content:""; position:absolute; inset-inline-start:0; top:50%; transform:translateY(-50%); width:25%; min-width:48px; height:48px; }
 .workspace-nav-button { display:flex; min-width:0; align-items:center; justify-content:center; gap:3px; border:1px solid transparent; border-radius:9px; font-size:12px; font-weight:800; white-space:nowrap; }
 .workspace-page-title { display:flex; min-width:0; align-items:center; justify-content:center; gap:3px; }
 .workspace-page-title img { width:20px; height:20px; object-fit:contain; }
 .workspace-page-title h1 { margin:0; font-size:11px; font-weight:800; white-space:nowrap; }
-.workspace-switch-button { --nav-accent:var(--knps-blue-primary); --nav-hover:#e0f2fe; border-color:var(--nav-accent); color:var(--nav-accent); font-size:11px; }
-.workspace-switch-button[data-target="notebook"] { --nav-accent:var(--npip-emerald); --nav-hover:#ecfdf5; border-color:transparent; background:transparent; box-shadow:none; }
+.workspace-switch-button { --nav-accent:var(--knps-blue-primary); --nav-hover:#e0f2fe; border-color:#1674B8; color:var(--nav-accent); font-size:11px; }
+.workspace-switch-button[data-target="notebook"] { --nav-accent:var(--npip-emerald); --nav-hover:#ecfdf5; border-color:#008B7D; background:transparent; box-shadow:none; }
 .notebook-tool-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) 52px; gap:4px; width:100%; }
 .notebook-tool-grid [data-search-emergency-control] { width:100%; }
 .notebook-floating-panels { padding-inline-end:52px; }

@@ -375,7 +375,7 @@ export function RouteTimeCalculator({
                   <button key={label} type="button" role="switch" aria-checked={enabled} aria-label={'지도 구간 ' + label + ' 표시'} onClick={toggle} className="flex min-h-11 items-center gap-1.5 rounded-lg px-1 active:bg-slate-100">
                     <span>{label}</span>
                     <span aria-hidden="true" className={'relative block h-4 w-7 rounded-full transition-colors ' + (enabled ? 'bg-[#00846c]' : 'bg-slate-300')}>
-                      <span className={'absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ' + (enabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
+                      <span className={'absolute top-0.5 left-0 h-3 w-3 rounded-full bg-white transition-transform duration-[180ms] ease-[cubic-bezier(0.77,0,0.175,1)] motion-reduce:transition-none ' + (enabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
                     </span>
                   </button>
                 ))}

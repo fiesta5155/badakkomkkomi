@@ -1553,8 +1553,8 @@ export function App() {
               onClick={() => replaceNavPanel('route')}
               className={`flex h-8 items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-black tabular-nums transition active:scale-95 sm:h-9 sm:text-xs ${
                 navSubTab === 'route'
-                  ? 'border-sky-300 bg-sky-100 text-[#003360]'
-                  : 'border-sky-200 bg-white text-[#003360] hover:bg-sky-50'
+                  ? 'border-[#397CA8] bg-sky-100 text-[#003360]'
+                  : 'border-[#B5C5CF] bg-white text-[#003360] hover:bg-sky-50'
               }`}
             >
               <Navigation className="hidden h-3.5 w-3.5 shrink-0 sm:inline" aria-hidden="true" />
@@ -1574,8 +1574,8 @@ export function App() {
               onClick={() => replaceNavPanel('weather')}
               className={`flex h-8 items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-black tabular-nums transition active:scale-95 sm:h-9 sm:text-xs ${
                 navSubTab === 'weather'
-                  ? 'border-sky-300 bg-sky-100 text-[#003360]'
-                  : 'border-sky-200 bg-white text-[#003360] hover:bg-sky-50'
+                  ? 'border-[#397CA8] bg-sky-100 text-[#003360]'
+                  : 'border-[#B5C5CF] bg-white text-[#003360] hover:bg-sky-50'
               }`}
             >
               <Waves className="hidden h-3.5 w-3.5 shrink-0 sm:inline" aria-hidden="true" />
