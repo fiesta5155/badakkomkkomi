@@ -436,3 +436,6 @@ dialog.bada-modal-dialog::backdrop {
 }
 @media (min-width:375px) { .workspace-page-title h1 {font-size:12px;} }
 @media (min-width:640px) { .workspace-navigation {grid-template-columns:52px minmax(0,1fr) 128px;} .workspace-page-title h1 {font-size:16px;} .workspace-page-title img {width:28px;height:28px;} .workspace-switch-button {font-size:12px;} }
+
+.search-history-library .search-record-action { border:1px solid #B5C5CF; border-radius:8px; background:white; }
+.search-history-library [popover] .search-record-action { border:0; }

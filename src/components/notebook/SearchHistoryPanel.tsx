@@ -28,7 +28,7 @@ export function SearchMapHistoryPanel({items,onClose,localError,shared,onManage}
    {record.geometrySource==='current_plan'&&<p>당시 구역 스냅샷이 없는 과거 회차로, 현재 저장 계획의 구역을 표시합니다.</p>}
    {record.currentPlanRevision!==null&&record.currentPlanRevision!==record.planRevision&&<p>현재 계획과 다른 저장 버전 · 회차 버전 {record.planRevision} / 현재 {record.currentPlanRevision}</p>}
    <p className="break-all">로컬 연결 계획 ID: {record.planId}</p>{record.sessionId&&<p className="break-all">원본 GPS 회차 ID: {record.sessionId}</p>}{record.sharedId&&<p className="break-all">공유 문서 ID: {record.sharedId}</p>}
-   {onManage&&<button type="button" className={button+' mt-2'} onClick={()=>onManage(record)}>{record.source==='shared'?'공용 기록 관리 열기':'이 기기 기록 관리'}</button>}
+   {onManage&&<button type="button" className={button+' mt-2'} onClick={()=>onManage(record)}>{record.source==='shared'?'수색관리함':'수색관리함'}</button>}
    <p className="mt-2 text-[11px] text-slate-600">GPS 기록이 있어도 구역 전체의 수색 완료를 뜻하지 않습니다. 공용 기록에서 실제 GPS 이동 항적을 제공하거나 추정하지 않습니다.</p>
   </>}
  </section>;

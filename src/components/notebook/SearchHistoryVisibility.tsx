@@ -1,3 +1,4 @@
+import {planDisplayKey} from '../../services/searchHistoryVisibility';
 import {createContext,useContext,useId,useLayoutEffect,useRef,useSyncExternalStore} from 'react';
 import type {createSearchHistoryVisibility} from '../../services/searchHistoryVisibility';
 export const SearchHistoryVisibilityContext=createContext<ReturnType<typeof createSearchHistoryVisibility>|null>(null);
@@ -20,4 +21,9 @@ export function HistoryDisplayAllCheckbox(){
  const ids=[...new Set([...(state?.scopes.values()??[])].flat())],selected=ids.filter(id=>!state?.hidden.has(id)).length;
  useLayoutEffect(()=>{if(ref.current)ref.current.indeterminate=selected>0&&selected<ids.length;},[selected,ids.length]);
  return store&&state?<label className="flex h-11 w-7 shrink-0 items-center justify-center"><input ref={ref} type="checkbox" aria-label="현재 목록 전체 지도 표시" checked={ids.length>0&&selected===ids.length} disabled={!ids.length} onChange={event=>store.setVisible(ids,event.target.checked)} className="h-4 w-4 accent-[#00846c]"/></label>:null;
+}
+
+export function useDisplayedPlans(ids:readonly string[]){
+ const store=useContext(SearchHistoryVisibilityContext),state=useSyncExternalStore(store?.subscribe??subscribeEmpty,store?.getSnapshot??empty);
+ return ids.filter(id=>!(state?.groups.get(planDisplayKey(id))??[planDisplayKey(id)]).every(key=>state?.hidden.has(key)));
 }

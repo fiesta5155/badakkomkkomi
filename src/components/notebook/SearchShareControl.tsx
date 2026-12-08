@@ -41,7 +41,7 @@ function SearchShareSession({planId,sessionId=null,disabled=false,inline=false}:
   const result=await writeSharedSearch(c.db,command);pending.current=null;setRetry(false);setPreview({...preview,existing:result});setNotice(action==='delete'?'공유본이 삭제되었습니다. 로컬 기록은 유지됩니다.':'공유됨');
  });
  const existing=preview?.existing,deleted=existing?.recordStatus==='deleted',changed=!!input&&!!existing&&!sameSharedSearch(input,existing);
- return <div className={inline?'contents':'text-xs'}><button type="button" className={inline?button+' col-start-3 row-start-1':button} disabled={disabled||busy} onClick={()=>void open()}>공유하기</button>
+ return <div className={inline?'contents':'text-xs'}><button type="button" className={inline?button+' col-start-3 row-start-1':button} disabled={disabled||busy} onClick={()=>void open()}>공유</button>
  {error&&<p role="alert" className="col-span-full my-1 break-words text-rose-700">{error}</p>}
  {notice&&<p role="status" className="col-span-full my-1">{notice}</p>}
  {preview&&validPreview&&<section aria-label="수색이력 공유 미리보기" className="col-span-full my-2 space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">

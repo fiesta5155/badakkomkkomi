@@ -82,8 +82,8 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
     await searchPlanRepository.create(makeSearchRecord(source.plan,chars.join('')+' 복사본',crypto.randomUUID()),false);await refresh();
   });
   const remove=async(entry:SearchPlanSummary)=>{if(!await confirmSearchAction(`“${entry.name}” 계획을 기기에서 삭제할까요?`,'계획 삭제'))return;void run(async()=>{await searchPlanRepository.remove(entry.id,entry.revision);if(live.current&&activeRecord?.id===entry.id)remember(null);await refresh();});};
-  const exportSelected=(zip:boolean)=>run(async()=>{
-    const records=await Promise.all([...selected].map(id=>searchPlanRepository.get(id)));
+  const exportSelected=(zip:boolean,ids:readonly string[]=[...selected])=>run(async()=>{
+    const records=await Promise.all(ids.map(id=>searchPlanRepository.get(id)));
     const service=await import('../services/searchPlanExport');
     if(zip)service.downloadSearchFile(service.searchPlansZip(records,(await Promise.all(records.map(r=>searchPlanRepository.listGps(r.id)))).flat()),'search_plans.zip');else service.downloadSearchFile(JSON.stringify(service.searchPlansGeoJson(records),null,2),'search_plan.geojson');
   });

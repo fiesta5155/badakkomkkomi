@@ -97,7 +97,7 @@ export function MapInformationCards(props: Props) {
               disabled={!props.onToggleDockingFilters} onClick={props.onToggleDockingFilters}
               className={`${iconButton} col-start-2 row-start-1`}><Settings className="h-4 w-4" aria-hidden="true" /></button>}
             {props.onOpenRockDocking && <button type="button" onClick={props.onOpenRockDocking} aria-label="갯바위 접안정보 목록" title="갯바위 접안정보 목록" className={iconButton + ' col-start-2 row-start-1'}><List aria-hidden="true" className="h-4 w-4" /></button>}</div>}
-            {id === 'search_history' && props.onManageSearchRecords && <button type="button" onClick={props.onManageSearchRecords} aria-label="기록 관리" title="기록 관리" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}
+            {id === 'search_history' && props.onManageSearchRecords && <button type="button" onClick={props.onManageSearchRecords} aria-label="수색관리함" title="수색관리함" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}
             {id === 'porpoise' && <PorpoiseExportButton records={props.porpoiseRecords} compact />}
             {id === 'hazard' && <button type="button" onClick={props.onOpenNavigationalWarnings} disabled={!props.onOpenNavigationalWarnings}
               aria-label="항행경보 목록" title="항행경보 목록" className={`${iconButton} col-start-2 row-start-1`}><List aria-hidden="true" className="h-4 w-4" /></button>}
