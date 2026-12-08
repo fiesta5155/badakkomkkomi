@@ -1,3 +1,4 @@
+import {withSearchQgisStyles} from './searchQgisExport.ts';
 import {zipSync,strToU8} from 'fflate';
 import {searchPlansGeoJson,searchActualTracks} from './searchPlanExport.ts';
 import {boundsCorners,type PerformedArea,type SharedPerformedArea} from './performedSearchArea.ts';
@@ -53,7 +54,8 @@ export function selectedSearchExport(keys:ReadonlySet<string>,catalog:SearchExpo
   for(const [filename,data] of Object.entries(result.files))files[folder+'/'+name+'/'+filename]=data;
   for(const key of ['plans','sessions','areas','mobs'] as const)result.ids[key].forEach(id=>ids[key].add(id));
  }
- return{files,entries,counts:{plans:ids.plans.size,sessions:ids.sessions.size,areas:ids.areas.size,mobs:ids.mobs.size},zip:()=>zipSync(files,{level:6})};
+ const styledFiles=withSearchQgisStyles(files);
+ return{files:styledFiles,entries,counts:{plans:ids.plans.size,sessions:ids.sessions.size,areas:ids.areas.size,mobs:ids.mobs.size},zip:()=>zipSync(styledFiles,{level:6})};
 }
 export function localSearchExportCatalog(plans:readonly StoredSearchPlan[],sessions:readonly SearchGpsSession[]):SearchExportCatalog{
  const entries:ExportEntry[]=[...plans.map(value=>({key:'plan:'+value.id,kind:'plan' as const,value,group:'수색계획' as const,title:value.name,date:value.createdAt,storage:'기기 저장' as const})),...sessions.map(value=>({key:'gps:'+value.id,kind:'gps' as const,value,group:'수색이력' as const,title:(plans.find(plan=>plan.id===value.planId)?.name??'수색')+' · GPS 회차',date:new Date(value.startedAt).toISOString(),vessel:value.vessel,storage:'기기 저장' as const}))];

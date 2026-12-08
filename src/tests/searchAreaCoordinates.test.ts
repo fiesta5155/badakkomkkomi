@@ -3,7 +3,10 @@ import {createSearchPlan,rebuildSearchPlan,searchFromLocal,searchToLocal,searchP
 import {createSearchAreaController} from '../services/searchAreaState.ts';
 import {makeSearchRecord,requireSearchRecord} from '../services/searchPlanRecord.ts';
 import {searchPlansGeoJson,searchPlansZip} from '../services/searchPlanExport.ts';
-import {unzipSync,strFromU8} from 'fflate';
+import {unzipSync as unzipArchive,strFromU8} from 'fflate';
+// These regression assertions compare original data payloads; QGIS companions have dedicated coverage.
+const unzipSync=(bytes:Uint8Array)=>Object.fromEntries(Object.entries(unzipArchive(bytes)).filter(([name])=>/\.(geojson|json)$/.test(name)));
+
 const at='2026-12-01T00:00:00.000Z',id='00000000-0000-4000-8000-000000000001',center={lat:34.82,lng:128.552};
 function area(method:'parallel'|'expanding-square'='parallel'){return createSearchPlan(method,center,null,id,at)!;}
 const raw=(p:SearchPlan)=>p.corners.map(c=>({lat:String(c.lat),lng:String(c.lng)}));

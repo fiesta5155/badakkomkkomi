@@ -1,3 +1,4 @@
+import {withSearchQgisStyles} from './searchQgisExport.ts';
 import {gpsTrackSegments,requireGpsSession,type SearchGpsSession} from './searchGpsModel.ts';
 import {strToU8,zipSync} from 'fflate';
 import type {Feature,FeatureCollection,Polygon,LineString,Point} from 'geojson';
@@ -24,7 +25,7 @@ export function searchPlanGeoJsonLayers(values:readonly StoredSearchPlan[]){
   return{areas:collection(areas),tracks:collection(tracks),points:collection(points)};
 }
 export function searchPlansGeoJson(values:readonly StoredSearchPlan[]):FeatureCollection<Polygon|LineString|Point,Properties>{const layers=searchPlanGeoJsonLayers(values);return{type:'FeatureCollection',features:[...layers.areas.features,...layers.tracks.features,...layers.points.features]};}
-export function searchPlansZip(values:readonly StoredSearchPlan[],sessions:readonly SearchGpsSession[]=[]){const layers=searchPlanGeoJsonLayers(values),ids=new Set(values.map(p=>p.id));if(sessions.some(s=>!ids.has(s.planId)))throw new SearchRecordError('corrupt','계획과 GPS 기록 연결이 일치하지 않습니다.');return zipSync({...(sessions.length?{'actual_tracks.geojson':strToU8(JSON.stringify(searchActualTracks(sessions),null,2))}:{}),'search_areas.geojson':strToU8(JSON.stringify(layers.areas,null,2)),'planned_tracks.geojson':strToU8(JSON.stringify(layers.tracks,null,2)),'search_points.geojson':strToU8(JSON.stringify(layers.points,null,2))},{level:6});}
+export function searchPlansZip(values:readonly StoredSearchPlan[],sessions:readonly SearchGpsSession[]=[]){const layers=searchPlanGeoJsonLayers(values),ids=new Set(values.map(p=>p.id));if(sessions.some(s=>!ids.has(s.planId)))throw new SearchRecordError('corrupt','계획과 GPS 기록 연결이 일치하지 않습니다.');return zipSync(withSearchQgisStyles({...(sessions.length?{'actual_tracks.geojson':strToU8(JSON.stringify(searchActualTracks(sessions),null,2))}:{}),'search_areas.geojson':strToU8(JSON.stringify(layers.areas,null,2)),'planned_tracks.geojson':strToU8(JSON.stringify(layers.tracks,null,2)),'search_points.geojson':strToU8(JSON.stringify(layers.points,null,2))}),{level:6});}
 export function downloadSearchFile(data:string|Uint8Array,name:'search_plan.geojson'|'search_plans.zip'|'actual_tracks.geojson'){
   const type=name.endsWith('.zip')?'application/zip':'application/geo+json;charset=utf-8';
   const blob=new Blob([typeof data==='string'?data:new Uint8Array(data)],{type}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;

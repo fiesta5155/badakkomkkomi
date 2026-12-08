@@ -1,5 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {unzipSync,strFromU8} from 'fflate';
+import {unzipSync as unzipArchive,strFromU8} from 'fflate';
+// These regression assertions compare original data payloads; QGIS companions have dedicated coverage.
+const unzipSync=(bytes:Uint8Array)=>Object.fromEntries(Object.entries(unzipArchive(bytes)).filter(([name])=>/\.(geojson|json)$/.test(name)));
+
 import {createSearchPlan} from '../services/searchAreaGeometry.ts';
 import {generateSearchTrack} from '../services/searchTracks.ts';
 import {makeSearchRecord,validatedSearchRecord,validatedTrackSnapshot,searchPlanSummary,validSearchSummary,searchPlanName,defaultSearchPlanName,requireSearchRecord} from '../services/searchPlanRecord.ts';

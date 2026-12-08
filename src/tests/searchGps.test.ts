@@ -3,7 +3,10 @@ import {createSearchGpsRecorder} from '../services/searchGpsRecorder.ts';
 import {gpsDistance,requireGpsSession,SEARCH_GPS_LIMITS,type SearchGpsSession} from '../services/searchGpsModel.ts';
 import {searchActualTracks,searchPlansZip} from '../services/searchPlanExport.ts';
 import {makeSearchRecord} from '../services/searchPlanRecord.ts';import {createSearchPlan} from '../services/searchAreaGeometry.ts';import {generateSearchTrack} from '../services/searchTracks.ts';
-import type {SearchPlanRepository} from '../services/searchPlanRepository.ts';import type {GpsFix,GpsFailure} from '../services/gpsPositionRequest.ts';import {unzipSync,strFromU8} from 'fflate';
+import type {SearchPlanRepository} from '../services/searchPlanRepository.ts';import type {GpsFix,GpsFailure} from '../services/gpsPositionRequest.ts';import {unzipSync as unzipArchive,strFromU8} from 'fflate';
+// These regression assertions compare original data payloads; QGIS companions have dedicated coverage.
+const unzipSync=(bytes:Uint8Array)=>Object.fromEntries(Object.entries(unzipArchive(bytes)).filter(([name])=>/\.(geojson|json)$/.test(name)));
+
 const id='00000000-0000-4000-8000-000000000001',at=Date.parse('2026-12-01T03:00:00.000Z');
 function plan(){const area={...createSearchPlan('expanding-square',{lat:34.82,lng:128.55},null,id,new Date(at).toISOString())!,confirmed:true};const track=generateSearchTrack(area,{spacingNm:'.1',directionDeg:'0',speedKn:'6'});assert.equal(track.status,'ready');if(track.status!=='ready')throw Error();return makeSearchRecord(track.plan,'테스트 수색',id,new Date(at).toISOString());}
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise<void>(resolve=>setImmediate(resolve));};

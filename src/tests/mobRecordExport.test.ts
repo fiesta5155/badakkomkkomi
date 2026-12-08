@@ -1,6 +1,9 @@
 import {buildMobMarkerSpec} from '../components/map/mapMarkerTemplates.ts';
 import {prepareSharedSearch,sharedSearchId} from '../services/sharedSearchHistoryModel.ts';
-import test from 'node:test';import assert from 'node:assert/strict';import {unzipSync,strFromU8} from 'fflate';
+import test from 'node:test';import assert from 'node:assert/strict';import {unzipSync as unzipArchive,strFromU8} from 'fflate';
+// These regression assertions compare original data payloads; QGIS companions have dedicated coverage.
+const unzipSync=(bytes:Uint8Array)=>Object.fromEntries(Object.entries(unzipArchive(bytes)).filter(([name])=>/\.(geojson|json)$/.test(name)));
+
 import {createMobSupport} from '../services/mobSupport.ts';
 import {loadMobRecords,saveMobRecord,removeMobRecord,mobGpsUsable,mobDisplayDdm,mobDetailTime,mobCoordinateFields,readMobAxis,mobCoordinateDraft,readMobCoordinateDraft,changeMobCoordinateFormat,type MobRecord} from '../services/mobRecord.ts';
 import {localSearchExportCatalog,selectedSearchExport,type SearchExportCatalog,type ExportEntry} from '../services/searchSelectiveExport.ts';
@@ -34,7 +37,7 @@ function catalog():SearchExportCatalog{
  const entries:ExportEntry[]=[{key:'plan:'+id,kind:'plan',value:plan,group:'수색계획',title:'계획',date:plan.createdAt,storage:'기기 저장'},{key:'area:'+id3,kind:'area',value:performed,group:'수색이력',title:'범위',date:performed.date,storage:'기기 저장'},{key:'gps:'+id2,kind:'gps',value:sessions[0],group:'수색이력',title:'GPS',date:plan.createdAt,storage:'기기 저장'},{key:'mob:'+id,kind:'mob',value:{...record(),endedAt:at+10000},group:'MOB 이력',title:'MOB',date:plan.createdAt,storage:'기기 저장'}];return{entries,plans:[plan],sessions,actor:'A'};
 }
 const fileNamed=(files:Record<string,Uint8Array>,name:string)=>Object.entries(files).find(([path])=>path.endsWith('/'+name))?.[1]??new Uint8Array();
-const baseNames=(files:Record<string,Uint8Array>)=>Object.keys(files).map(path=>path.split('/').at(-1)!).sort();
+const baseNames=(files:Record<string,Uint8Array>)=>Object.keys(files).filter(path=>/\.(geojson|json)$/.test(path)).map(path=>path.split('/').at(-1)!).sort();
 test('selecting a plan never exports its unrelated or historical GPS sessions',()=>{
  const c=catalog(),before=structuredClone(c),result=selectedSearchExport(new Set(['plan:'+id]),c),files=unzipSync(result.zip());assert.deepEqual(baseNames(files),['수색계획.geojson']);assert.ok(Object.keys(files).every(path=>path.startsWith('수색계획/')));assert.equal(result.counts.sessions,0);assert.deepEqual(c,before);assert.throws(()=>selectedSearchExport(new Set(),c));assert.throws(()=>selectedSearchExport(new Set(['missing']),c));
 });
@@ -88,8 +91,8 @@ test('ZIP categories contain separate UTF-8 records, valid GeoJSON and all selec
   if(name.endsWith('/GPS기록.json')){assert.deepEqual(data,[c.sessions[0]]);assert.equal(data[0].planSnapshot.planId,id);}
  }
  assert.deepEqual(c,before);
- const areaOnly=selectedSearchExport(new Set(['area:'+id3]),c);assert.deepEqual([...new Set(Object.keys(areaOnly.files).map(path=>path.split('/')[0]))],['수색기록']);assert.equal(areaOnly.counts.sessions,1);
- const local=localSearchExportCatalog(c.plans,[c.sessions[0]]),gpsOnly=selectedSearchExport(new Set(['gps:'+id2]),local);assert.ok(Object.keys(gpsOnly.files).every(path=>path.startsWith('수색기록/')));assert.deepEqual(JSON.parse(strFromU8(fileNamed(gpsOnly.files,'GPS기록.json'))),[c.sessions[0]]);
+ const areaOnly=selectedSearchExport(new Set(['area:'+id3]),c);assert.deepEqual([...new Set(Object.keys(areaOnly.files).filter(path=>path.endsWith('.geojson')).map(path=>path.split('/')[0]))],['수색기록']);assert.equal(areaOnly.counts.sessions,1);
+ const local=localSearchExportCatalog(c.plans,[c.sessions[0]]),gpsOnly=selectedSearchExport(new Set(['gps:'+id2]),local);assert.ok(Object.keys(gpsOnly.files).every(path=>path==='수색자료.qgs'||path.startsWith('수색기록/')));assert.deepEqual(JSON.parse(strFromU8(fileNamed(gpsOnly.files,'GPS기록.json'))),[c.sessions[0]]);
 });
 test('identical Korean titles and dates cannot overwrite ZIP records or create unsafe paths',()=>{
  const c=catalog(),first=c.entries.find(row=>row.kind==='mob')! as Extract<ExportEntry,{kind:'mob'}>;
