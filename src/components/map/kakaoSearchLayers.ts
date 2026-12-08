@@ -35,7 +35,8 @@ export function bindKakaoSearchLayers(sdk:KakaoMapsNamespace,map:KakaoMap,contro
     if(areaOverlay)areaOverlay.setPosition(position);else areaOverlay=new sdk.CustomOverlay({map,position,content:areaHost.div,xAnchor:0,yAnchor:0,zIndex:KAKAO_SEARCH_MAP_LAYERS.area,clickable:false});
     attribute(polygon,'fill-opacity',String(editing ? .12 : .06));attribute(polygon,'stroke-dasharray',editing?'6 4':'none');
     pathOverlay?.setPosition(position);schedule();
-  },points=>{
+  },(points,color)=>{
+    pathHost.svg.querySelector('[data-search-planned="track"]')?.setAttribute('stroke',color);
     path=points;
     if(!area||path.length<2){pathOverlay?.setMap(null);pathOverlay=null;return;}
     const position=map.getCenter();

@@ -75,3 +75,22 @@ test('native layer bridge skips speed-only path updates and clears invalid paths
   assert.equal(SEARCH_TRACK_STYLE.color,'#FFD600');assert.equal(SEARCH_TRACK_STYLE.width,3);assert.equal(FUTURE_SEARCH_GPS_STYLE.color,'#E53935');
   assert.ok(KAKAO_SEARCH_MAP_LAYERS.area<KAKAO_SEARCH_MAP_LAYERS.planned&&KAKAO_SEARCH_MAP_LAYERS.planned<KAKAO_SEARCH_MAP_LAYERS.actualGps&&KAKAO_SEARCH_MAP_LAYERS.actualGps<140);
 });
+
+test('new and restored expanding-square paths reuse route ivory while parallel paths retain yellow',()=>{
+ const c=createSearchAreaController({now:()=>at});
+ const rendered:{path:unknown;color:string}[]=[];
+ const stop=bindSearchMapLayers(c,()=>{},(path,color)=>rendered.push({path,color}));
+ c.start('expanding-square');c.select(center.lat,center.lng);c.updateInputs(inputs());c.confirm();
+ const result=c.getTrack();if(result.status!=='ready')throw Error();
+ assert.equal(rendered.at(-1)?.color,'#E8E5D5');
+ assert.deepEqual(rendered.at(-1)?.path,result.plan.waypoints);
+ const restored=createSearchAreaController();const history:{color:string;path:unknown}[]=[];
+ const unbind=bindSearchMapLayers(restored,()=>{},(path,color)=>history.push({path,color}));
+ assert.equal(restored.restore(result.plan),true);
+ assert.equal(history.at(-1)?.color,'#E8E5D5');
+ assert.deepEqual(history.at(-1)?.path,result.plan.waypoints);
+ c.start('parallel');c.select(center.lat,center.lng);c.select(center.lat+.01,center.lng+.01);c.updateInputs(inputs());c.confirm();
+ assert.equal(rendered.at(-1)?.color,'#FFD600');
+ assert.deepEqual({...SEARCH_TRACK_STYLE},{color:'#FFD600',outline:'#172033',width:3,outlineWidth:6,dash:'8 6'});
+ stop();unbind();
+});

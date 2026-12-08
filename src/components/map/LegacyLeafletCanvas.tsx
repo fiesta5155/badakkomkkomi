@@ -462,7 +462,7 @@ function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps
       area.setLatLngs(plan?plan.corners.map(p=>[p.lat,p.lng] as [number,number]):[]);area.setStyle({fillOpacity:editing ? .12 : .06,dashArray:editing?'6 4':undefined});
       if(plan){const p:L.LatLngExpression=[plan.referencePoint.lat,plan.referencePoint.lng];if(basis)basis.setLatLng(p);else basis=L.marker(p,{pane:'bada-search-area',interactive:false,icon:L.divIcon({className:'search-area-reference',html:'<span style="display:block;width:12px;height:12px;color:#2563eb;font-size:18px;line-height:12px;text-align:center">+</span>',iconSize:[12,12],iconAnchor:[6,6]})}).addTo(map);}
       else{basis?.remove();basis=null;}
-    },path=>{const points=path.map(p=>[p.lat,p.lng] as [number,number]);outline.setLatLngs(points);track.setLatLngs(points);},gps);
+    },(path,color)=>{track.setStyle({color});const points=path.map(p=>[p.lat,p.lng] as [number,number]);outline.setLatLngs(points);track.setLatLngs(points);},gps);
     return()=>{unsubscribe();area.remove();outline.remove();track.remove();basis?.remove();};
   },[controller,map,gps]);
   const adapter=useLeafletSearchAdapter();
