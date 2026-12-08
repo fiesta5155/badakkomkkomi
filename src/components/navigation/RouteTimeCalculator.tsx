@@ -285,7 +285,7 @@ export function RouteTimeCalculator({
       `[바다꼼꼬미 바닷길 소요시간 요약]`,
       `• 구간: ${wpChain}`,
       `• 선속: ${speedKnots} kn`,
-      `• 직선거리 기준 예상 소요시간: 약 ${timeFormatted} (현 시각 출항 시 ${etaTimeKst} 도착 예상)`,
+      `• 예상 소요시간: 약 ${timeFormatted} (현 시각 출항 시 ${etaTimeKst} 도착 예상)`,
       `• 총 직선거리: ${calculation.totalDistanceNm.toFixed(1)} NM (${calculation.totalDistanceKm.toFixed(1)} km)`,
       ...legLines,
       `※ 본 결과는 사용자 지정 지점 간 직선거리와 입력 선속 기준 예상 소요시간입니다. 직선이 육지·항해 위험구역을 통과할 수 있으며 실제 항해 가능 경로를 보장하지 않습니다. 조류·기상·선박 특성에 따라 달라지므로 공식 해도·ECDIS 및 선장의 현장 판단을 대체하지 않습니다.`,
@@ -323,7 +323,6 @@ export function RouteTimeCalculator({
     const distanceSummary = distanceUnit === 'NM'
       ? `${calculation.totalDistanceNm.toFixed(1)} NM`
       : `${calculation.totalDistanceKm.toFixed(1)} km`;
-    const speedPosition = Math.max(0, Math.min(100, ((speedKnots - 5) / 30) * 100));
     return (
       <section
         className={`bada-hud-panel pointer-events-auto relative mx-auto flex max-h-[min(70dvh,calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] w-full flex-col overflow-hidden rounded-xl border border-sky-200 bg-white text-[#003360] shadow-sm ${freeDrawStage === 'summary' ? 'max-w-xl p-3' : 'max-w-[720px] px-3 py-2'}`}
@@ -332,7 +331,7 @@ export function RouteTimeCalculator({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1"><strong className="block text-[10px] leading-4 font-medium text-slate-500">직선거리 기준 예상 소요시간</strong><strong className="block text-2xl leading-7 font-bold tabular-nums">{timeFormatted}</strong><p className="text-[11px] leading-4 tabular-nums text-slate-600">{distanceSummary} · {speedKnots} kn</p></div>
+          <div className="min-w-0 flex-1"><strong className="block text-[10px] leading-4 font-medium text-slate-500">예상 소요시간</strong><strong className="block text-2xl leading-7 font-bold tabular-nums">{timeFormatted}</strong><p className="text-[11px] leading-4 tabular-nums text-slate-600">{distanceSummary} · {speedKnots} kn</p></div>
           <div className="flex shrink-0 items-center gap-1"><button type="button" aria-label="되돌리기" title="되돌리기" onClick={()=>onRemoveWaypoint(waypoints[waypoints.length-1].id)} className="flex h-11 w-11 items-center justify-center rounded-lg text-[#003360] active:bg-sky-50"><Undo2 size={18} aria-hidden="true"/></button><button type="button" aria-label="초기화" title="초기화" onClick={onResetRoute} className="flex h-11 w-11 items-center justify-center rounded-lg text-rose-700 active:bg-rose-50"><Trash2 size={18} aria-hidden="true"/></button><button type="button" onClick={()=>setSheetStage(isExpanded?'compact':'full')} aria-expanded={isExpanded} aria-label={isExpanded?'계산기 패널 접기':'계산기 패널 펼치기'} className="flex h-11 w-11 items-center justify-center rounded-lg text-[11px] font-bold text-[#003360] active:bg-sky-50">{isExpanded?'접기 ▴':'열기 ▾'}</button></div>
         </div>
         {freeDrawStage === 'summary' && <p className="mt-1 text-[11px] font-bold text-slate-600">지도를 눌러 첫 번째 지점을 선택하세요.</p>}
@@ -355,59 +354,43 @@ export function RouteTimeCalculator({
         </div>}
         {isExpanded && (
           <div className="bada-contained-scroll-region mt-2 min-h-0 space-y-2 overflow-y-auto overscroll-contain" onTouchMove={(event) => event.stopPropagation()}>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-sky-100 px-1 py-2 text-xs font-bold sm:px-4">
-              <strong className="shrink-0 text-[#003360]">선박 속력</strong>
-              <div className="min-w-28 flex-1 px-6 pt-7">
-                <div className="relative">
-                  <span className="absolute -top-7 -translate-x-1/2 rounded-md bg-[#003360] px-2 py-0.5 font-mono text-[11px] font-black whitespace-nowrap text-white" style={{ left: `calc(${speedPosition}% + ${(0.5 - speedPosition / 100) * 16}px)` }} aria-hidden="true">
-                    {speedKnots} kn
-                  </span>
-                  <input type="range" min={5} max={35} step={1} value={speedKnots} onChange={(event) => onChangeSpeed(Number(event.target.value))} aria-label="선박 예상 속력 슬라이더" className="h-7 w-full cursor-pointer accent-[#00846c]" />
-                </div>
+            <div className="space-y-1 border-t border-slate-100 py-1.5 text-xs font-bold">
+              <div className="flex items-center justify-between gap-2">
+                <strong>선박 속력</strong>
+                <span className="font-mono tabular-nums">{speedKnots} kn</span>
               </div>
-              <span className="hidden h-8 border-l border-slate-400 sm:block" aria-hidden="true" />
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="속력 프리셋">
+              <input type="range" min={5} max={35} step={1} value={speedKnots} onChange={(event) => onChangeSpeed(Number(event.target.value))} aria-label="선박 예상 속력 슬라이더" className="h-8 w-full cursor-pointer accent-[#00846c]" />
+              <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="속력 프리셋">
                 {SPEED_PRESETS.map((preset) => (
-                  <button key={preset.knots} type="button" onClick={() => onChangeSpeed(preset.knots)} aria-pressed={speedKnots === preset.knots} className={`min-h-8 rounded-lg px-2 font-mono text-[11px] font-black whitespace-nowrap ${speedKnots === preset.knots ? 'bg-[#003360] text-white' : 'border border-sky-300 bg-white text-[#003360]'}`}>
+                  <button key={preset.knots} type="button" onClick={() => onChangeSpeed(preset.knots)} aria-pressed={speedKnots === preset.knots} className={'min-h-9 rounded-lg border px-2 font-mono text-[11px] font-bold whitespace-nowrap transition-colors active:bg-slate-200 ' + (speedKnots === preset.knots ? 'border-[#003360] bg-[#003360] text-white' : 'border-slate-300 bg-slate-50 text-[#003360]')}>
                     {preset.knots} kn
                   </button>
                 ))}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-xl border border-sky-200 bg-[#f0f9ff] px-3 py-2 text-[11px] font-bold sm:px-4 sm:text-xs" aria-label="지도 표시와 경로 설정">
-              <div className="flex items-center gap-1.5">
-                <strong className="mr-1 text-[#003360]">표시</strong>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-slate-100 py-1 text-[11px] font-bold" aria-label="지도 표시 설정">
+              <div className="flex items-center gap-1">
+                <strong className="mr-1">표시</strong>
                 {([['시간', showLegDurationOnMap, onToggleLegDurationOnMap], ['거리', showLegDistanceOnMap, onToggleLegDistanceOnMap]] as const).map(([label, enabled, toggle]) => (
-                  <div key={label} className="flex items-center gap-1">
+                  <button key={label} type="button" role="switch" aria-checked={enabled} aria-label={'지도 구간 ' + label + ' 표시'} onClick={toggle} className="flex min-h-11 items-center gap-1.5 rounded-lg px-1 active:bg-slate-100">
                     <span>{label}</span>
-                    <button type="button" role="switch" aria-checked={enabled} aria-label={`지도 구간 ${label} 표시`} onClick={toggle} className={`relative h-5 w-9 rounded-full border transition-colors ${enabled ? 'border-[#00846c] bg-[#00846c]' : 'border-slate-300 bg-slate-300'}`}>
-                      <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${enabled ? 'left-[18px]' : 'left-0.5'}`} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <span className="hidden h-7 border-l border-slate-400 sm:block" aria-hidden="true" />
-              <div className="flex items-center gap-1" role="group" aria-label="거리 단위">
-                <strong className="mr-1 text-[#003360]">단위</strong>
-                {(['NM', 'km'] as const).map((unit) => (
-                  <button key={unit} type="button" onClick={() => onChangeDistanceUnit?.(unit)} aria-pressed={distanceUnit === unit} className={`min-h-8 rounded-lg px-2 font-black ${distanceUnit === unit ? 'bg-[#003360] text-white' : 'border border-sky-300 bg-white text-[#003360]'}`}>{unit}</button>
-                ))}
-              </div>
-              <span className="hidden h-7 border-l border-slate-400 sm:block" aria-hidden="true" />
-              <div className="flex items-center gap-1" role="group" aria-label="지도 사용 모드">
-                <strong className="mr-1 text-[#003360]">경로</strong>
-                {(['draw', 'pan_only'] as const).map((mode) => (
-                  <button key={mode} type="button" aria-pressed={routeMapTapMode === mode} onClick={() => onChangeRouteMapTapMode?.(mode)} className={`min-h-8 rounded-lg px-2 font-bold whitespace-nowrap ${routeMapTapMode === mode ? 'bg-[#003360] text-white' : 'border border-sky-300 bg-white text-[#003360]'}`}>
-                    {mode === 'draw' ? '직선 그리기' : '이동만'}
+                    <span aria-hidden="true" className={'relative block h-4 w-7 rounded-full transition-colors ' + (enabled ? 'bg-[#00846c]' : 'bg-slate-300')}>
+                      <span className={'absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ' + (enabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
+                    </span>
                   </button>
+                ))}
+              </div>
+              <div className="flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="거리 단위">
+                {(['NM', 'km'] as const).map((unit) => (
+                  <button key={unit} type="button" onClick={() => onChangeDistanceUnit?.(unit)} aria-pressed={distanceUnit === unit} className={'min-h-9 min-w-10 rounded-md px-2 font-bold transition-colors ' + (distanceUnit === unit ? 'bg-[#003360] text-white' : 'text-[#003360] active:bg-slate-200')}>{unit}</button>
                 ))}
               </div>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={onStartNewRoute ?? onResetRoute} className="flex min-h-9 items-center gap-1 rounded-lg border border-sky-500 bg-sky-50 px-3 text-xs font-bold text-[#003360]">
+              <button type="button" onClick={onStartNewRoute ?? onResetRoute} className="flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-[#003360] transition-colors active:bg-slate-200">
                 <Plus className="h-4 w-4" aria-hidden="true" />새 항로
               </button>
-              {onFitRouteBounds && <button type="button" onClick={onFitRouteBounds} disabled={waypoints.length < 2} className="flex min-h-9 items-center gap-1 rounded-lg border border-sky-500 bg-sky-50 px-3 text-xs font-bold text-[#003360] disabled:opacity-40">
+              {onFitRouteBounds && <button type="button" onClick={onFitRouteBounds} disabled={waypoints.length < 2} className="flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-[#003360] transition-colors active:bg-slate-200 disabled:opacity-40">
                 <Maximize2 className="h-4 w-4" aria-hidden="true" />지도 전체
               </button>}
             </div>
@@ -667,7 +650,7 @@ export function RouteTimeCalculator({
             )}
             <span
               className="inline-flex shrink-0 items-center rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-slate-700"
-              title="직선거리 기준 예상 소요시간이며 실제 항해 가능 경로를 보장하지 않습니다."
+              title="예상 소요시간이며 실제 항해 가능 경로를 보장하지 않습니다."
             >
               추정치·참고용
             </span>
@@ -1183,7 +1166,7 @@ export function RouteTimeCalculator({
           <div className="space-y-1 px-1">
             <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-bold text-slate-600">
               <span>
-                🧭 <strong className="font-extrabold text-[#003360]">직선거리 기준 예상 소요시간</strong> (사용자 지정 지점 순서대로 연결)
+                🧭 <strong className="font-extrabold text-[#003360]">예상 소요시간</strong> (사용자 지정 지점 순서대로 연결)
               </span>
               {onOpenSourcesInfo && (
                 <button

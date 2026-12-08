@@ -1063,13 +1063,12 @@ export function App() {
   // 지도 클릭 좌표를 보정하거나 항구에 맞추지 않고 순서대로 추가한다.
   const handleMapClickForRoute = useCallback(
     (lat: number, lng: number) => {
-      if (routeMapTapMode === 'pan_only') return;
       const id = crypto.randomUUID();
       commitRouteWaypoints((prev) =>
         appendStraightRoutePoint(prev, lat, lng, id),
       );
     },
-    [routeMapTapMode, commitRouteWaypoints],
+    [commitRouteWaypoints],
   );
 
   // [RC-BERTH-05 해결] [✅ 도착 완료] 클릭 시 항로를 확정하고 지도를 '이동만(pan_only)' 모드로 자동 잠금 (오터치 원천 방지)
