@@ -3,8 +3,8 @@ import {prepareSharedSearch,sharedSearchId} from '../services/sharedSearchHistor
 import test from 'node:test';import assert from 'node:assert/strict';import {unzipSync,strFromU8} from 'fflate';
 import {createMobSupport} from '../services/mobSupport.ts';
 import {loadMobRecords,saveMobRecord,removeMobRecord,mobGpsUsable,mobDisplayDdm,mobDetailTime,mobCoordinateFields,readMobAxis,mobCoordinateDraft,readMobCoordinateDraft,changeMobCoordinateFormat,type MobRecord} from '../services/mobRecord.ts';
-import {selectedSearchExport,type SearchExportCatalog,type ExportEntry} from '../services/searchSelectiveExport.ts';
-import {createSearchPlan} from '../services/searchAreaGeometry.ts';import {generateSearchTrack} from '../services/searchTracks.ts';import {makeSearchRecord} from '../services/searchPlanRecord.ts';import type {SearchGpsSession} from '../services/searchGpsModel.ts';import type {PerformedArea} from '../services/performedSearchArea.ts';
+import {localSearchExportCatalog,selectedSearchExport,type SearchExportCatalog,type ExportEntry} from '../services/searchSelectiveExport.ts';
+import {createSearchPlan} from '../services/searchAreaGeometry.ts';import {generateSearchTrack} from '../services/searchTracks.ts';import {makeSearchRecord} from '../services/searchPlanRecord.ts';import {gpsDistance,requireGpsSession,type SearchGpsSession} from '../services/searchGpsModel.ts';import type {PerformedArea} from '../services/performedSearchArea.ts';
 const at=Date.parse('2026-12-07T03:00:00Z'),id='00000000-0000-4000-8000-000000000001',id2='00000000-0000-4000-8000-000000000002',id3='00000000-0000-4000-8000-000000000003';
 const store=()=>{const rows=new Map<string,string>();return{getItem:(k:string)=>rows.get(k)??null,setItem:(k:string,v:string)=>{rows.set(k,v);}};};
 const point={lat:34.812345678901,lng:128.512345678901},fix={...point,accuracy:8,timestamp:at,isSimulated:false as const};
@@ -33,21 +33,23 @@ function catalog():SearchExportCatalog{
  const performed:PerformedArea={schemaVersion:1,kind:'performed',confirmed:true,id:id3,authorUid:'A',sourcePlanId:id,sourceSessionId:id2,createdAt:at,updatedAt:at,revision:1,bounds:{south:34,north:35,west:128,east:129},date:'2026-12-07',vessel:'101',memo:''};
  const entries:ExportEntry[]=[{key:'plan:'+id,kind:'plan',value:plan,group:'수색계획',title:'계획',date:plan.createdAt,storage:'기기 저장'},{key:'area:'+id3,kind:'area',value:performed,group:'수색이력',title:'범위',date:performed.date,storage:'기기 저장'},{key:'gps:'+id2,kind:'gps',value:sessions[0],group:'수색이력',title:'GPS',date:plan.createdAt,storage:'기기 저장'},{key:'mob:'+id,kind:'mob',value:{...record(),endedAt:at+10000},group:'MOB 이력',title:'MOB',date:plan.createdAt,storage:'기기 저장'}];return{entries,plans:[plan],sessions,actor:'A'};
 }
+const fileNamed=(files:Record<string,Uint8Array>,name:string)=>Object.entries(files).find(([path])=>path.endsWith('/'+name))?.[1]??new Uint8Array();
+const baseNames=(files:Record<string,Uint8Array>)=>Object.keys(files).map(path=>path.split('/').at(-1)!).sort();
 test('selecting a plan never exports its unrelated or historical GPS sessions',()=>{
- const c=catalog(),before=structuredClone(c),result=selectedSearchExport(new Set(['plan:'+id]),c),files=unzipSync(result.zip());assert.deepEqual(Object.keys(files),['수색계획.geojson']);assert.equal(result.counts.sessions,0);assert.deepEqual(c,before);assert.throws(()=>selectedSearchExport(new Set(),c));assert.throws(()=>selectedSearchExport(new Set(['missing']),c));
+ const c=catalog(),before=structuredClone(c),result=selectedSearchExport(new Set(['plan:'+id]),c),files=unzipSync(result.zip());assert.deepEqual(baseNames(files),['수색계획.geojson']);assert.ok(Object.keys(files).every(path=>path.startsWith('수색계획/')));assert.equal(result.counts.sessions,0);assert.deepEqual(c,before);assert.throws(()=>selectedSearchExport(new Set(),c));assert.throws(()=>selectedSearchExport(new Set(['missing']),c));
 });
 test('performed selection exports only its exact linked GPS/plan, deduplicates dependencies and leaves unrelated sessions out',()=>{
- const c=catalog(),result=selectedSearchExport(new Set(['area:'+id3,'gps:'+id2,'plan:'+id]),c),files=unzipSync(result.zip());assert.deepEqual(result.counts,{plans:1,sessions:1,areas:1,mobs:0});assert.equal(JSON.parse(strFromU8(files['GPS기록.json'])).length,1);assert.equal(JSON.parse(strFromU8(files['GPS기록.json']))[0].id,id2);assert.ok(!files['MOB이력.geojson']);
+ const c=catalog(),result=selectedSearchExport(new Set(['area:'+id3,'gps:'+id2,'plan:'+id]),c),files=unzipSync(result.zip());assert.deepEqual(result.counts,{plans:1,sessions:1,areas:1,mobs:0});assert.equal(JSON.parse(strFromU8(fileNamed(files,'GPS기록.json'))).length,1);assert.equal(JSON.parse(strFromU8(fileNamed(files,'GPS기록.json')))[0].id,id2);assert.ok(!Object.keys(files).some(path=>path.startsWith('MOB기록/')));
  const other=selectedSearchExport(new Set(['area:'+id3]),{...c,actor:'B'});assert.equal(other.counts.sessions,0);assert.equal(other.counts.plans,0);
 });
 test('MOB-only ZIP has WGS84 longitude-first final Point and preserves first fix and change history without other files',()=>{
- const files=unzipSync(selectedSearchExport(new Set(['mob:'+id]),catalog()).zip());assert.deepEqual(Object.keys(files).sort(),['MOB상세기록.json','MOB이력.geojson']);const fc=JSON.parse(strFromU8(files['MOB이력.geojson']));assert.deepEqual(fc.features[0].geometry.coordinates,[point.lng,point.lat]);const detail=JSON.parse(strFromU8(files['MOB상세기록.json']))[0];assert.equal(detail.elapsedMs,10000);assert.equal(detail.changes.length,1);assert.equal(detail.initialGps.timestamp,at);
+ const files=unzipSync(selectedSearchExport(new Set(['mob:'+id]),catalog()).zip());assert.deepEqual(baseNames(files),['MOB상세기록.json','MOB이력.geojson']);const fc=JSON.parse(strFromU8(fileNamed(files,'MOB이력.geojson')));assert.deepEqual(fc.features[0].geometry.coordinates,[point.lng,point.lat]);const detail=JSON.parse(strFromU8(fileNamed(files,'MOB상세기록.json')))[0];assert.equal(detail.elapsedMs,10000);assert.equal(detail.changes.length,1);assert.equal(detail.initialGps.timestamp,at);
 });
 
 test('a public GPS snapshot exports geometry only and never draws in a coincident local GPS session',()=>{
  const c=catalog(),input=prepareSharedSearch(c.plans[0],c.sessions,c.sessions[0].id,'101'),shared={...input,id:sharedSearchId('other',input),authorUid:'other',updatedByUid:'other',revision:1,recordStatus:'published' as const,lastOperationId:id,createdAt:{seconds:1,nanoseconds:0},updatedAt:{seconds:1,nanoseconds:0}};
  c.entries.push({key:'shared:'+shared.id,kind:'shared-plan',value:shared,group:'수색이력',title:'공용 GPS 공유본',date:new Date(at).toISOString(),storage:'공용'});
- const result=selectedSearchExport(new Set(['shared:'+shared.id]),c);assert.equal(result.counts.sessions,0);assert.equal(result.counts.plans,0);assert.deepEqual(Object.keys(result.files),['수색이력.geojson']);
+ const result=selectedSearchExport(new Set(['shared:'+shared.id]),c);assert.equal(result.counts.sessions,0);assert.equal(result.counts.plans,0);assert.deepEqual(baseNames(result.files),['수색이력.geojson']);
 });
 
 test('MOB buoy marker uses a centered 44px target and the same unfilled LifeBuoy silhouette',()=>{const marker=buildMobMarkerSpec();assert.equal(marker.width,44);assert.equal(marker.height,44);assert.equal(marker.anchorX,22);assert.equal(marker.anchorY,22);assert.equal(marker.xAnchorRatio,.5);assert.equal(marker.yAnchorRatio,.5);assert.match(marker.html,/width="30" height="30"/);assert.match(marker.html,/fill="none"/);assert.match(marker.html,/stroke="white"/);assert.match(marker.html,/cx="12" cy="12" r="4"/);assert.ok(!marker.html.includes('background:'));});
@@ -75,4 +77,30 @@ test('MOB detail DDM formatting is display-only, rounds minutes, carries overflo
 });
 test('MOB detail timestamps use compact KST dates and a 00-hour midnight',()=>{
  assert.equal(mobDetailTime(Date.UTC(2026,11,7,3,4,5)),'26.12.07 12:04:05');assert.equal(mobDetailTime(Date.UTC(2026,11,6,15,0,0)),'26.12.07 00:00:00');
+});
+
+test('ZIP categories contain separate UTF-8 records, valid GeoJSON and all selected GPS/MOB metadata',()=>{
+ const c=catalog(),before=structuredClone(c),result=selectedSearchExport(new Set(c.entries.map(row=>row.key)),c),files=unzipSync(result.zip());
+ assert.deepEqual([...new Set(Object.keys(files).map(name=>name.split('/')[0]))].sort(),['MOB기록','수색계획','수색기록']);
+ for(const [name,bytes] of Object.entries(files)){
+  assert.ok(name.split('/').length===3);assert.ok(!name.includes('�'));const data=JSON.parse(strFromU8(bytes));
+  if(name.endsWith('.geojson')){assert.equal(data.type,'FeatureCollection');for(const f of data.features)assert.ok(['Polygon','Point','LineString','MultiLineString'].includes(f.geometry.type));}
+  if(name.endsWith('/GPS기록.json')){assert.deepEqual(data,[c.sessions[0]]);assert.equal(data[0].planSnapshot.planId,id);}
+ }
+ assert.deepEqual(c,before);
+ const areaOnly=selectedSearchExport(new Set(['area:'+id3]),c);assert.deepEqual([...new Set(Object.keys(areaOnly.files).map(path=>path.split('/')[0]))],['수색기록']);assert.equal(areaOnly.counts.sessions,1);
+ const local=localSearchExportCatalog(c.plans,[c.sessions[0]]),gpsOnly=selectedSearchExport(new Set(['gps:'+id2]),local);assert.ok(Object.keys(gpsOnly.files).every(path=>path.startsWith('수색기록/')));assert.deepEqual(JSON.parse(strFromU8(fileNamed(gpsOnly.files,'GPS기록.json'))),[c.sessions[0]]);
+});
+test('identical Korean titles and dates cannot overwrite ZIP records or create unsafe paths',()=>{
+ const c=catalog(),first=c.entries.find(row=>row.kind==='mob')! as Extract<ExportEntry,{kind:'mob'}>;
+ const second={...first,key:'mob:'+id2,value:{...first.value,id:id2}};first.title='한글 동일 제목 / ../ : '+ '가'.repeat(200);second.title=first.title;first.vessel='101';second.vessel='101';c.entries.push(second);
+ const files=unzipSync(selectedSearchExport(new Set([first.key,second.key]),c).zip()),names=Object.keys(files);assert.equal(names.length,4);assert.equal(new Set(names.map(path=>path.split('/')[1])).size,2);assert.ok(names.every(path=>path.startsWith('MOB기록/')&&path.includes('101호')&&!path.split('/').includes('..')&&!path.includes('�')));
+ const records=names.filter(name=>name.endsWith('.json')).flatMap(name=>JSON.parse(strFromU8(files[name])));assert.deepEqual(new Set(records.map(row=>row.id)),new Set([id,id2]));
+});
+test('selected GPS ZIP preserves disjoint tracks, exact samples, pauses and snapshot metadata',()=>{
+ const c=catalog(),samples=[0,1,120,121].map((t,i)=>({lat:34.82+(i<2?i:i+10)*.0001,lng:128.55,accuracy:8,timestamp:at+t*1000,receivedAt:at+t*1000,quality:'valid' as const,segment:i<2?1:2}));
+ const gps=requireGpsSession({...c.sessions[0],samples,gaps:[{at:at+1000,endedAt:at+120000,reason:'pause'}],distanceNm:gpsDistance(samples),elapsedMs:2000,endedAt:at+3600000,updatedAt:at+3600000});
+ c.sessions[0]=gps;const entry=c.entries.find(row=>row.kind==='gps')!;if(entry.kind==='gps')entry.value=gps;
+ const files=unzipSync(selectedSearchExport(new Set([entry.key]),c).zip()),track=JSON.parse(strFromU8(fileNamed(files,'GPS항적.geojson'))),raw=JSON.parse(strFromU8(fileNamed(files,'GPS기록.json')));
+ assert.deepEqual(raw,[gps]);assert.equal(track.features.length,1);assert.equal(track.features[0].geometry.type,'MultiLineString');assert.equal(track.features[0].geometry.coordinates.length,2);assert.deepEqual(track.features[0].geometry.coordinates[0][0],[128.55,34.82]);assert.equal(track.features[0].properties.session_id,gps.id);assert.equal(track.features[0].properties.gap_count,1);assert.equal(track.features[0].properties.elapsed_ms,2000);
 });

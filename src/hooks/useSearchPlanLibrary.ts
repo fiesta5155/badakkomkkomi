@@ -7,6 +7,9 @@ import {useEffect,useRef,useState} from 'react';
 import type {SearchAreaController} from '../services/searchAreaState';
 import {searchPlanRepository,searchStorageError} from '../services/searchPlanRepository';
 import {defaultSearchPlanName,makeSearchRecord,requireSearchRecord,SearchRecordError,type StoredSearchPlan,type SearchPlanSummary} from '../services/searchPlanRecord';
+async function downloadLocalSearchZip(plans:readonly StoredSearchPlan[],sessions:readonly SearchGpsSession[],keys:readonly string[]){
+ const service=await import('../services/searchSelectiveExport');service.downloadSelectiveSearchExport(service.selectedSearchExport(new Set(keys),service.localSearchExportCatalog(plans,sessions)).zip());
+}
 // Keep the exact loaded revision through in-app navigation. Never rebase an
 // unsaved editor onto a different tab's newer revision merely by listing it.
 const associations=new WeakMap<SearchAreaController,StoredSearchPlan>();
@@ -82,14 +85,13 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
     await searchPlanRepository.create(makeSearchRecord(source.plan,chars.join('')+' 복사본',crypto.randomUUID()),false);await refresh();
   });
   const remove=async(entry:SearchPlanSummary)=>{if(!await confirmSearchAction(`“${entry.name}” 계획을 기기에서 삭제할까요?`,'계획 삭제'))return;void run(async()=>{await searchPlanRepository.remove(entry.id,entry.revision);if(live.current&&activeRecord?.id===entry.id)remember(null);await refresh();});};
-  const exportSelected=(zip:boolean,ids:readonly string[]=[...selected])=>run(async()=>{
+  const exportSelected=(_zip:boolean,ids:readonly string[]=[...selected])=>run(async()=>{
     const records=await Promise.all(ids.map(id=>searchPlanRepository.get(id)));
-    const service=await import('../services/searchPlanExport');
-    if(zip)service.downloadSearchFile(service.searchPlansZip(records,(await Promise.all(records.map(r=>searchPlanRepository.listGps(r.id)))).flat()),'search_plans.zip');else service.downloadSearchFile(JSON.stringify(service.searchPlansGeoJson(records),null,2),'search_plan.geojson');
+    await downloadLocalSearchZip(records,[],ids.map(id=>'plan:'+id));
   });
   const exportCurrent=()=>run(async()=>{
     const {plan}=current(),record=requireSearchRecord({schemaVersion:1,generatorVersion:1,id:plan.id,name:activeRecord?.id===plan.id?activeRecord.name:defaultSearchPlanName(plan.method,plan.createdAt),createdAt:plan.createdAt,updatedAt:plan.updatedAt,revision:activeRecord?.id===plan.id?activeRecord.revision:1,plan});
-    const service=await import('../services/searchPlanExport');service.downloadSearchFile(JSON.stringify(service.searchPlansGeoJson([record]),null,2),'search_plan.geojson');
+    await downloadLocalSearchZip([record],[],['plan:'+record.id]);
   });
   const ensureForRecording=async(choice?:RecordingPlanChoice)=>{
     const source=current(),snapshot=controller.getSnapshot();
@@ -101,7 +103,7 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
   const recordWith=(choice:RecordingPlanChoice)=>run(async()=>{const intent=recordingIntent.current,saved=await ensureForRecording(choice);if(saved&&gps&&intent===recordingIntent.current)await gps.start(saved);});
   const showGps=(entry:SearchPlanSummary)=>run(async()=>{const rows=await searchPlanRepository.listGps(entry.id);setGpsPlan(entry);setGpsSessions(rows);setShowGpsView(true);});
   const removeGps=async(record:SearchGpsSession)=>{if(!await confirmSearchAction('이 GPS 기록 회차를 기기에서 삭제할까요? 반출하지 않은 기록은 복구할 수 없습니다.','GPS 회차 삭제'))return;void run(async()=>{await searchPlanRepository.removeGps(record.id,record.revision);gps?.removeComparisonSession(record.id);if(gps?.getSnapshot().session?.id===record.id||gps?.getSnapshot().viewed?.id===record.id){gps.clearCompletedSession(record.id);}if(gpsPlan)setGpsSessions(await searchPlanRepository.listGps(gpsPlan.id));});};
-  const exportGps=(ids:string[])=>run(async()=>{const rows=await Promise.all(ids.map(id=>searchPlanRepository.getGps(id))),service=await import('../services/searchPlanExport');service.downloadSearchFile(JSON.stringify(service.searchActualTracks(rows,true),null,2),'actual_tracks.geojson');});
+  const exportGps=(ids:string[])=>run(async()=>{const rows=await Promise.all(ids.map(id=>searchPlanRepository.getGps(id))),linked=await Promise.allSettled([...new Set(rows.map(row=>row.planId))].map(id=>searchPlanRepository.get(id)));await downloadLocalSearchZip(linked.flatMap(result=>result.status==='fulfilled'?[result.value]:[]),rows,ids.map(id=>'gps:'+id));});
   const compareGps=(ids:string[])=>run(async()=>{if(!gps||!gpsPlan)return;const snapshot=controller.getSnapshot(),source=controller.getTrack(),record=await searchPlanRepository.get(gpsPlan.id),rows=await searchPlanRepository.listGps(record.id),currentGps=gps.getSnapshot().session;
     if(currentGps&&currentGps.status!=='completed'&&currentGps.planId!==record.id)throw Error('현재 GPS 기록을 종료한 뒤 다른 계획을 비교하세요.');
     const different=!!snapshot.confirmed&&(source.status!=='ready'||source.plan.id!==record.id||source.plan.geometryKey!==record.plan.geometryKey||source.plan.settings.speedKn!==record.plan.settings.speedKn);
@@ -111,7 +113,7 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
     if(live.current&&enabledRef.current&&snapshot===controller.getSnapshot()&&source===controller.getTrack()){gps.beginComparison(activated,rows,ids);controller.restore(activated.plan);remember(activated);onActivateRecord?.();setView('closed');}
   });
   const viewGps=(row:SearchGpsSession)=>compareGps([row.id]);
-  const exportComparison=(zip:boolean)=>run(async()=>{const c=gps?.getSnapshot().comparison;if(!c||!gps)return;const selected=gps.getComparisonRows(),record=await searchPlanRepository.get(c.plan.id);if(record.revision!==c.plan.revision)throw Error('저장된 계획이 변경됐습니다. 기록함에서 비교를 다시 여세요.');const rows=await Promise.all(selected.map(row=>searchPlanRepository.getGps(row.id)));if(rows.some(row=>row.planId!==record.id))throw Error('계획과 GPS 회차 연결을 확인하세요.');const service=await import('../services/searchPlanExport');if(zip)service.downloadSearchFile(service.searchPlansZip([record],rows),'search_plans.zip');else service.downloadSearchFile(JSON.stringify(service.searchActualTracks(rows,true),null,2),'actual_tracks.geojson');});
+  const exportComparison=(_zip:boolean)=>run(async()=>{const c=gps?.getSnapshot().comparison;if(!c||!gps)return;const selected=gps.getComparisonRows(),record=await searchPlanRepository.get(c.plan.id);if(record.revision!==c.plan.revision)throw Error('저장된 계획이 변경됐습니다. 기록함에서 비교를 다시 여세요.');const rows=await Promise.all(selected.map(row=>searchPlanRepository.getGps(row.id)));if(rows.some(row=>row.planId!==record.id))throw Error('계획과 GPS 회차 연결을 확인하세요.');await downloadLocalSearchZip([record],rows,['plan:'+record.id,...rows.map(row=>'gps:'+row.id)]);});
   return{external:external&&view!=='closed',showGpsView,managementTarget,managementNotice,openManagement,recordingChoices,recordWith,interruptForMob:()=>{recordingIntent.current++;setExternal(false);setView('closed');},compareGps,exportComparison,viewGps,gpsPlan,gpsSessions,showGps,removeGps,exportGps,ensureForRecording,backToPlans:()=>setShowGpsView(false),entries,unreadable,loading,busy,error,view:enabled||external?view:'closed',name,setName,mode,setMode,selected,canUpdate,openRecords,openSave,save,load,rename,saveName,duplicate,remove,exportSelected,exportCurrent,
     refresh:()=>run(async()=>{await refresh();}),close:()=>{if(!busyRef.current){setExternal(false);setView('closed');}},back:()=>{setError('');setView('records');},
     toggle(id:string){setSelected(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next;});},

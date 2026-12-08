@@ -1,5 +1,5 @@
 import {FirebaseAuthContext} from '../../hooks/useFirebaseAuth';
-import {HistoryDisplayCheckbox,HistoryDisplayAllCheckbox,HistoryDisplayError,useHistoryDisplayList,useDisplayedPlans} from './SearchHistoryVisibility';
+import {HistoryDisplayCheckbox,HistoryDisplayAllCheckbox,HistoryDisplayError,useHistoryDisplayList} from './SearchHistoryVisibility';
 import {planDisplayKey,sessionDisplayKey} from '../../services/searchHistoryVisibility';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import {SharedSearchHistoryManager} from './SharedSearchHistoryManager';
@@ -22,7 +22,7 @@ export function SearchPlanLibraryActions({controller,library}:{controller:Search
   const track=useSyncExternalStore(controller.subscribeTrack,controller.getTrack);
   const ready=track.status==='ready'&&track.plan.confirmed&&!controller.getSnapshot().editing;
   return <div className="mt-2 border-t border-sky-100 pt-2">
-    <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={!ready||library.busy||library.loading} onClick={library.openSave}>계획 저장</button><button type="button" className={button} disabled={!ready||library.busy} onClick={()=>void library.exportCurrent()}>GeoJSON</button></div>
+    <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={!ready||library.busy||library.loading} onClick={library.openSave}>계획 저장</button><button type="button" className={button} disabled={!ready||library.busy} onClick={()=>void library.exportCurrent()}>반출</button></div>
     {library.error&&library.view==='closed'&&<p role="alert" className="mt-1 text-xs text-rose-700">{library.error}</p>}
   </div>;
 }
@@ -32,7 +32,6 @@ export function SearchPlanLibraryPanel({onExport,onRefreshHistory,library,gps,hi
   const [tabs,setTabs]=useState(()=>readTabs(uid)),{tab,kind}=tabs;
   useEffect(()=>setTabs(readTabs(uid)),[uid]);
   const rememberTabs=(next:LibraryTabs)=>{setTabs(next);try{localStorage.setItem(tabKey(uid),JSON.stringify(next));}catch{}};
-  const displayedPlans=useDisplayedPlans(library.entries.map(row=>row.id));
   const [refreshKey,setRefreshKey]=useState(0),[refreshError,setRefreshError]=useState('');
   const [sharedLegacyCount,setSharedLegacyCount]=useState<number|null>(null);
   const [actionHost,setActionHost]=useState<HTMLDivElement|null>(null),[performedCounts,setPerformedCounts]=useState<{local:number;shared:number}>({local:0,shared:0});
@@ -103,7 +102,6 @@ export function SearchPlanLibraryPanel({onExport,onRefreshHistory,library,gps,hi
             <div className="search-record-actions grid grid-cols-[repeat(3,minmax(0,1fr))_44px] items-start gap-1.5"><button type="button" className={recordAction} disabled={library.busy||library.loading} onClick={()=>void library.load(entry)}>불러오기</button><button type="button" className={recordAction} disabled={library.busy} onClick={()=>void library.showGps(entry)}>GPS 기록</button><SearchShareControl inline planId={entry.id} disabled={library.busy||library.loading}/><SearchRecordMore>{onExport&&<button type="button" className={recordAction} onClick={()=>onExport('plan:'+entry.id)}>반출</button>}<button type="button" className={recordAction} disabled={library.busy||library.loading} onClick={()=>library.rename(entry)}>이름 변경</button><button type="button" className={recordAction} disabled={library.busy||library.loading} onClick={()=>void library.duplicate(entry)}>복제</button><button type="button" className={recordAction+' text-rose-700'} disabled={library.busy||library.loading} onClick={()=>library.remove(entry)}>삭제</button></SearchRecordMore></div>
             </SearchRecordCard>
           </li>)}</ul>
-          {displayedPlans.length>0&&<div className="mt-2 flex flex-wrap gap-1.5 py-1"><button type="button" className={recordAction} disabled={library.busy||library.loading} onClick={()=>void library.exportSelected(false,displayedPlans)}>GeoJSON 반출</button><button type="button" className={recordAction} disabled={library.busy||library.loading} onClick={()=>void library.exportSelected(true,displayedPlans)}>ZIP 반출</button></div>}
           </div>
           <div hidden={tab!=='shared'||kind!=='plan'}><SharedSearchHistoryManager onExport={onExport} onPreview={row=>{library.close();onSharedPreview?.(row);}} active={open&&records&&tab==='shared'&&kind==='plan'} refreshKey={refreshKey} embedded onCount={setSharedLegacyCount} names={Object.fromEntries(library.entries.map(entry=>[entry.id,entry.name]))}/></div>
         </div>
@@ -124,7 +122,7 @@ function GpsSessionList({library,gps,onPerformedRecord,active}:{active:boolean;l
    <SearchRecordCard mapVisibility={row.status==='completed'?<HistoryDisplayCheckbox id={sessionDisplayKey(row.id)} name={String(i+1)+'차 수색'}/>:undefined} title={String(i+1)+'차 수색'} date={recordTime(row.startedAt)} method={<>{library.gpsPlan&&recordMethod(library.gpsPlan.method)} · {row.status==='completed'?'종료':'미완료'}</>} distance={recordDistance(row.distanceNm)} highlight={library.managementTarget?.sessionId===row.id} selection={<input type="checkbox" aria-label={'회차 '+(i+1)+' 선택'} checked={selected.has(row.id)} onChange={()=>setSelected(old=>{const next=new Set(old);if(next.has(row.id))next.delete(row.id);else next.add(row.id);return next;})}/>}>
     <div className="search-gps-actions flex flex-wrap items-start gap-1.5"><button type="button" className={recordAction} disabled={library.busy} onClick={()=>void library.viewGps(row)}>지도에서 보기</button>{onPerformedRecord&&row.status==='completed'&&<button type="button" className={recordAction} disabled={library.busy} onClick={()=>{library.close();onPerformedRecord({planId:row.planId,sessionId:row.id});}}>수색범위 기록</button>}
     <SearchShareControl inline planId={row.planId} sessionId={row.id} disabled={library.busy||row.status!=='completed'}/>
-    <SearchRecordMore><button type="button" className={recordAction} disabled={library.busy} onClick={()=>void library.exportGps([row.id])}>GeoJSON</button><button type="button" className={recordAction+' text-rose-700'} disabled={library.busy||row.status!=='completed'} onClick={()=>library.removeGps(row)}>삭제</button></SearchRecordMore></div>
+    <SearchRecordMore><button type="button" className={recordAction} disabled={library.busy} onClick={()=>void library.exportGps([row.id])}>반출</button><button type="button" className={recordAction+' text-rose-700'} disabled={library.busy||row.status!=='completed'} onClick={()=>library.removeGps(row)}>삭제</button></SearchRecordMore></div>
    </SearchRecordCard>
   </li>)}</ul>
   {!!selected.size&&<button type="button" className={recordAction+' mt-3'} disabled={library.busy} onClick={()=>void library.exportGps([...selected])}>선택 회차 반출</button>}

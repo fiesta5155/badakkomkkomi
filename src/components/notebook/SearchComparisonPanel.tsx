@@ -31,7 +31,7 @@ export function SearchComparisonPanel({gps,controller,library}:{gps:SearchGpsRec
    </li>;})}</ul>
   </details>
   <p className="mt-2 text-[10px] leading-snug text-slate-600">경과시간은 일시정지를 포함하며 실제 이동·수색시간이 아닙니다. 거리 합계는 반복 통과를 포함하며 수색률을 뜻하지 않습니다.</p>
-  <div className="mt-2 flex flex-wrap gap-2"><button type="button" className={button} disabled={!chosen.length||library.busy} onClick={()=>void library.exportComparison(false)}>선택 회차 GeoJSON</button><button type="button" className={button} disabled={!chosen.length||library.busy} onClick={()=>void library.exportComparison(true)}>계획·선택 회차 ZIP</button></div>
+  <div className="mt-2 flex flex-wrap gap-2"><button type="button" className={button} disabled={!chosen.length||library.busy} onClick={()=>void library.exportComparison(true)}>계획·선택 회차 반출</button></div>
   <p className="mt-1 text-[10px] text-slate-500">반출은 마지막 정상 저장 자료 기준입니다.</p>
  </section>;
 }
