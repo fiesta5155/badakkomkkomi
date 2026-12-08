@@ -55,11 +55,11 @@ export function MapInformationCards(props: Props) {
       checked: props.layers.find(layer => layer.id === 'protected_area')?.visible ?? false,
       toggle: () => props.onToggleLayer('protected_area'), disabled: !props.layers.some(layer => layer.id === 'protected_area'),
     },
-    search_history: {name:'수색이력',count:props.historyCount===undefined?'이 기기 · 공용':props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
-    hazard: { name: '항행경보', count: '공식 경보 목록', checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
+    search_history: {name:'수색기록',count:props.historyCount===undefined?'—':props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
+    hazard: { name: '항행경보', count: props.hazardCount+'건', checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
     port_names: { name: '항·포구 명칭', count: `${props.portNamesCount ?? 0}곳`, checked: props.portNamesVisible ?? false, toggle: () => props.onTogglePortNames?.(), disabled: !props.onTogglePortNames },
     permits: { name: '행위허가', count: `${props.permitCount}곳`, checked: props.permitVisible, toggle: () => props.onTogglePermits?.(), disabled: !props.onTogglePermits },
-    porpoise: { name: '상괭이 관찰 기록', count: `${props.porpoiseRecords.length}건 · 이 기기`, checked: props.showPorpoiseLayer, toggle: props.onTogglePorpoiseLayer },
+    porpoise: { name: '상괭이 관찰 기록', count: `${props.porpoiseRecords.length}건`, checked: props.showPorpoiseLayer, toggle: props.onTogglePorpoiseLayer },
   };
   const move = (id: MapInformationId, direction: -1 | 1) => {
     const next = moveMapInformationItem(order, id, direction);
@@ -70,7 +70,7 @@ export function MapInformationCards(props: Props) {
     } catch { setMessage('목록 순서를 기기에 저장하지 못했습니다. 이번 화면에서만 적용됩니다.'); }
   };
   return <div>
-    <ol aria-label="지도 정보 목록" className="map-information-cards space-y-2">
+    <ol aria-label="지도 정보 목록" className="map-information-cards space-y-1.5">
       {order.map((id, index) => {
         const item = items[id];
         const hasAction = (id === 'docking' && (props.dockingCount > 0 || !!props.onOpenRockDocking)) || id === 'porpoise' || id === 'hazard' || (id === 'search_history' && !!props.onManageSearchRecords);
@@ -81,7 +81,7 @@ export function MapInformationCards(props: Props) {
               document.getElementById('docking-filter-toggle')?.focus();
             }
           }}
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-0.5 rounded-2xl border border-sky-200 bg-white px-1.5 py-1.5 shadow-2xs">
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-0.5 rounded-xl border border-slate-200 bg-white px-1.5 py-0.5">
             <div className={`map-information-main col-start-1 row-start-1 flex min-h-11 min-w-0 items-center ${hasAction ? '' : 'col-span-2'}`}><label className="map-information-label flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5">
               <span className="flex h-11 w-6 shrink-0 items-center justify-center">
                 <input type="checkbox" checked={item.checked} onChange={item.toggle} disabled={item.disabled} aria-label={`${item.name} 표시`}

@@ -142,7 +142,7 @@ export function useAppConfig() {
 
           // 사용자가 직접 업로드한 커스텀 파일이 있는 경우 즉시 정규화 적용
           if (hasCustomUserUpload && mergedMap[layer.id]) {
-            metaById[layer.id] = normalizeWgs84FeatureCollection(mergedMap[layer.id]);
+            metaById[layer.id] = layer.bbox&&layer.geometryTypes?{featureCollection:mergedMap[layer.id],geometryTypes:layer.geometryTypes,bbox:layer.bbox}:normalizeWgs84FeatureCollection(mergedMap[layer.id]);
             return;
           }
 
@@ -299,6 +299,7 @@ export function useAppConfig() {
       nextLayers: MapLayerConfig[];
       nextGeoJsonById: Record<string, SpatialFeatureCollection>;
       summary?: string;
+      syncRemote?:boolean;
     }): Promise<{
       releaseId: string;
       updatedAt: string;
@@ -315,30 +316,29 @@ export function useAppConfig() {
       }
 
       // 1. 런타임 상태 즉시 반영 (지도 0ms 갱신)
-      setLayers(enrichedLayers);
-      setGeoJsonLayersData(cleanGeoJsonById);
-      setLayerLoadErrorIds([]);
+
 
       // 2. IndexedDB + localStorage 즉시 운영 커밋
       const savedState = await saveOperationalLayerState({
         layers: enrichedLayers,
         geoJsonById: cleanGeoJsonById,
         summary: params.summary,
-        remoteSyncStatus: 'pending',
+        remoteSyncStatus: params.syncRemote?'pending':'local_only',
       });
 
+      setLayers(enrichedLayers);setGeoJsonLayersData(cleanGeoJsonById);setLayerLoadErrorIds([]);
       setReleaseId(savedState.releaseId);
       setLastSavedAt(savedState.updatedAt);
       setRemoteSyncStatus('pending');
 
       // 3. 원격 GitHub 저장소 자동 커밋 시도
-      const syncResult = await commitLayersToGitHubRepository({
+      const syncResult:GitHubSyncResult = params.syncRemote?await commitLayersToGitHubRepository({
         baseAppConfig: config,
         layers: enrichedLayers,
         geoJsonById: cleanGeoJsonById,
         releaseId: savedState.releaseId,
         summary: savedState.summary,
-      });
+      }):{success:true,status:'local_only',message:'저장했습니다.'};
 
       await updateOperationalSyncMetadata({
         releaseId: savedState.releaseId,

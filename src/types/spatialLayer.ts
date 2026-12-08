@@ -38,6 +38,9 @@ export interface SpatialFeatureCollection {
 }
 
 export interface ParsedLayerCandidate {
+  displayFeatureCollection?:SpatialFeatureCollection;
+  archiveSettings?:Pick<MapLayerConfig,'name'|'description'|'color'|'visible'|'style'|'sourceMeta'>;
+  archiveOrder?:number;
   candidateId: string;
   layerName: string;
   description: string;

@@ -2090,7 +2090,7 @@ export function App() {
             onToggleLayer={toggleLayer}
             onSaveOperationalLayers={async (params) => {
               const res = await saveOperationalLayers(params);
-              showToast(`[${res.releaseId}] 공간정보 레이어 운영 반영 완료!`);
+              showToast('저장했습니다.');
               return res;
             }}
             onFlyToPoint={(lat, lng, zoom) => {

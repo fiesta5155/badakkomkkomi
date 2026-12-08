@@ -1,27 +1,23 @@
+import {importSpatialFiles,runSpatialJob,downloadLayerArchive} from '../../services/spatialWorkerClient';
+import {SearchRecordMore} from './SearchRecordCard';
+import {confirmSearchAction} from './searchConfirmation';
 import type { ReactNode, Ref } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft, Settings,
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   Check,
   CheckCircle2,
   Database,
   Download,
-  Edit3,
-  Eye,
   FileUp,
   FolderGit2,
-  History,
-  Layers,
   MapPin,
-  Palette,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,17 +33,9 @@ import {
   type ParsedLayerCandidate,
   type SpatialFeature,
   type SpatialFeatureCollection,
-  type SupportedCrsCode,
-  type SupportedTextEncoding,
 } from '../../types/spatialLayer';
 import {
-  createSampleGeoPackageFile,
-  createSampleShapefileZip,
-  KOREAN_CRS_DEFINITIONS,
-  parseSpatialFiles,
   reprojectAndNormalizeFeatureCollection,
-  reprojectLayerCandidate,
-  simplifyFeatureCollection,
 } from '../../services/spatialFileParser';
 import {
   loadGitHubSyncConfig,
@@ -91,6 +79,7 @@ interface LayerControlModalProps {
     nextLayers: MapLayerConfig[];
     nextGeoJsonById: Record<string, SpatialFeatureCollection>;
     summary?: string;
+    syncRemote?:boolean;
   }) => Promise<{
     releaseId: string;
     updatedAt: string;
@@ -210,6 +199,11 @@ export function LayerControlModal({
 }: LayerControlModalProps) {
   const [activeTab, setActiveTab] = useState<ModalWorkspaceTab>('list');
   const [detailed, setDetailed] = useState(false);
+  const [importResult,setImportResult]=useState('');
+  const [parseProgress,setParseProgress]=useState(''),[isExporting,setIsExporting]=useState(false);
+  const processing=useRef<AbortController|null>(null);
+  const cancelProcessing=()=>{processing.current?.abort();processing.current=null;setIsParsingFiles(false);setIsExporting(false);setParseProgress(' 취소했습니다.');};
+  useEffect(()=>{if(!isOpen)processing.current?.abort();return()=>processing.current?.abort();},[isOpen]);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titleRef.current?.focus(); }, [detailed]);
 
@@ -239,11 +233,6 @@ export function LayerControlModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [lastSelectedFiles, setLastSelectedFiles] = useState<File[]>([]);
   const [isParsingFiles, setIsParsingFiles] = useState<boolean>(false);
-  const [crsOverride, setCrsOverride] = useState<SupportedCrsCode>('AUTO');
-  const [encodingOverride, setEncodingOverride] =
-    useState<SupportedTextEncoding>('AUTO');
-  const [simplifyToleranceMeters, setSimplifyToleranceMeters] =
-    useState<number>(0);
   const [parsedCandidates, setParsedCandidates] = useState<
     Array<{
       candidate: ParsedLayerCandidate;
@@ -274,7 +263,7 @@ export function LayerControlModal({
   );
 
   const editableGeoLayers = useMemo(
-    () => draftLayers.filter((l) => l.id !== 'docking' && !l.isSystemLayer),
+    () => draftLayers.filter((l) => l.id !== 'docking' && !l.isSystemLayer&&!['national_park','protected_area'].includes(l.id)),
     [draftLayers],
   );
 
@@ -373,8 +362,10 @@ export function LayerControlModal({
   );
 
   const handleDeleteLayer = useCallback(
-    (layer: MapLayerConfig) => {
-      if (layer.id === 'docking' || layer.isSystemLayer) return;
+    async (asyncLayer: MapLayerConfig) => {
+      const layer=asyncLayer;
+      if (layer.id === 'docking' || layer.isSystemLayer||['national_park','protected_area'].includes(layer.id)) return;
+      if(!await confirmSearchAction('이 기기의 레이어를 삭제할까요?','레이어 삭제'))return;
       setDraftLayers((prev) => prev.filter((l) => l.id !== layer.id));
       setDraftGeoJsonById((prev) => {
         const copy = { ...prev };
@@ -386,25 +377,9 @@ export function LayerControlModal({
     [recordChangeNote],
   );
 
-  const handleExportLayerGeoJson = useCallback(
-    (layer: MapLayerConfig) => {
-      const fc = draftGeoJsonById[layer.id];
-      if (!fc) return;
-      const blob = new Blob([JSON.stringify(fc, null, 2)], {
-        type: 'application/geo+json;charset=utf-8',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${layer.id}.geojson`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    },
-    [draftGeoJsonById],
-  );
-
+  const exportLayers=async(selected:MapLayerConfig[])=>{if(isExporting||isParsingFiles)return;const controller=new AbortController();processing.current=controller;setIsExporting(true);setParseErrors([]);try{const bytes=await runSpatialJob<Uint8Array>({kind:'export',layers:selected,data:Object.fromEntries(selected.map(layer=>[layer.id,draftGeoJsonById[layer.id]]))},{signal:controller.signal});if(!controller.signal.aborted)downloadLayerArchive(bytes);}catch(error){if(!controller.signal.aborted)setParseErrors([error instanceof Error?error.message:'반출 실패']);}finally{if(processing.current===controller){setIsExporting(false);processing.current=null;}}};
+  const handleExportLayerGeoJson=(layer:MapLayerConfig)=>void exportLayers([layer]);
+  const localLayer=(layer:MapLayerConfig)=>{if(!['national_park','protected_area'].includes(layer.id))return layer;const id='layer_'+crypto.randomUUID(),copy={...layer,id,name:layer.name+' 복사본',isSystemLayer:false,url:undefined};setDraftLayers(old=>[...old,copy]);setDraftGeoJsonById(old=>({...old,[id]:old[layer.id]}));recordChangeNote('기본 레이어 복사');return copy;};
   const handleFlyToLayerBounds = useCallback(
     (layer: MapLayerConfig) => {
       if (!onFlyToPoint) return;
@@ -430,17 +405,13 @@ export function LayerControlModal({
   const executeSpatialFileParse = useCallback(
     async (
       files: File[],
-      crsOpt: SupportedCrsCode,
-      encOpt: SupportedTextEncoding,
     ) => {
       if (files.length === 0) return;
-      setIsParsingFiles(true);
-      setParseErrors([]);
+      processing.current?.abort();const request=new AbortController();processing.current=request;
+      setIsParsingFiles(true);setParseProgress('파일 확인 중');
+      setParsedCandidates([]);setParseErrors([]);
       try {
-        const res = await parseSpatialFiles(files, {
-          crsOverride: crsOpt,
-          encodingOverride: encOpt,
-        });
+        const res = await importSpatialFiles(files,{signal:request.signal,onProgress:setParseProgress});if(request.signal.aborted)return;
         setParseErrors(res.errors);
         setParsedCandidates(
           res.candidates.map((cand, idx) => ({
@@ -449,15 +420,15 @@ export function LayerControlModal({
             targetMode: 'new',
             customName: cand.layerName,
             customDescription: cand.description,
-            customColor:
+            customColor:cand.archiveSettings?.color??
               LAYER_COLOR_PRESETS[
                 (draftLayers.length + idx) % LAYER_COLOR_PRESETS.length
               ],
-            customLabelField: cand.recommendedLabelField || 'name',
+            customLabelField: cand.archiveSettings?.style?.labelField??cand.recommendedLabelField??'name',
           })),
         );
-      } finally {
-        setIsParsingFiles(false);
+      }catch(error){if(!request.signal.aborted)setParseErrors([error instanceof Error?error.message:'등록 불가']);} finally {
+        if(processing.current===request){processing.current=null;setIsParsingFiles(false);setParseProgress('');}
       }
     },
     [draftLayers.length],
@@ -467,55 +438,12 @@ export function LayerControlModal({
     (fileList: FileList | File[] | null) => {
       if (!fileList || fileList.length === 0) return;
       const arr = Array.from(fileList);
-      setLastSelectedFiles(arr);
-      void executeSpatialFileParse(arr, crsOverride, encodingOverride);
+      setImportResult('');setLastSelectedFiles(arr);
+      void executeSpatialFileParse(arr);
     },
-    [crsOverride, encodingOverride, executeSpatialFileParse],
+    [executeSpatialFileParse],
   );
 
-  const handleChangeCrsOverride = useCallback(
-    async (nextCrs: SupportedCrsCode) => {
-      setCrsOverride(nextCrs);
-      if (nextCrs === 'AUTO') {
-        if (lastSelectedFiles.length > 0) {
-          await executeSpatialFileParse(lastSelectedFiles, 'AUTO', encodingOverride);
-        }
-        return;
-      }
-      // 이미 파싱된 후보 레이어들을 선택한 좌표계로 즉시 재투영
-      const updated = await Promise.all(
-        parsedCandidates.map(async (item) => {
-          const reprojected = await reprojectLayerCandidate(
-            item.candidate,
-            nextCrs,
-          );
-          return {
-            ...item,
-            candidate: reprojected,
-          };
-        }),
-      );
-      setParsedCandidates(updated);
-    },
-    [
-      lastSelectedFiles,
-      encodingOverride,
-      executeSpatialFileParse,
-      parsedCandidates,
-    ],
-  );
-
-  const handleChangeEncodingOverride = useCallback(
-    async (nextEnc: SupportedTextEncoding) => {
-      setEncodingOverride(nextEnc);
-      if (lastSelectedFiles.length > 0) {
-        await executeSpatialFileParse(lastSelectedFiles, crsOverride, nextEnc);
-      }
-    },
-    [lastSelectedFiles, crsOverride, executeSpatialFileParse],
-  );
-
-  // 선택된 가져오기 후보들을 draftLayers & draftGeoJsonById에 편입하는 헬퍼
   const mergeCheckedCandidatesIntoDraft = useCallback((): {
     mergedLayers: MapLayerConfig[];
     mergedGeoJson: Record<string, SpatialFeatureCollection>;
@@ -536,13 +464,7 @@ export function LayerControlModal({
 
     for (const item of selectedItems) {
       const cand = item.candidate;
-      const finalFc =
-        simplifyToleranceMeters > 0
-          ? simplifyFeatureCollection(
-              cand.featureCollection,
-              simplifyToleranceMeters,
-            )
-          : cand.featureCollection;
+      const finalFc = cand.featureCollection;
 
       if (item.targetMode !== 'new') {
         // 기존 레이어 교체
@@ -582,12 +504,12 @@ export function LayerControlModal({
           .toLowerCase()
           .replace(/[^a-z0-9가-힣]+/g, '_')
           .slice(0, 24);
-        const newLayerId = `layer_${safeSlug}_${Date.now().toString(36).slice(-4)}`;
+        const newLayerId = `layer_${safeSlug}_${crypto.randomUUID()}`;
         const newLayer: MapLayerConfig = {
           id: newLayerId,
           name: item.customName.trim() || cand.layerName,
           description: item.customDescription.trim() || cand.description,
-          visible: true,
+          visible: cand.archiveSettings?.visible??true,
           color: item.customColor,
           url: `/data/layers/${newLayerId}.geojson`,
           geometryTypes: cand.geometryTypes,
@@ -607,6 +529,7 @@ export function LayerControlModal({
             dataSha256: cand.dataSha256,
           },
         };
+        if(cand.archiveSettings){newLayer.style=cand.archiveSettings.style??newLayer.style;newLayer.sourceMeta=cand.archiveSettings.sourceMeta??newLayer.sourceMeta;newLayer.description=cand.archiveSettings.description;}
         nextLayers.push(newLayer);
         nextGeoJson[newLayerId] = finalFc;
         setSelectedFeatureLayerId(newLayerId);
@@ -623,7 +546,6 @@ export function LayerControlModal({
     parsedCandidates,
     draftLayers,
     draftGeoJsonById,
-    simplifyToleranceMeters,
   ]);
 
   const handleStageImportedCandidates = useCallback(() => {
@@ -633,11 +555,12 @@ export function LayerControlModal({
 
     setDraftLayers(mergedLayers);
     setDraftGeoJsonById(mergedGeoJson);
+    setImportResult(addedDescriptions.length+'건 등록'+(parseErrors.length?' · '+parseErrors.length+'건 제외':''));
     setParsedCandidates([]);
     setLastSelectedFiles([]);
     addedDescriptions.forEach((d) => recordChangeNote(d));
     setActiveTab('list');
-  }, [mergeCheckedCandidatesIntoDraft, recordChangeNote]);
+  }, [mergeCheckedCandidatesIntoDraft, recordChangeNote,parseErrors.length]);
 
   // 3. 피처·속성 CRUD 핸들러
   const handleUpdateFeatureProperty = useCallback(
@@ -796,15 +719,15 @@ export function LayerControlModal({
   );
 
   // 5. [핵심] [저장 (운영 반영)] 버튼 클릭 핸들러
-  const handleSaveToProduction = useCallback(async () => {
+  const handleSaveToProduction = useCallback(async (syncRemote=false) => {
     setIsSaving(true);
     setSaveBanner(null);
 
     try {
       // 만약 파일 등록 탭에서 아직 목록에 편입하지 않은 선택된 후보가 있다면 함께 즉시 편입하여 운영 반영!
-      const { mergedLayers, mergedGeoJson, addedDescriptions } =
-        mergeCheckedCandidatesIntoDraft();
+      const mergedLayers=draftLayers,mergedGeoJson=draftGeoJsonById,addedDescriptions:string[]=[];
 
+      for(const layer of mergedLayers){if(!['national_park','protected_area','docking'].includes(layer.id)&&mergedGeoJson[layer.id]?.features.length)await runSpatialJob({kind:'display',data:mergedGeoJson[layer.id]});}
       const allNotes = [...pendingNotes, ...addedDescriptions];
       const summaryText =
         allNotes.length > 0
@@ -815,6 +738,7 @@ export function LayerControlModal({
         nextLayers: mergedLayers,
         nextGeoJsonById: mergedGeoJson,
         summary: summaryText,
+        syncRemote,
       });
 
       setDraftLayers(mergedLayers);
@@ -829,7 +753,7 @@ export function LayerControlModal({
 
       setSaveBanner({
         type: result.syncResult.status === 'failed' ? 'warning' : 'success',
-        message: `[${result.releaseId}] 즉시 운영 반영 완료! ${result.syncResult.message}`,
+        message: result.syncResult.status==='failed'?'기기 저장 완료 · 원격 반영 실패':'저장했습니다.',
         commitUrl: result.syncResult.commitUrl,
       });
     } catch (err: unknown) {
@@ -843,7 +767,7 @@ export function LayerControlModal({
       setIsSaving(false);
     }
   }, [
-    mergeCheckedCandidatesIntoDraft,
+    draftLayers,draftGeoJsonById,
     pendingNotes,
     onSaveOperationalLayers,
   ]);
@@ -864,7 +788,7 @@ export function LayerControlModal({
 
   const handleSaveGitHubConfig = useCallback(() => {
     saveGitHubSyncConfig(gitHubConfig);
-    setGitHubConfigSavedMsg('원격 GitHub 자동 배포 설정이 기기에 저장되었습니다.');
+    setGitHubConfigSavedMsg('설정을 저장했습니다.');
     window.setTimeout(() => setGitHubConfigSavedMsg(null), 2500);
   }, [gitHubConfig]);
 
@@ -882,6 +806,7 @@ export function LayerControlModal({
 
   if (!isOpen) return null;
 
+  const requestClose=async()=>{if(isSaving)return;if(pendingNotes.length&&!await confirmSearchAction('변경사항을 저장하지 않고 닫을까요?','레이어 닫기'))return;cancelProcessing();onClose();};
   const totalPendingChanges =
     pendingNotes.length + parsedCandidates.filter((c) => c.selected).length;
 
@@ -891,138 +816,28 @@ export function LayerControlModal({
       aria-labelledby="layer-modal-title"
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        void requestClose();
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          void requestClose();
         }
       }}
       className="bada-modal-dialog fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none items-center justify-center border-none bg-transparent p-2.5 text-[#003360] sm:p-4"
     >
       <div
-        className="knps-modal-surface flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border-2 border-[#00a79d]/60 bg-white text-[#003360] shadow-2xl [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11"
+        className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-[#003360] shadow-sm [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11"
       >
-        {/* 1. 상단 헤더 & 현재 운영 릴리스 상태 배지 */}
-        <div className="flex items-center justify-between border-b border-sky-200 px-4 py-3 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#00846c]/30 bg-emerald-50 text-[#00846c]">
-              <Layers className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h2
-                  ref={titleRef}
-                  tabIndex={-1}
-                  id="layer-modal-title"
-                  className="text-base font-black tracking-tight text-[#003360] sm:text-lg"
-                >
-                  지도 정보 관리
-                </h2>
-                {detailed && <><span className="rounded-md border border-[#00846c]/40 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#00846c]">
-                  {releaseId}
-                </span>
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
-                    remoteSyncStatus === 'synced'
-                      ? 'bg-sky-100 text-sky-900'
-                      : 'bg-amber-100 text-amber-900'
-                  }`}
-                >
-                  {remoteSyncStatus === 'synced'
-                    ? 'GitHub 운영 동기화됨'
-                    : '앱·기기 즉시 운영 반영됨'}
-                </span></>}
-              </div>
-              <p className="mt-0.5 truncate text-[11px] font-bold text-[#484843]">
-                {detailed ? '파일 등록 · 속성 편집 · 이력 및 원격 동기화' : '필요한 정보를 지도에 표시하세요.'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="레이어 창 닫기"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-[#003360] hover:bg-slate-100 active:scale-95"
-          >
-            <X className="h-5 w-5" />
-          </button>
+        <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-3 py-1">
+          {detailed&&<button type="button" aria-label="뒤로" onClick={()=>{cancelProcessing();if(activeTab==='list')setDetailed(false);else setActiveTab('list');}} className="flex h-11 w-11 items-center justify-center"><ArrowLeft size={19}/></button>}
+          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{detailed?'레이어 관리':'레이어'}</h2>
+          {detailed&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(activeTab==='history'?'list':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
+          <button type="button" aria-label="레이어 창 닫기" onClick={()=>void requestClose()} className="flex h-11 w-11 items-center justify-center"><X size={19}/></button>
         </div>
-
-        {/* 2. 4개 실무 워크스페이스 탭 네비게이션 */}
-        {detailed && <div id="layer-detail-workspace">
-        <div className="flex items-center justify-between gap-2 bg-sky-50/90 px-4 pt-2 sm:px-5">
-          <h3 className="text-sm font-black">상세 관리</h3>
-
-          <button type="button" onClick={() => setDetailed(false)} className="min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm font-bold">기본 목록으로</button>
-        </div>
-          <details className="mx-4 my-2 rounded-xl border border-sky-200 bg-white p-3 text-xs">
-            <summary className="min-h-11 cursor-pointer py-3 font-bold">보존 자료</summary>
-            <p>기존 접안 55건은 출처가 확인되지 않은 개발 자료로 보존하며 운영 지도에서는 제외합니다. 모든 원본 좌표는 유지합니다.</p>
-            <a href={import.meta.env.BASE_URL + 'data/docking_points.geojson'} download className="mt-2 inline-flex min-h-11 items-center underline">기존 접안 55건 원본 내려받기</a>
-            <p>항·포구 명칭 154곳은 해양수산부 어촌어항관리시스템의 지명 참고 자료입니다. 위치 일치 확인 83곳과 검증 보류 71곳을 포함하며 접안 위치나 경로 계산에 사용하지 않습니다.</p>
-          </details>
-        <div className="grid grid-cols-2 gap-1 border-b border-sky-200 bg-sky-50/90 px-3 py-2 sm:grid-cols-4 sm:px-5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('list')}
-            aria-pressed={activeTab === 'list'}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
-              activeTab === 'list'
-                ? 'bg-[#00846c] text-white shadow-xs'
-                : 'border border-sky-200 bg-white text-[#003360] hover:bg-sky-100'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span>레이어 ({draftLayers.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('import')}
-            aria-pressed={activeTab === 'import'}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
-              activeTab === 'import'
-                ? 'bg-[#0284c7] text-white shadow-xs'
-                : 'border border-sky-200 bg-white text-[#003360] hover:bg-sky-100'
-            }`}
-          >
-            <FileUp className="h-3.5 w-3.5" />
-            <span>+ 파일 등록</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('features')}
-            aria-pressed={activeTab === 'features'}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
-              activeTab === 'features'
-                ? 'bg-[#003360] text-white shadow-xs'
-                : 'border border-sky-200 bg-white text-[#003360] hover:bg-sky-100'
-            }`}
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            <span>속성·피처 편집</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('history')}
-            aria-pressed={activeTab === 'history'}
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
-              activeTab === 'history'
-                ? 'bg-[#00a79d] text-white shadow-xs'
-                : 'border border-sky-200 bg-white text-[#003360] hover:bg-sky-100'
-            }`}
-          >
-            <History className="h-3.5 w-3.5" />
-            <span>이력·원격연동</span>
-          </button>
-        </div>
-
-        </div>}
-
-        {/* 3. 스크롤 가능한 본문 영역 */}
+        {detailed&&activeTab!=='history'&&<div className="flex shrink-0 gap-2 px-3 py-2"><button type="button" onClick={()=>setActiveTab('import')} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold"><FileUp size={16}/>파일 불러오기</button><button type="button" disabled={isParsingFiles||isExporting||!draftLayers.some(layer=>draftGeoJsonById[layer.id])} onClick={()=>void exportLayers(draftLayers.filter(layer=>!!draftGeoJsonById[layer.id]?.features.length))} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold disabled:opacity-40"><Download size={16}/>자료 반출</button></div>}
+        {importResult&&<p role="status" className="px-3 py-1 text-xs">{importResult}</p>}
+        {(isParsingFiles||isExporting)&&<div className="flex items-center gap-2 px-3 text-xs" role="status"><span className="flex-1">{isExporting?'반출 중':parseProgress}</span><button type="button" onClick={cancelProcessing} className="min-h-11 px-2">취소</button></div>}
+        {parseErrors.length>0&&<div className="max-h-24 overflow-y-auto px-3 text-xs text-rose-700" role="alert">{parseErrors.map((text,index)=><p key={index}>{text}</p>)}</div>}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5">
           {!detailed && <MapInformationCards
             layers={draftLayers} onToggleLayer={handleToggleMapInformation}
@@ -1041,31 +856,7 @@ export function LayerControlModal({
               TAB 1: 레이어 목록 · 표시/숨김 · 스타일/라벨 편집
              ================================================================ */}
           {detailed && activeTab === 'list' && (
-            <div className="space-y-3">
-              {onManageSearchRecords && <button type="button" onClick={onManageSearchRecords} className="min-h-11 w-full rounded-2xl border border-sky-200 bg-white px-3.5 text-left text-sm font-black text-[#003360] hover:bg-sky-50">수색이력</button>}
-              {/* 상단 빠른 파일 등록 & 실무 샘플 원클릭 테스트 바 */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300 bg-[#f0f9ff] p-3">
-                <div className="text-xs text-[#003360]">
-                  <p className="font-black text-[#003360]">
-                    QGIS 실무 공간파일 원스톱 등록 (.gpkg · .zip/shp · .geojson · .kml)
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-bold text-[#484843]">
-                    한국 좌표계(EPSG:5179/5186) 자동 재투영 및 한글(CP949) 자동 복원 지원
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('import')}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#0284c7] px-3 py-1.5 text-xs font-black text-white shadow-xs active:scale-95"
-                  >
-                    <FileUp className="h-3.5 w-3.5" />
-                    <span>QGIS 파일 올리기</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 등록된 공간 레이어 목록 */}
+            <div className="space-y-2">
               {draftLayers.map((layer, index) => {
                 const isSystem = layer.id === 'docking' || layer.isSystemLayer;
                 const fc = draftGeoJsonById[layer.id];
@@ -1080,139 +871,12 @@ export function LayerControlModal({
                 const isStyleOpen = expandedStyleLayerId === layer.id;
                 const layerStyle =
                   layer.style ?? buildDefaultLayerStyle(layer.color, layer.id);
-                const layerProvenance = resolveLayerProvenance(layer);
+
 
                 return (
-                  <div
-                    key={layer.id}
-                    className="rounded-2xl border border-sky-200 bg-white p-3.5 shadow-2xs transition hover:border-sky-400"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <label className="flex flex-1 cursor-pointer items-start gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={layer.visible}
-                          onChange={() => handleToggleDraftLayer(layer.id)}
-                          aria-label={`${layer.name} 표시 전환`}
-                          className="mt-1 h-5 w-5 rounded border-slate-400 bg-white accent-[#00846c]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-700/30"
-                              style={{ backgroundColor: layer.color }}
-                            />
-                            <span className="text-sm font-black text-[#003360]">
-                              {layer.name}
-                            </span>
-                            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-900">
-                              {geomTypesLabel} · {featureCount}건
-                            </span>
-                            <span
-                              title={layerProvenance.sourceDetail}
-                              className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-[#00846c]"
-                            >
-                              {layerProvenance.badgeLabel}
-                            </span>
-                            {layer.sourceMeta?.detectedCrs && (
-                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#00846c]">
-                                {layer.sourceMeta.detectedCrs}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs font-semibold text-[#484843]">
-                            {layer.description}
-                          </p>
-                        </div>
-                      </label>
-
-                      {/* 순서 이동 버튼 */}
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveLayerOrder(index, -1)}
-                          disabled={index === 0}
-                          title="지도 그리기 순서 위로"
-                          aria-label={`${layer.name} 지도 그리기 순서 위로`}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#003360] hover:bg-sky-50 disabled:opacity-30"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveLayerOrder(index, 1)}
-                          disabled={index === draftLayers.length - 1}
-                          title="지도 그리기 순서 아래로"
-                          aria-label={`${layer.name} 지도 그리기 순서 아래로`}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#003360] hover:bg-sky-50 disabled:opacity-30"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 레이어별 실무 액션 바 (시스템 고정 접안 마커 외 모든 공간 레이어) */}
-                    {!isSystem && (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-sky-100 pt-2.5">
-                        {layer.id === 'protected_area' && <button type="button" onClick={onFitProtectedAreas} className="min-h-11 rounded-lg border border-sky-300 bg-sky-50 px-2 text-xs font-bold">구역맞춤</button>}
-                        <button
-                          type="button"
-                          onClick={() => handleFlyToLayerBounds(layer)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] font-bold text-[#003360] hover:bg-sky-100"
-                        >
-                          <Eye className="h-3 w-3 text-sky-700" />
-                          <span>지도 위치보기</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedStyleLayerId(
-                              isStyleOpen ? null : layer.id,
-                            )
-                          }
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold ${
-                            isStyleOpen
-                              ? 'border-amber-500 bg-amber-100 text-amber-900'
-                              : 'border-slate-300 bg-white text-[#003360] hover:bg-sky-50'
-                          }`}
-                        >
-                          <Palette className="h-3 w-3" />
-                          <span>스타일·라벨 설정</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedFeatureLayerId(layer.id);
-                            setActiveTab('features');
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#00846c]/50 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-[#00846c] hover:bg-emerald-100"
-                        >
-                          <Edit3 className="h-3 w-3" />
-                          <span>속성·피처 편집 ({featureCount})</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleExportLayerGeoJson(layer)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-[#484843] hover:bg-slate-50"
-                        >
-                          <Download className="h-3 w-3" />
-                          <span>GeoJSON 내보내기</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLayer(layer)}
-                          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#b2415f]/60 bg-rose-50 px-2 py-1 text-[11px] font-bold text-[#870b41] hover:bg-rose-100"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          <span>삭제</span>
-                        </button>
-                      </div>
-                    )}
-
+                  <div key={layer.id} data-layer-id={layer.id} className="rounded-xl border border-slate-200 bg-white p-2">
+                    <div className="flex min-w-0 items-center gap-2"><input type="checkbox" aria-label={layer.name+' 표시 전환'} checked={layer.visible} onChange={()=>handleToggleDraftLayer(layer.id)} className="h-4 w-4 shrink-0 accent-[#00846c]"/><span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:layer.color}}/><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{layer.name}</strong><span className="text-[11px] text-slate-500">{geomTypesLabel} · {featureCount}건</span></div><SearchRecordMore label="레이어 작업"><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{const copy=localLayer(layer);setExpandedStyleLayerId(copy.id);}}>이름 변경</button><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{const copy=localLayer(layer);setSelectedFeatureLayerId(copy.id);setActiveTab('features');}}>속성·피처 편집</button><button type="button" className="min-h-11 px-2" disabled={index===0} onClick={()=>handleMoveLayerOrder(index,-1)}>위로</button><button type="button" className="min-h-11 px-2" disabled={index===draftLayers.length-1} onClick={()=>handleMoveLayerOrder(index,1)}>아래로</button><button type="button" className="min-h-11 px-2" disabled={!fc||isExporting} onClick={()=>handleExportLayerGeoJson(layer)}>자료 반출</button><button type="button" className="min-h-11 px-2 text-rose-700" disabled={isSystem||['national_park','protected_area'].includes(layer.id)} onClick={()=>void handleDeleteLayer(layer)}>삭제</button></SearchRecordMore></div>
+                    <div className="mt-1 flex gap-2"><button type="button" disabled={!fc} onClick={()=>layer.id==='protected_area'?onFitProtectedAreas():handleFlyToLayerBounds(layer)} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">지도에서 보기</button><button type="button" disabled={isSystem} onClick={()=>{const copy=localLayer(layer);setExpandedStyleLayerId(isStyleOpen?null:copy.id);}} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">스타일·라벨</button></div>
                     {/* 인라인 스타일·라벨 편집 패널 */}
                     {!isSystem && isStyleOpen && (
                       <div className="mt-3 space-y-2.5 rounded-xl border border-sky-200 bg-[#f0f9ff] p-3 text-xs">
@@ -1389,340 +1053,13 @@ export function LayerControlModal({
           {/* ================================================================
               TAB 2: + 파일 등록 (QGIS .gpkg / .zip Shapefile / .geojson / .kml)
              ================================================================ */}
-          {detailed && activeTab === 'import' && (
-            <div className="space-y-3.5">
-              {/* 브라우저 내부 100% 로컬 처리 및 좌표계 원천 안내 배너 (RC-SRC-04, RC-SRC-05) */}
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-[11px] font-bold leading-snug text-[#003360]">
-                🔒 <strong className="font-black text-[#00846c]">외부 서버 전송 0건 · 브라우저 내부 직접 변환:</strong> OGC GeoPackage/Shapefile 국제 규격 자체 파서 + 국토지리정보원 국가좌표계(proj4 EPSG:5179/5186) + CP949 한글 복원
-              </div>
-
-              {/* 드래그앤드롭 및 파일 선택 영역 */}
-              <div
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleFileInputChange(e.dataTransfer.files);
-                }}
-                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#0284c7] bg-[#f0f9ff] p-5 text-center transition hover:border-[#00846c]"
-              >
-                <FileUp className="h-8 w-8 text-[#0284c7]" />
-                <p className="mt-2 text-sm font-black text-[#003360]">
-                  QGIS 공간정보 파일을 이곳에 끌어다 놓거나 선택하세요
-                </p>
-                <p className="mt-1 text-xs font-semibold text-[#484843]">
-                  지원 포맷: <strong className="text-[#00846c]">.gpkg</strong> (GeoPackage) ·{' '}
-                  <strong className="text-[#00846c]">.zip / .shp+.dbf+.prj</strong> (Shapefile) ·{' '}
-                  <strong className="text-[#00846c]">.geojson / .json</strong> ·{' '}
-                  <strong className="text-[#00846c]">.kml / .kmz</strong>
-                </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept=".gpkg,.zip,.shp,.dbf,.shx,.prj,.cpg,.geojson,.json,.kml,.kmz"
-                  onChange={(e) => handleFileInputChange(e.target.files)}
-                  className="hidden"
-                />
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-black text-white shadow-xs active:scale-95"
-                  >
-                    <FileUp className="h-4 w-4" />
-                    <span>내 기기에서 QGIS 파일 선택</span>
-                  </button>
-                </div>
-
-                {/* 직원 실무 포맷(GPKG / Shapefile EPSG:5179) 즉시 체험 버튼 */}
-                <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 border-t border-sky-200 pt-3">
-                  <span className="text-[11px] font-bold text-[#484843]">
-                    실무 포맷 자동변환 즉시 검증:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sampleGpkg = createSampleGeoPackageFile();
-                      handleFileInputChange([sampleGpkg]);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#00846c] bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-[#00846c] hover:bg-emerald-100"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>샘플 .gpkg 로드 (EPSG:5179 구역)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sampleShpZip = createSampleShapefileZip();
-                      handleFileInputChange([sampleShpZip]);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500 bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-200"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>샘플 .zip Shapefile 로드 (EPSG:5179 항로)</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 좌표계(CRS) · 한글 인코딩 · 경량화 옵션 바 (기본 자동 감지 · 관리자 고급 설정 접기) */}
-              <details className="rounded-2xl border border-[#d6c6b2] bg-[#f7f4ee] p-3">
-                <summary className="cursor-pointer text-xs font-black text-[#003360]">
-                  ⚙️ 관리자 고급 변환 옵션 (좌표계·한글 인코딩·정밀도 수동 지정 — 기본값: 자동 감지)
-                </summary>
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#003360]">
-                      원본 좌표계 (CRS 자동 감지/지정)
-                    </label>
-                    <select
-                      value={crsOverride}
-                      onChange={(e) =>
-                        void handleChangeCrsOverride(
-                          e.target.value as SupportedCrsCode,
-                        )
-                      }
-                      className="mt-1 w-full rounded-lg border-2 border-slate-400 bg-white px-2 py-1.5 text-xs font-bold text-[#003360]"
-                    >
-                      <option value="AUTO">자동 감지 (권장 · .prj/GPKG/범위)</option>
-                      {Object.entries(KOREAN_CRS_DEFINITIONS).map(([code, meta]) => (
-                        <option key={code} value={code}>
-                          {meta.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#003360]">
-                      한글 속성 인코딩 (.dbf / 텍스트)
-                    </label>
-                    <select
-                      value={encodingOverride}
-                      onChange={(e) =>
-                        void handleChangeEncodingOverride(
-                          e.target.value as SupportedTextEncoding,
-                        )
-                      }
-                      className="mt-1 w-full rounded-lg border-2 border-slate-400 bg-white px-2 py-1.5 text-xs font-bold text-[#00846c]"
-                    >
-                      <option value="AUTO">자동 감지 (UTF-8 / CP949·EUC-KR)</option>
-                      <option value="EUC-KR">EUC-KR / CP949 (관공서 Shapefile)</option>
-                      <option value="UTF-8">UTF-8 (표준 유니코드)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#003360]">
-                      도형 정밀도 · 모바일 경량화
-                    </label>
-                    <select
-                      value={simplifyToleranceMeters}
-                      onChange={(e) =>
-                        setSimplifyToleranceMeters(Number(e.target.value))
-                      }
-                      className="mt-1 w-full rounded-lg border-2 border-slate-400 bg-white px-2 py-1.5 text-xs font-bold text-amber-900"
-                    >
-                      <option value={0}>원본 정밀도 유지 (단순화 안 함)</option>
-                      <option value={1}>모바일 최적화 단순화 (허용오차 1m)</option>
-                      <option value={5}>대용량 해안선 고속 경량화 (5m)</option>
-                    </select>
-                  </div>
-                </div>
-              </details>
-
-              {isParsingFiles && (
-                <div className="flex items-center justify-center gap-2 rounded-2xl border border-sky-300 bg-[#f0f9ff] p-4 text-xs font-bold text-[#003360]">
-                  <RefreshCw className="h-4 w-4 animate-spin text-[#0284c7]" />
-                  <span>공간 데이터 파싱 및 WGS 84 좌표 재투영 중...</span>
-                </div>
-              )}
-
-              {parseErrors.length > 0 && (
-                <div className="rounded-2xl border border-[#b2415f] bg-rose-50 p-3 text-xs text-[#870b41]">
-                  <p className="font-black text-[#870b41]">파일 확인 필요</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                    {parseErrors.map((err, i) => (
-                      <li key={i}>{err}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* 파싱된 후보 레이어 카드 목록 */}
-              {parsedCandidates.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-[#00846c]">
-                      인식된 공간 레이어 ({parsedCandidates.length}건) — 하단 [저장 (운영 반영)] 클릭 시 즉시 반영됩니다
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleStageImportedCandidates}
-                      className="inline-flex items-center gap-1 rounded-xl border border-sky-400 bg-sky-100 px-2.5 py-1 text-xs font-black text-[#003360] hover:bg-sky-200"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>레이어 목록 탭으로 먼저 담기</span>
-                    </button>
-                  </div>
-
-                  {parsedCandidates.map((item, idx) => {
-                    const { candidate } = item;
-                    return (
-                      <div
-                        key={candidate.candidateId}
-                        className="rounded-2xl border-2 border-[#00846c]/60 bg-white p-3.5 text-xs shadow-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <label className="flex items-center gap-2 font-black text-[#003360]">
-                            <input
-                              type="checkbox"
-                              checked={item.selected}
-                              onChange={(e) =>
-                                setParsedCandidates((prev) =>
-                                  prev.map((c, i) =>
-                                    i === idx
-                                      ? { ...c, selected: e.target.checked }
-                                      : c,
-                                  ),
-                                )
-                              }
-                              className="h-4 w-4 rounded accent-[#00846c]"
-                            />
-                            <span className="text-sm text-[#00846c]">
-                              {candidate.sourceFileName}
-                            </span>
-                          </label>
-                          <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-black text-[#00846c] uppercase">
-                            {candidate.sourceFormat} · {candidate.appliedCrs} ➔ EPSG:4326
-                          </span>
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                          <span className="rounded bg-sky-100 px-2 py-0.5 font-bold text-sky-900">
-                            도형: {candidate.geometryTypes.join(', ')}
-                          </span>
-                          <span className="rounded bg-amber-100 px-2 py-0.5 font-bold text-amber-900">
-                            피처: {candidate.featureCount}개 (꼭짓점 {candidate.vertexCount.toLocaleString()}개)
-                          </span>
-                          <span className="rounded bg-slate-200 px-2 py-0.5 font-bold text-slate-800">
-                            인코딩: {candidate.detectedEncoding}
-                          </span>
-                        </div>
-
-                        {candidate.autoHealedNotes.length > 0 && (
-                          <div className="mt-2 rounded-xl border border-[#00846c]/40 bg-emerald-50 p-2 text-[11px] font-bold text-[#00846c]">
-                            {candidate.autoHealedNotes.map((note, nIdx) => (
-                              <p key={nIdx}>✓ {note}</p>
-                            ))}
-                          </div>
-                        )}
-
-                        {candidate.warnings.length > 0 && (
-                          <div className="mt-2 rounded-xl border border-amber-500 bg-amber-50 p-2 text-[11px] font-bold text-amber-900">
-                            {candidate.warnings.map((w, wIdx) => (
-                              <p key={wIdx}>⚠ {w}</p>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                          <div>
-                            <label className="block text-[11px] font-bold text-[#003360]">
-                              반영 방식 (신규 추가 / 기존 교체)
-                            </label>
-                            <select
-                              value={item.targetMode}
-                              onChange={(e) =>
-                                setParsedCandidates((prev) =>
-                                  prev.map((c, i) =>
-                                    i === idx
-                                      ? { ...c, targetMode: e.target.value }
-                                      : c,
-                                  ),
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border-2 border-slate-400 bg-white px-2 py-1.5 text-xs font-bold text-[#003360]"
-                            >
-                              <option value="new">+ 신규 레이어로 추가</option>
-                              {editableGeoLayers.map((existing) => (
-                                <option key={existing.id} value={existing.id}>
-                                  ↻ [{existing.name}] 데이터 교체
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-[#003360]">
-                              표시할 레이어명
-                            </label>
-                            <input
-                              type="text"
-                              value={item.customName}
-                              onChange={(e) =>
-                                setParsedCandidates((prev) =>
-                                  prev.map((c, i) =>
-                                    i === idx
-                                      ? { ...c, customName: e.target.value }
-                                      : c,
-                                  ),
-                                )
-                              }
-                              className="mt-1 w-full rounded-lg border-2 border-slate-400 bg-white px-2.5 py-1.5 text-xs font-bold text-[#003360]"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-[#003360]">
-                              색상 및 라벨 컬럼
-                            </label>
-                            <div className="mt-1 flex items-center gap-1.5">
-                              <input
-                                type="color"
-                                value={item.customColor}
-                                onChange={(e) =>
-                                  setParsedCandidates((prev) =>
-                                    prev.map((c, i) =>
-                                      i === idx
-                                        ? { ...c, customColor: e.target.value }
-                                        : c,
-                                    ),
-                                  )
-                                }
-                                className="h-7 w-9 cursor-pointer rounded border border-slate-400 bg-white"
-                              />
-                              <select
-                                value={item.customLabelField}
-                                onChange={(e) =>
-                                  setParsedCandidates((prev) =>
-                                    prev.map((c, i) =>
-                                      i === idx
-                                        ? {
-                                            ...c,
-                                            customLabelField: e.target.value,
-                                          }
-                                        : c,
-                                    ),
-                                  )
-                                }
-                                className="flex-1 rounded-lg border-2 border-slate-400 bg-white px-2 py-1.5 text-xs font-bold text-[#003360]"
-                              >
-                                {candidate.attributeKeys.map((k) => (
-                                  <option key={k} value={k}>
-                                    라벨: {k}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+          {detailed&&activeTab==='import'&&<section className="space-y-2 text-xs">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 font-bold"><FileUp size={16}/>파일 선택<input ref={fileInputRef} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.zip,.gpkg,.geojson,.json,.kml,.kmz" className="sr-only" disabled={isParsingFiles||isExporting} onChange={event=>handleFileInputChange(event.target.files)}/></label>
+            <p className="text-slate-500">SHP · ZIP · GPKG · GeoJSON · KML</p>
+            {lastSelectedFiles.map((file,index)=><p key={index} className="break-words">{file.name}</p>)}
+            {parsedCandidates.map((item,index)=><label key={item.candidate.candidateId} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={item.selected} onChange={event=>setParsedCandidates(old=>old.map((row,i)=>i===index?{...row,selected:event.target.checked}:row))}/><input type="text" aria-label={'레이어 이름 '+(index+1)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 px-2 text-base" value={item.customName} onChange={event=>setParsedCandidates(old=>old.map((row,i)=>i===index?{...row,customName:event.target.value}:row))}/><span>{item.candidate.featureCount}건</span></label>)}
+            <div className="flex justify-end gap-2"><button type="button" className="min-h-11 px-3" onClick={()=>{cancelProcessing();setParsedCandidates([]);setLastSelectedFiles([]);setActiveTab('list');}}>취소</button><button type="button" className="min-h-11 rounded-lg bg-[#00846c] px-3 font-bold text-white disabled:opacity-40" disabled={isParsingFiles||!parsedCandidates.some(row=>row.selected)} onClick={handleStageImportedCandidates}>불러오기</button></div>
+          </section>}
 
           {/* ================================================================
               TAB 3: 속성·피처 편집 (CRUD)
@@ -1884,7 +1221,7 @@ export function LayerControlModal({
               TAB 4: 버전 이력(롤백) · GitHub 원격 저장소 자동 배포 설정
              ================================================================ */}
           {detailed && activeTab === 'history' && (
-            <div className="space-y-4">
+            <div className="space-y-3"><details><summary className="cursor-pointer font-bold">버전·출처</summary><p>{releaseId} · {formatKoreanDateTime(lastSavedAt)} · {remoteSyncStatus}</p>{remoteCommitUrl&&<a href={remoteCommitUrl}>원격 반영</a>}{draftLayers.map(layer=><p key={layer.id} className="break-words text-xs">{layer.name} · {resolveLayerProvenance(layer).sourceDetail}</p>)}</details><details><summary className="cursor-pointer font-bold">보존 자료</summary><a href={import.meta.env.BASE_URL+'data/docking_points.geojson'} download>기존 접안 원본</a></details><button type="button" className="min-h-11 rounded-lg border border-slate-300 px-3 text-xs font-bold" disabled={isSaving||isParsingFiles||isExporting||!gitHubConfig.autoCommitOnSave||!gitHubConfig.token.trim()} onClick={async()=>{if(await confirmSearchAction('저장한 자료를 원격 운영에 반영할까요?','원격 운영 반영'))void handleSaveToProduction(true);}}>원격 운영 반영</button>
               {/* 1. 저장된 운영 버전 스냅샷 이력 및 원클릭 복원 */}
               <div className="rounded-2xl border border-sky-200 bg-[#f0f9ff] p-3.5">
                 <div className="flex items-center justify-between">
@@ -1957,11 +1294,9 @@ export function LayerControlModal({
               <details className="rounded-2xl border border-[#d6c6b2] bg-[#f7f4ee] p-3.5 text-xs">
                 <summary className="flex cursor-pointer items-center gap-2 font-black text-[#003360]">
                   <FolderGit2 className="h-4 w-4 text-[#003360]" />
-                  <span>관리자 고급 설정: 원격 GitHub 저장소(GitHub Pages) 자동 운영 배포 연동</span>
+                  <span>원격 운영 관리</span>
                 </summary>
-                <p className="mt-2 text-[11px] leading-relaxed font-semibold text-[#484843] [word-break:keep-all]">
-                  하단 <strong>[저장 (운영 반영)]</strong> 클릭 시 기본적으로 <strong>현재 기기 내부(`IndexedDB`)</strong>에 즉시 저장됩니다. 전 직원 단말기에 배포하려면 변환된 GeoJSON을 GitHub 웹/CLI로 커밋하거나(권장), 개인 전용 관리 PC에 한해 아래에 대상 저장소 전용 최소 권한(<code>Contents: Read and write</code>) Fine-grained PAT를 설정하세요. <strong className="text-[#870b41]">(보안 주의: 공용 PC나 현장 공용 단말기에는 브라우저에 토큰이 남으므로 절대 PAT를 입력하지 마십시오.)</strong>
-                </p>
+                <p className="mt-2 text-xs text-rose-700">공용 기기에는 토큰을 저장하지 마세요.</p>
 
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <div>
@@ -2045,7 +1380,7 @@ export function LayerControlModal({
                       }
                       className="h-4 w-4 rounded accent-[#00846c]"
                     />
-                    <span>[저장] 버튼 클릭 시 원격 GitHub 저장소 자동 커밋 수행</span>
+                    <span>원격 운영 반영 허용</span>
                   </label>
 
                   <button
@@ -2068,8 +1403,8 @@ export function LayerControlModal({
           )}
         </div>
 
-        {!detailed && <div className="flex items-center justify-between gap-2 border-t border-sky-200 bg-sky-50/90 px-4 py-3 sm:px-5">
-          <button type="button" onClick={() => setDetailed(true)} className="min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm font-bold">상세 관리{totalPendingChanges > 0 ? ` (${totalPendingChanges})` : ''}</button>
+        {!detailed && <div className="flex items-center justify-between gap-2 border-t border-sky-200 bg-white px-4 py-3 sm:px-5">
+          <button type="button" onClick={() => setDetailed(true)} className="min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm font-bold">레이어 관리{totalPendingChanges > 0 ? ` (${totalPendingChanges})` : ''}</button>
           <button type="button" onClick={onClose} className="min-h-11 rounded-xl bg-[#00846c] px-5 text-sm font-black text-white shadow-md">닫기</button>
         </div>}
         {/* 4. 하단 고정 [저장 = 즉시 운영 반영] 액션 바 */}
@@ -2117,32 +1452,7 @@ export function LayerControlModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs">
-              {totalPendingChanges > 0 ? (
-                <span className="font-black text-amber-800">
-                  ● 미저장 변경사항 {totalPendingChanges}건 대기중 — [저장] 클릭 시 즉시 운영에 반영됩니다
-                </span>
-              ) : (
-                <span className="font-bold text-[#484843]">
-                  최근 운영 반영: {formatKoreanDateTime(lastSavedAt)}
-                  {remoteCommitUrl && (
-                    <>
-                      {' · '}
-                      <a
-                        href={remoteCommitUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[#0284c7] underline"
-                      >
-                        원격 커밋
-                      </a>
-                    </>
-                  )}
-                </span>
-              )}
-            </div>
-
+          <div className="flex justify-end gap-2">
             <div className="flex items-center gap-2">
               {totalPendingChanges > 0 && (
                 <button
@@ -2157,19 +1467,19 @@ export function LayerControlModal({
 
               <button
                 type="button"
-                disabled={isSaving}
+                disabled={isSaving||isParsingFiles||isExporting||!pendingNotes.length}
                 onClick={() => void handleSaveToProduction()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#00846c] px-5 py-2.5 text-xs font-black text-white shadow-lg transition hover:bg-[#00a79d] active:scale-95 disabled:opacity-50 sm:text-sm"
               >
                 {isSaving ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    <span>운영 반영 중...</span>
+                    <span>저장 중...</span>
                   </>
                 ) : (
                   <>
                     <Save className="h-4 w-4 stroke-[2.5]" />
-                    <span>저장 (운영 반영)</span>
+                    <span>저장</span>
                   </>
                 )}
               </button>

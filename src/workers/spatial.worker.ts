@@ -1,0 +1,10 @@
+import {parseSpatialFiles,simplifyFeatureCollection} from '../services/spatialFileParser';
+import {inspectSpatialCollection,SPATIAL_LIMITS} from '../services/spatialImportSafety';
+import {layerArchiveZip} from '../services/layerArchive';
+import type {SpatialJob} from '../services/spatialWorkerClient';
+import type {SpatialFeatureCollection} from '../types/spatialLayer';
+function display(data:SpatialFeatureCollection){const stats=inspectSpatialCollection(data,true);if(stats.features>4000)throw Error('피처가 너무 많습니다.');if(stats.coordinates<20000)return data;const reduced=simplifyFeatureCollection(data,1);const result=inspectSpatialCollection(reduced,true);if(result.coordinates>80000)throw Error('도형이 너무 복잡합니다.');return result.coordinates<stats.coordinates&&result.features===stats.features?reduced:data;}
+self.onmessage=async(event:MessageEvent<SpatialJob>)=>{try{const job=event.data;if(job.kind==='export'){const bytes=layerArchiveZip(job.layers,job.data);self.postMessage({result:bytes},{transfer:[bytes.buffer]});return;}if(job.kind==='display'){self.postMessage({result:display(job.data)});return;}
+ self.postMessage({progress:'파일 확인 중'});const parsed=await parseSpatialFiles(job.files,{retainSource:false}),accepted=[];let total=0;for(const candidate of parsed.candidates.sort((a,b)=>(a.archiveOrder??0)-(b.archiveOrder??0))){try{self.postMessage({progress:candidate.layerName+' 처리 중'});const stats=inspectSpatialCollection(candidate.featureCollection,true);if(total+stats.coordinates>SPATIAL_LIMITS.batchCoordinates||accepted.length>=32)throw Error('한 번에 등록할 데이터가 너무 큽니다.');candidate.displayFeatureCollection=display(candidate.featureCollection);delete candidate.rawFeatureCollection;total+=stats.coordinates;accepted.push(candidate);}catch(error){parsed.errors.push(candidate.sourceFileName+': '+(error instanceof Error?error.message:'등록 불가'));}}
+ self.postMessage({result:{candidates:accepted,errors:parsed.errors}});
+ }catch(error){self.postMessage({error:error instanceof Error?error.message:'파일 처리 실패'});}};

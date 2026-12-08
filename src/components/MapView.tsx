@@ -1,3 +1,4 @@
+import {useSpatialDisplayData} from '../hooks/useSpatialDisplayData';
 import type {SavedSearchMapFocus} from '../services/searchMapFocus';
 import type {SharedSearchHistory} from '../services/sharedSearchHistoryModel';
 import type {PerformedMapEditor} from './map/PerformedAreaOverlay';
@@ -340,8 +341,9 @@ export function MapView({
   } | null>(null);
 
   // 2. QGIS 공간정보 레이어 GeoJSON 단일 정본(SSOT) 연동 (두 지도 탭 100% 동일한 검증 데이터 보장)
-  const geoJsonLayersData = externalGeoJsonLayersData ?? {};
-  const layerLoadErrorIds = externalLayerLoadErrorIds ?? [];
+  const display=useSpatialDisplayData(externalGeoJsonLayersData??{});
+  const geoJsonLayersData = display.data;
+  const layerLoadErrorIds = [...(externalLayerLoadErrorIds??[]),...display.errors];
 
   const handleRetryGeoJsonLayers = useCallback(() => {
     if (onRetryGeoJsonLayers) {

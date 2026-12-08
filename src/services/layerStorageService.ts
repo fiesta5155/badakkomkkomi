@@ -1,3 +1,4 @@
+import {inspectSpatialCollection} from './spatialImportSafety.ts';
 import type { MapLayerConfig } from '../types/config';
 import type {
   LayerReleaseSnapshot,
@@ -126,6 +127,7 @@ export function loadSyncOperationalMetaFromLocalStorage(): {
  */
 export async function loadOperationalLayerState(): Promise<OperationalLayerState | null> {
   const isFreshSchema = ensureStorageSchemaUpToDateSync();
+  let fallback:OperationalLayerState|null=null;try{const saved=JSON.parse(localStorage.getItem('bada_operational_current_fallback_v1')??'null');if(saved&&Array.isArray(saved.layers)&&saved.geoJsonById)fallback=saved;}catch{}
 
   // 1. IndexedDB 우선 조회
   try {
@@ -148,6 +150,7 @@ export async function loadOperationalLayerState(): Promise<OperationalLayerState
       req.onerror = () => reject(req.error);
     });
     db.close();
+    if(fallback&&(!record||fallback.updatedAt>=record.updatedAt))return fallback;
     if (record && Array.isArray(record.layers)) {
       const sanitizedGeoJsonById: Record<string, SpatialFeatureCollection> = {};
       for (const [lid, fc] of Object.entries(
@@ -172,6 +175,7 @@ export async function loadOperationalLayerState(): Promise<OperationalLayerState
     // IndexedDB 접근 불가 시 localStorage 폴백
   }
 
+  try{const value=localStorage.getItem('bada_operational_current_fallback_v1');if(value){const saved=JSON.parse(value);if(Array.isArray(saved.layers)&&saved.geoJsonById)return saved;}}catch{}
   // 2. localStorage 폴백 조회
   const meta = loadSyncOperationalMetaFromLocalStorage();
   if (!meta) return null;
@@ -223,7 +227,7 @@ export async function saveOperationalLayerState(params: {
   ).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(
     now.getMinutes(),
   ).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-  const releaseId = `REL-${datePart}`;
+  const releaseId = `REL-${datePart}-${crypto.randomUUID().slice(0,8)}`;
   const updatedAt = now.toISOString();
   const summary = params.summary || `공간 레이어 ${params.layers.length}건 운영 저장`;
 
@@ -237,6 +241,51 @@ export async function saveOperationalLayerState(params: {
     remoteCommitSha: params.remoteCommitSha,
     remoteCommitUrl: params.remoteCommitUrl,
   };
+
+  const snapshot: LayerReleaseSnapshot = {
+    releaseId: state.releaseId,
+    createdAt: state.updatedAt,
+    summary: state.summary,
+    layers: state.layers,
+    geoJsonById: state.geoJsonById,
+    remoteSyncStatus: state.remoteSyncStatus,
+    remoteCommitSha: state.remoteCommitSha,
+    remoteCommitUrl: state.remoteCommitUrl,
+  };
+
+  // 2. IndexedDB 영구 커밋 및 스냅샷 이력 보관
+  try {
+    const db = await openSpatialDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_OPERATIONAL, STORE_SNAPSHOTS], 'readwrite');
+      tx.objectStore(STORE_OPERATIONAL).put({
+        key: 'current',
+        ...state,
+      });
+      tx.objectStore(STORE_SNAPSHOTS).put(snapshot);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+
+    try{localStorage.removeItem('bada_operational_current_fallback_v1');}catch{}
+    // 오래된 스냅샷 정리 (최대 MAX_SNAPSHOTS개 유지)
+    const allSnaps = await listReleaseSnapshots();
+    if (allSnaps.length > MAX_SNAPSHOTS) {
+      const toDelete = allSnaps.slice(MAX_SNAPSHOTS);
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
+        const store = tx.objectStore(STORE_SNAPSHOTS);
+        for (const item of toDelete) {
+          store.delete(item.releaseId);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+    db.close();
+  } catch {
+    try{localStorage.setItem('bada_operational_current_fallback_v1',JSON.stringify(state));}catch{throw Error('저장 공간이 부족합니다. 기존 자료는 유지됩니다.');}
+  }
 
   // 1. localStorage 즉시 미러링 (동기 부팅 및 오프라인 보장)
   try {
@@ -265,6 +314,7 @@ export async function saveOperationalLayerState(params: {
     for (const [layerId, fc] of Object.entries(state.geoJsonById)) {
       if (fc) {
         try {
+          const size=fc.features.length?inspectSpatialCollection(fc):{coordinates:0,propertyBytes:0};if(fc.features.length>100||size.coordinates>1000||size.propertyBytes>128*1024){localStorage.removeItem(`${LS_KEY_OPERATIONAL_GEOJSON_PREFIX}${layerId}`);continue;}
           localStorage.setItem(
             `${LS_KEY_OPERATIONAL_GEOJSON_PREFIX}${layerId}`,
             JSON.stringify(fc),
@@ -278,57 +328,6 @@ export async function saveOperationalLayerState(params: {
     // ignore storage quota warning
   }
 
-  const snapshot: LayerReleaseSnapshot = {
-    releaseId: state.releaseId,
-    createdAt: state.updatedAt,
-    summary: state.summary,
-    layers: state.layers,
-    geoJsonById: state.geoJsonById,
-    remoteSyncStatus: state.remoteSyncStatus,
-    remoteCommitSha: state.remoteCommitSha,
-    remoteCommitUrl: state.remoteCommitUrl,
-  };
-
-  // 2. IndexedDB 영구 커밋 및 스냅샷 이력 보관
-  try {
-    const db = await openSpatialDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE_OPERATIONAL, STORE_SNAPSHOTS], 'readwrite');
-      tx.objectStore(STORE_OPERATIONAL).put({
-        key: 'current',
-        ...state,
-      });
-      tx.objectStore(STORE_SNAPSHOTS).put(snapshot);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-
-    // 오래된 스냅샷 정리 (최대 MAX_SNAPSHOTS개 유지)
-    const allSnaps = await listReleaseSnapshots();
-    if (allSnaps.length > MAX_SNAPSHOTS) {
-      const toDelete = allSnaps.slice(MAX_SNAPSHOTS);
-      await new Promise<void>((resolve) => {
-        const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
-        const store = tx.objectStore(STORE_SNAPSHOTS);
-        for (const item of toDelete) {
-          store.delete(item.releaseId);
-        }
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      });
-    }
-    db.close();
-  } catch {
-    // IndexedDB 실패 시 localStorage에 스냅샷 이력 백업
-    try {
-      const prevRaw = localStorage.getItem(LS_KEY_SNAPSHOTS_FALLBACK);
-      const prevList: LayerReleaseSnapshot[] = prevRaw ? JSON.parse(prevRaw) : [];
-      const nextList = [snapshot, ...prevList].slice(0, 5);
-      localStorage.setItem(LS_KEY_SNAPSHOTS_FALLBACK, JSON.stringify(nextList));
-    } catch {
-      // ignore
-    }
-  }
 
   return state;
 }
@@ -366,7 +365,7 @@ export async function updateOperationalSyncMetadata(meta: {
       const opStore = tx.objectStore(STORE_OPERATIONAL);
       const getReq = opStore.get('current');
       getReq.onsuccess = () => {
-        if (getReq.result) {
+        if (getReq.result?.releaseId===meta.releaseId) {
           opStore.put({
             ...getReq.result,
             remoteSyncStatus: meta.remoteSyncStatus,

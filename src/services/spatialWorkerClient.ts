@@ -1,0 +1,11 @@
+import type {MapLayerConfig} from '../types/config';
+import type {MultiFormatParseResult,SpatialFeatureCollection} from '../types/spatialLayer';
+import {SPATIAL_LIMITS} from './spatialImportSafety';
+export type SpatialJob={kind:'parse';files:File[]}|{kind:'display';data:SpatialFeatureCollection}|{kind:'export';layers:MapLayerConfig[];data:Record<string,SpatialFeatureCollection>};
+export function runSpatialJob<T>(job:SpatialJob,{signal,onProgress}:{signal?:AbortSignal;onProgress?:(value:string)=>void}={}):Promise<T>{
+ return new Promise((resolve,reject)=>{if(signal?.aborted){reject(new DOMException('취소했습니다.','AbortError'));return;}if(typeof Worker==='undefined'){reject(Error('이 브라우저에서는 파일 처리를 지원하지 않습니다.'));return;}const worker=new Worker(new URL('../workers/spatial.worker.ts',import.meta.url),{type:'module'});let finished=false;const timer=setTimeout(()=>done(Error('처리 시간이 초과되었습니다.')),SPATIAL_LIMITS.timeoutMs);const abort=()=>done(new DOMException('취소했습니다.','AbortError'));const done=(error?:Error,result?:T)=>{if(finished)return;finished=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();if(error)reject(error);else resolve(result!);};signal?.addEventListener('abort',abort,{once:true});worker.onerror=()=>done(Error('파일 처리에 실패했습니다.'));worker.onmessage=event=>{const data=event.data;if(data.progress)onProgress?.(data.progress);else if(data.error)done(Error(data.error));else done(undefined,data.result);};try{worker.postMessage(job);}catch{done(Error('파일을 처리하지 못했습니다.'));}
+ });
+}
+export const spatialDisplayCache=new WeakMap<SpatialFeatureCollection,SpatialFeatureCollection>();
+export const importSpatialFiles=(files:File[],options?:Parameters<typeof runSpatialJob>[1])=>runSpatialJob<MultiFormatParseResult>({kind:'parse',files},options).then(result=>{for(const candidate of result.candidates)spatialDisplayCache.set(candidate.featureCollection,candidate.displayFeatureCollection??candidate.featureCollection);return result;});
+export function downloadLayerArchive(bytes:Uint8Array){const blob=new Blob([new Uint8Array(bytes)],{type:'application/zip'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='바다꼼꼬미_레이어_'+new Date().toISOString().slice(0,10)+'.zip';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}

@@ -1,5 +1,8 @@
+import {XMLValidator} from 'fast-xml-parser';
+import {inspectSpatialCollection,safelyUnzip,SPATIAL_LIMITS} from './spatialImportSafety.ts';
+import {LAYER_ARCHIVE_MANIFEST,restoreLayerArchiveSettings,type LayerArchiveManifest} from './layerArchive.ts';
 import proj4 from 'proj4';
-import { unzipSync, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
 import type { SpatialGeometryType } from '../types/config';
 import type {
   MultiFormatParseResult,
@@ -84,11 +87,7 @@ function sanitizeProperties(raw: any, fallbackIndex: number): Record<string, any
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
         clean[k] = v;
       } else if (v !== undefined) {
-        try {
-          clean[k] = JSON.stringify(v);
-        } catch {
-          clean[k] = String(v);
-        }
+        clean[k]=JSON.parse(JSON.stringify(v,(key,value)=>DANGEROUS_KEYS.has(key)?undefined:value));
       }
     }
   }
@@ -363,7 +362,7 @@ export function inferCrsFromCoordinates(features: SpatialFeature[]): {
     return { crs: 'EPSG:3857', axisSwapped: false };
   }
 
-  return { crs: 'EPSG:5179', axisSwapped: false };
+  throw Error('좌표계 확인이 필요합니다.');
 }
 
 function round6(n: number): number {
@@ -387,9 +386,9 @@ function transformPosition(
   }
   if (sourceCrs !== 'EPSG:4326') {
     const [lng, lat] = proj4(sourceCrs, 'EPSG:4326', [x, y]);
-    return [round6(lng), round6(lat)];
+    const point:[number,number]=[lng,lat];point.push(...pos.slice(2));return point;
   }
-  return [round6(x), round6(y)];
+  const point:[number,number]=[x,y];point.push(...pos.slice(2));return point;
 }
 
 function ensureClosedLinearRing(ring: [number, number][]): {
@@ -856,27 +855,31 @@ function parseShpBuffer(shpBytes: Uint8Array): SpatialGeometry[] {
     const contentLenWords = view.getInt32(offset + 4, false);
     const contentByteLen = contentLenWords * 2;
     offset += 8;
-    if (contentByteLen <= 0 || offset + contentByteLen > shpBytes.byteLength) break;
+    if (contentByteLen <= 0 || offset + contentByteLen > shpBytes.byteLength) throw Error('손상된 SHP입니다.');
 
+    const beforeCount=geometries.length;
     const shapeType = view.getInt32(offset, true);
     const recEnd = offset + contentByteLen;
+    if([21,23,25,28].includes(shapeType))throw Error('측정값이 있는 SHP는 2차원 GeoJSON으로 변환해 등록하세요.');
 
     if (shapeType === 0) {
-      // Null shape
+      throw Error('빈 도형이 포함된 SHP는 등록할 수 없습니다.');
     } else if (shapeType === 1 || shapeType === 11 || shapeType === 21) {
       // Point / PointZ / PointM
       const x = view.getFloat64(offset + 4, true);
       const y = view.getFloat64(offset + 12, true);
-      geometries.push({ type: 'Point', coordinates: [x, y] });
+      const point=[x,y];if(shapeType===11){if(offset+28>recEnd)throw Error('손상된 SHP입니다.');point.push(view.getFloat64(offset+20,true));}geometries.push({ type: 'Point', coordinates:point });
     } else if (shapeType === 8 || shapeType === 18 || shapeType === 28) {
       // MultiPoint
       const numPoints = view.getInt32(offset + 36, true);
+      if(numPoints<1||numPoints>SPATIAL_LIMITS.coordinates||offset+40+numPoints*16>recEnd)throw Error('손상되었거나 너무 큰 SHP입니다.');
       const pts: [number, number][] = [];
       let pOff = offset + 40;
       for (let i = 0; i < numPoints && pOff + 16 <= recEnd; i++) {
         pts.push([view.getFloat64(pOff, true), view.getFloat64(pOff + 8, true)]);
         pOff += 16;
       }
+      if(shapeType===18){const start=offset+40+numPoints*16+16;if(start+numPoints*8>recEnd)throw Error('손상된 SHP입니다.');pts.forEach((point,i)=>point.push(view.getFloat64(start+i*8,true)));}
       geometries.push({ type: 'MultiPoint', coordinates: pts });
     } else if (
       shapeType === 3 ||
@@ -890,12 +893,14 @@ function parseShpBuffer(shpBytes: Uint8Array): SpatialGeometry[] {
       const isPolygon = shapeType === 5 || shapeType === 15 || shapeType === 25;
       const numParts = view.getInt32(offset + 36, true);
       const numPoints = view.getInt32(offset + 40, true);
+      if(numParts<1||numParts>SPATIAL_LIMITS.parts||numPoints<1||numPoints>SPATIAL_LIMITS.coordinates||offset+44+numParts*4+numPoints*16>recEnd)throw Error('손상되었거나 너무 큰 SHP입니다.');
       const parts: number[] = [];
       let partOff = offset + 44;
       for (let i = 0; i < numParts; i++) {
         parts.push(view.getInt32(partOff, true));
         partOff += 4;
       }
+      if(parts[0]!==0||parts.some((value,i)=>value<0||value>=numPoints||i>0&&value<=parts[i-1]))throw Error('손상된 SHP 부분 정보입니다.');
       let ptOff = partOff;
       const rings: [number, number][][] = [];
       for (let p = 0; p < numParts; p++) {
@@ -909,6 +914,7 @@ function parseShpBuffer(shpBytes: Uint8Array): SpatialGeometry[] {
         if (ring.length > 0) rings.push(ring);
       }
 
+      if(shapeType===13||shapeType===15){const start=offset+44+numParts*4+numPoints*16+16;if(start+numPoints*8>recEnd)throw Error('손상된 SHP입니다.');let i=0;for(const ring of rings)for(const point of ring)point.push(view.getFloat64(start+(i++)*8,true));}
       if (!isPolygon) {
         if (rings.length === 1) {
           geometries.push({ type: 'LineString', coordinates: rings[0] });
@@ -937,6 +943,7 @@ function parseShpBuffer(shpBytes: Uint8Array): SpatialGeometry[] {
       }
     }
 
+    if(geometries.length!==beforeCount+1)throw Error('지원하지 않거나 손상된 SHP 도형입니다.');
     offset = recEnd;
   }
 
@@ -1049,14 +1056,14 @@ function readSqliteTableRows(
 ): { rowid: number; values: any[] }[] {
   const rows: { rowid: number; values: any[] }[] = [];
   const view = new DataView(dbBytes.buffer, dbBytes.byteOffset, dbBytes.byteLength);
-  const visitedPages = new Set<number>();
+  const visitedPages = new Set<number>();let decodedBytes=0;
 
   const traversePage = (pageNum: number) => {
-    if (pageNum < 1 || visitedPages.has(pageNum)) return;
+    if(pageNum<1||visitedPages.has(pageNum))throw Error('손상된 GeoPackage 페이지입니다.');
     visitedPages.add(pageNum);
 
     const pageStart = (pageNum - 1) * pageSize;
-    if (pageStart >= dbBytes.byteLength) return;
+    if(pageStart>=dbBytes.byteLength)throw Error('손상된 GeoPackage입니다.');
     const hdrOff = pageNum === 1 ? 100 : pageStart;
     const pageType = dbBytes[hdrOff];
     const cellCount = view.getUint16(hdrOff + 3, false);
@@ -1079,6 +1086,7 @@ function readSqliteTableRows(
         const pVar = readSqliteVarint(dbBytes, cellOffset);
         const rVar = readSqliteVarint(dbBytes, cellOffset + pVar.byteLength);
         const payloadOffset = cellOffset + pVar.byteLength + rVar.byteLength;
+        if(pVar.value>SPATIAL_LIMITS.fileBytes||(decodedBytes+=pVar.value)>SPATIAL_LIMITS.expandedBytes||rows.length>=SPATIAL_LIMITS.features)throw Error('GeoPackage 데이터가 너무 큽니다.');
         const payload = readFullCellPayload(
           dbBytes,
           pageSize,
@@ -1088,12 +1096,12 @@ function readSqliteTableRows(
         );
 
         const hVar = readSqliteVarint(payload, 0);
-        const headerEnd = hVar.value;
+        const headerEnd = hVar.value;if(headerEnd>payload.byteLength||headerEnd<hVar.byteLength)throw Error('손상된 GeoPackage 셀입니다.');
         let hPos = hVar.byteLength;
         const serialTypes: number[] = [];
         while (hPos < headerEnd) {
           const st = readSqliteVarint(payload, hPos);
-          serialTypes.push(st.value);
+          if(serialTypes.length>=1000)throw Error('속성 필드가 너무 많습니다.');serialTypes.push(st.value);
           hPos += st.byteLength;
         }
 
@@ -1181,18 +1189,20 @@ function parseWkbGeometry(
   const isoDim = Math.floor(isoType / 1000); // 0=2D, 1=Z, 2=M, 3=ZM
   const coordDim =
     2 + (isoDim === 1 || isoDim === 3 || hasEwkbZ ? 1 : 0) + (isoDim === 2 || isoDim === 3 || hasEwkbM ? 1 : 0);
+  if(isoDim===2||isoDim===3||hasEwkbM)throw Error('측정값 도형은 2차원 GeoJSON으로 변환해 등록하세요.');
   const pointStride = coordDim * 8;
 
   const readPoint = (): [number, number] => {
     const x = view.getFloat64(offset, littleEndian);
     const y = view.getFloat64(offset + 8, littleEndian);
-    offset += pointStride;
-    return [x, y];
+    const point:[number,number]=[x,y];if(coordDim===3)point.push(view.getFloat64(offset+16,littleEndian));offset += pointStride;
+    return point;
   };
 
   const readLinearRing = (): [number, number][] => {
     const count = view.getUint32(offset, littleEndian);
     offset += 4;
+    if(count>SPATIAL_LIMITS.coordinates||offset+count*pointStride>bytes.byteLength)throw Error('손상되었거나 너무 큰 도형입니다.');
     const pts: [number, number][] = [];
     for (let i = 0; i < count; i++) {
       pts.push(readPoint());
@@ -1232,6 +1242,7 @@ function parseWkbGeometry(
         pts.push(sub.geometry.coordinates);
       }
     }
+    if(pts.length!==count)throw Error('복합 도형 일부를 읽지 못했습니다.');
     return { geometry: { type: 'MultiPoint', coordinates: pts }, nextOffset: offset };
   }
   if (baseType === 5) {
@@ -1246,6 +1257,7 @@ function parseWkbGeometry(
         lines.push(sub.geometry.coordinates);
       }
     }
+    if(lines.length!==count)throw Error('복합 도형 일부를 읽지 못했습니다.');
     return { geometry: { type: 'MultiLineString', coordinates: lines }, nextOffset: offset };
   }
   if (baseType === 6) {
@@ -1260,6 +1272,7 @@ function parseWkbGeometry(
         polys.push(sub.geometry.coordinates);
       }
     }
+    if(polys.length!==count)throw Error('복합 도형 일부를 읽지 못했습니다.');
     return { geometry: { type: 'MultiPolygon', coordinates: polys }, nextOffset: offset };
   }
 
@@ -1299,6 +1312,7 @@ async function parseGeoPackageBuffer(
   gpkgBytes: Uint8Array,
   sourceFileName: string,
   crsOverride: SupportedCrsCode,
+  errors:string[]=[],
 ): Promise<ParsedLayerCandidate[]> {
   const magic = new TextDecoder('ascii').decode(gpkgBytes.subarray(0, 15));
   if (magic !== 'SQLite format 3') {
@@ -1393,6 +1407,7 @@ async function parseGeoPackageBuffer(
   const candidates: ParsedLayerCandidate[] = [];
 
   for (const tblName of targetTableNames) {
+   try{
     const tbl = tables.get(tblName);
     if (!tbl) continue;
 
@@ -1436,11 +1451,13 @@ async function parseGeoPackageBuffer(
       }
     }
 
+    if(rawFeatures.length!==rows.length)throw Error('일부 도형을 읽지 못했습니다.');
     if (rawFeatures.length === 0) continue;
 
     const srsWkt = detectedSrsId ? srsMap.get(detectedSrsId) : undefined;
     const metaCrs = detectCrsFromMetadata(srsWkt, detectedSrsId);
     const coordInferred = inferCrsFromCoordinates(rawFeatures);
+    if(crsOverride==='AUTO'&&((detectedSrsId&&detectedSrsId!==-1&&!metaCrs)||(!metaCrs&&coordInferred.crs==='EPSG:5186')))throw Error('좌표계 확인이 필요합니다.');
     const detectedCrs = metaCrs ?? coordInferred.crs;
     const appliedCrs = crsOverride === 'AUTO' ? detectedCrs : crsOverride;
     const axisSwapped = crsOverride === 'AUTO' ? coordInferred.axisSwapped : false;
@@ -1462,7 +1479,9 @@ async function parseGeoPackageBuffer(
       axisSwapped,
       detectedEncoding: 'UTF-8',
     });
+    if(candidates.length>=32||candidates.reduce((n,row)=>n+row.vertexCount,0)+candidate.vertexCount>SPATIAL_LIMITS.batchCoordinates)throw Error('한 번에 처리할 데이터가 너무 큽니다.');
     candidates.push(candidate);
+   }catch(error){errors.push(sourceFileName+' / '+tblName+': '+(error instanceof Error?error.message:'등록 불가'));}
   }
 
   return candidates;
@@ -1478,7 +1497,8 @@ function parseKmlCoordString(coordText: string): [number, number][] {
     .split(/\s+/)
     .map((tuple) => {
       const parts = tuple.split(',').map(Number);
-      return [parts[0], parts[1]] as [number, number];
+      if(parts.length<2||parts.some(n=>!Number.isFinite(n)))throw Error('KML 좌표를 확인하세요.');
+      return parts as [number,number];
     })
     .filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
 }
@@ -1571,7 +1591,7 @@ function extractKmlFeaturesWithoutDom(kmlText: string): {
       if (rings.length > 0) geom = { type: 'Polygon', coordinates: rings };
     }
 
-    if (!geom) continue;
+    if (!geom) throw Error('일부 KML 도형을 읽지 못했습니다.');
 
     const props: Record<string, any> = {};
     const nameM = block.match(/<name[^>]*>([\s\S]*?)<\/name>/i);
@@ -1610,6 +1630,8 @@ async function parseKmlText(
   sourceFileName: string,
   crsOverride: SupportedCrsCode,
 ): Promise<ParsedLayerCandidate> {
+  if(/<MultiGeometry\b/i.test(kmlText)&&typeof DOMParser==='undefined')throw Error('복합 KML은 GeoJSON으로 변환해 등록하세요.');
+  if(XMLValidator.validate(kmlText)!==true)throw Error('손상된 KML입니다.');
   let baseLayerName = sourceFileName.replace(/\.(kml|kmz)$/i, '');
   let rawFeatures: SpatialFeature[] = [];
 
@@ -1623,7 +1645,7 @@ async function parseKmlText(
     for (let i = 0; i < placemarks.length; i++) {
       const pm = placemarks[i];
       const geom = parseKmlGeometryElement(pm);
-      if (!geom) continue;
+      if (!geom) throw Error('일부 KML 도형을 읽지 못했습니다.');
 
       const props: Record<string, any> = {};
       const nameEl = pm.getElementsByTagName('name')[0];
@@ -1712,7 +1734,10 @@ async function buildCandidateFromRawFeatureCollection(params: {
     extraNotes = [],
   } = params;
 
+  inspectSpatialCollection(rawFc);
   const normalized = reprojectAndNormalizeFeatureCollection(rawFc, appliedCrs, axisSwapped);
+  inspectSpatialCollection(normalized.featureCollection,true);
+  if(normalized.featureCollection.features.length!==rawFc.features.length)throw Error('도형 일부를 읽지 못했습니다. 레이어를 제외합니다.');
   const serialized = JSON.stringify(normalized.featureCollection);
   const dataSha256 = await computeSha256Hex(serialized);
 
@@ -1799,13 +1824,16 @@ export async function parseSpatialFiles(
   options?: {
     crsOverride?: SupportedCrsCode;
     encodingOverride?: SupportedTextEncoding;
+    retainSource?:boolean;
   },
 ): Promise<MultiFormatParseResult> {
-  const files = Array.from(fileList);
+  const grouped=new Map<string,File[]>();Array.from(fileList).forEach((file,index)=>{const key=/\.(shp|shx|dbf|prj|cpg)$/i.test(file.name)?file.name.normalize('NFC').replace(/\.[^.]+$/,'').toLowerCase():'file:'+index;grouped.set(key,[...(grouped.get(key)??[]),file]);});
+  const files:File[]=[],rejected:string[]=[];let selectedBytes=0;for(const group of grouped.values()){const size=group.reduce((n,file)=>n+file.size,0);if(group.some(file=>file.size>SPATIAL_LIMITS.fileBytes)||selectedBytes+size>SPATIAL_LIMITS.batchBytes||files.length+group.length>SPATIAL_LIMITS.archiveEntries){rejected.push(group[0].name+': 데이터가 너무 큽니다.');continue;}selectedBytes+=size;files.push(...group);}
   const crsOverride = options?.crsOverride ?? 'AUTO';
   const encodingOverride = options?.encodingOverride ?? 'AUTO';
   const candidates: ParsedLayerCandidate[] = [];
-  const errors: string[] = [];
+  const errors: string[] = [...rejected];let acceptedCoordinates=0;
+  const accept=(...rows:ParsedLayerCandidate[])=>{for(const row of rows){if(candidates.length>=32||acceptedCoordinates+row.vertexCount>SPATIAL_LIMITS.batchCoordinates){errors.push(row.sourceFileName+': 한 번에 등록할 데이터가 너무 큽니다.');continue;}if(options?.retainSource===false)delete row.rawFeatureCollection;acceptedCoordinates+=row.vertexCount;candidates.push(row);}};
 
   // 다중 파일 Shapefile(.shp + .dbf + .prj + .cpg) 묶음 처리를 위한 그룹화
   const looseShpGroups = new Map<
@@ -1817,52 +1845,59 @@ export async function parseSpatialFiles(
     try {
       const lowerName = file.name.toLowerCase();
       const baseStem = file.name.replace(/\.[^.]+$/, '');
+      if(file.size>SPATIAL_LIMITS.fileBytes)throw Error('데이터가 너무 큽니다.');
       const buf = new Uint8Array(await file.arrayBuffer());
 
       // 1. GeoPackage (.gpkg)
       if (lowerName.endsWith('.gpkg')) {
-        const gpkgCandidates = await parseGeoPackageBuffer(buf, file.name, crsOverride);
-        if (gpkgCandidates.length === 0) {
+        const errorsBefore=errors.length;
+        const gpkgCandidates = await parseGeoPackageBuffer(buf, file.name, crsOverride,errors);
+        if (gpkgCandidates.length === 0&&errors.length===errorsBefore) {
           errors.push(`${file.name}: GeoPackage 내부에서 공간 피처 테이블을 찾지 못했습니다.`);
         } else {
-          candidates.push(...gpkgCandidates);
+          accept(...gpkgCandidates);
         }
         continue;
       }
 
       // 2. ZIP 아카이브 (.zip — Shapefile 묶음 또는 압축된 GeoJSON/GPKG/KML)
       if (lowerName.endsWith('.zip')) {
-        const unzipped = unzipSync(buf);
+        const prior=candidates.length,priorErrors=errors.length;
+        const unzipped = safelyUnzip(buf);
         const zipShpGroups = new Map<
           string,
           { shp?: Uint8Array; dbf?: Uint8Array; prj?: string; cpg?: string; stem: string }
         >();
 
+        let manifest:LayerArchiveManifest|undefined;
+        if(unzipped[LAYER_ARCHIVE_MANIFEST]){manifest=JSON.parse(new TextDecoder().decode(unzipped[LAYER_ARCHIVE_MANIFEST]));if(manifest?.format!=='bada-layers'||manifest.version!==1||manifest.crs!=='EPSG:4326'||!Array.isArray(manifest.layers))throw Error('지원하지 않는 레이어 ZIP 버전입니다.');}
         for (const [entryPath, entryBytes] of Object.entries(unzipped)) {
+         if(entryPath===LAYER_ARCHIVE_MANIFEST||/(GPS기록|MOB상세기록)\.json$/i.test(entryPath))continue;
+         try{
           if (entryPath.includes('__MACOSX') || entryBytes.byteLength === 0) continue;
           const cleanName = entryPath.split('/').pop() ?? entryPath;
           const lowerEntry = cleanName.toLowerCase();
-          const stem = cleanName.replace(/\.[^.]+$/, '');
+          const stem = entryPath.normalize('NFC').replace(/\.[^.]+$/, '');
 
           if (lowerEntry.endsWith('.shp')) {
-            const g = zipShpGroups.get(stem) ?? { stem };
+            const g = zipShpGroups.get(stem.toLowerCase()) ?? { stem };
             g.shp = entryBytes;
-            zipShpGroups.set(stem, g);
+            zipShpGroups.set(stem.toLowerCase(), g);
           } else if (lowerEntry.endsWith('.dbf')) {
-            const g = zipShpGroups.get(stem) ?? { stem };
+            const g = zipShpGroups.get(stem.toLowerCase()) ?? { stem };
             g.dbf = entryBytes;
-            zipShpGroups.set(stem, g);
+            zipShpGroups.set(stem.toLowerCase(), g);
           } else if (lowerEntry.endsWith('.prj')) {
-            const g = zipShpGroups.get(stem) ?? { stem };
+            const g = zipShpGroups.get(stem.toLowerCase()) ?? { stem };
             g.prj = new TextDecoder('utf-8').decode(entryBytes);
-            zipShpGroups.set(stem, g);
+            zipShpGroups.set(stem.toLowerCase(), g);
           } else if (lowerEntry.endsWith('.cpg')) {
-            const g = zipShpGroups.get(stem) ?? { stem };
+            const g = zipShpGroups.get(stem.toLowerCase()) ?? { stem };
             g.cpg = new TextDecoder('utf-8').decode(entryBytes);
-            zipShpGroups.set(stem, g);
+            zipShpGroups.set(stem.toLowerCase(), g);
           } else if (lowerEntry.endsWith('.gpkg')) {
-            const gpkgCands = await parseGeoPackageBuffer(entryBytes, cleanName, crsOverride);
-            candidates.push(...gpkgCands);
+            const gpkgCands = await parseGeoPackageBuffer(entryBytes, cleanName, crsOverride,errors);
+            accept(...gpkgCands);
           } else if (lowerEntry.endsWith('.geojson') || lowerEntry.endsWith('.json')) {
             const decoded = decodeBytesWithEncoding(entryBytes, encodingOverride);
             const cand = await parseGeoJsonText(
@@ -1871,17 +1906,19 @@ export async function parseSpatialFiles(
               crsOverride,
               decoded.detectedEncoding,
             );
-            candidates.push(cand);
+            const settings=manifest?.layers.find(row=>row.path===entryPath);
+            accept(settings?restoreLayerArchiveSettings(cand,settings):cand);
           } else if (lowerEntry.endsWith('.kml')) {
             const decoded = decodeBytesWithEncoding(entryBytes, encodingOverride);
             const cand = await parseKmlText(decoded.text, cleanName, crsOverride);
-            candidates.push(cand);
+            accept(cand);
           }
+         }catch(error){errors.push(file.name+' / '+entryPath+': '+(error instanceof Error?error.message:'등록 불가'));}
         }
 
         for (const group of zipShpGroups.values()) {
-          if (!group.shp) continue;
-          const shpCand = await buildShapefileCandidate({
+          if (!group.shp){errors.push(file.name+' / '+group.stem+': SHP 구성 파일이 부족합니다.');continue;}
+          try{const shpCand = await buildShapefileCandidate({
             stem: group.stem,
             sourceFileName: `${file.name} (${group.stem}.shp)`,
             shpBytes: group.shp,
@@ -1891,21 +1928,24 @@ export async function parseSpatialFiles(
             crsOverride,
             encodingOverride,
           });
-          candidates.push(shpCand);
+          accept(shpCand);}catch(error){errors.push(file.name+' / '+group.stem+': '+(error instanceof Error?error.message:'등록 불가'));}
         }
+        if(candidates.length===prior&&errors.length===priorErrors)throw Error('지원하는 공간파일이 없습니다.');
         continue;
       }
 
       // 3. KMZ 압축 KML (.kmz)
       if (lowerName.endsWith('.kmz')) {
-        const unzipped = unzipSync(buf);
+        const prior=candidates.length;
+        const unzipped = safelyUnzip(buf);
         for (const [entryPath, entryBytes] of Object.entries(unzipped)) {
           if (entryPath.toLowerCase().endsWith('.kml')) {
             const decoded = decodeBytesWithEncoding(entryBytes, encodingOverride);
             const cand = await parseKmlText(decoded.text, file.name, crsOverride);
-            candidates.push(cand);
+            accept(cand);
           }
         }
+        if(candidates.length===prior)throw Error('지원하는 공간파일이 없습니다.');
         continue;
       }
 
@@ -1913,7 +1953,7 @@ export async function parseSpatialFiles(
       if (lowerName.endsWith('.kml')) {
         const decoded = decodeBytesWithEncoding(buf, encodingOverride);
         const cand = await parseKmlText(decoded.text, file.name, crsOverride);
-        candidates.push(cand);
+        accept(cand);
         continue;
       }
 
@@ -1944,7 +1984,7 @@ export async function parseSpatialFiles(
           crsOverride,
           decoded.detectedEncoding,
         );
-        candidates.push(cand);
+        accept(cand);
         continue;
       }
 
@@ -1975,7 +2015,7 @@ export async function parseSpatialFiles(
         crsOverride,
         encodingOverride,
       });
-      candidates.push(shpCand);
+      accept(shpCand);
     } catch (err: unknown) {
       errors.push(
         `${group.fileName}: ${err instanceof Error ? err.message : 'Shapefile 파싱 실패'}`,
@@ -2025,6 +2065,7 @@ async function buildShapefileCandidate(params: {
     }
   }
 
+  if(dbfBytes&&dbfRecords.length!==geometries.length)throw Error('SHP와 DBF 개수가 일치하지 않습니다.');
   const rawFeatures: SpatialFeature[] = geometries.map((geom, idx) => {
     const rawProps = dbfRecords[idx] ?? {};
     const props = sanitizeProperties(rawProps, idx);
@@ -2038,6 +2079,7 @@ async function buildShapefileCandidate(params: {
 
   const prjCrs = detectCrsFromMetadata(prjText, null);
   const coordInferred = inferCrsFromCoordinates(rawFeatures);
+  if(crsOverride==='AUTO'&&((prjText&&!prjCrs)||(!prjCrs&&coordInferred.crs==='EPSG:5186')))throw Error('좌표계 확인이 필요합니다.');
   const detectedCrs = prjCrs ?? coordInferred.crs;
   const appliedCrs = crsOverride === 'AUTO' ? detectedCrs : crsOverride;
 
@@ -2096,6 +2138,7 @@ async function parseGeoJsonText(
   }
 
   const coordInferred = inferCrsFromCoordinates(rawFeatures);
+  if(crsOverride==='AUTO'&&((parsed.crs&&!crsFromHeader)||(!crsFromHeader&&coordInferred.crs==='EPSG:5186')))throw Error('좌표계 확인이 필요합니다.');
   const detectedCrs = crsFromHeader ?? coordInferred.crs;
   const appliedCrs = crsOverride === 'AUTO' ? detectedCrs : crsOverride;
   const baseName =
@@ -2103,11 +2146,7 @@ async function parseGeoJsonText(
     sourceFileName.replace(/\.(geojson|json)$/i, '');
 
   return buildCandidateFromRawFeatureCollection({
-    rawFc: {
-      type: 'FeatureCollection',
-      name: baseName,
-      features: rawFeatures,
-    },
+    rawFc:parsed.type==='FeatureCollection'?parsed:{type:'FeatureCollection',name:baseName,features:rawFeatures},
     layerName: baseName,
     description: `QGIS GeoJSON 레이어 (${sourceFileName})`,
     sourceFileName,
