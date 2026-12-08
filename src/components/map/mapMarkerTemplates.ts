@@ -500,50 +500,8 @@ export function buildWeatherPinSpec(
         : grade === 'bad'
           ? '나쁨'
           : '미확인 (?)';
-  const innerSymbol =
-    grade === 'unknown'
-      ? '?'
-      : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`;
-
-  const html = `
-    <div class="bada-draggable-overlay" style="display: flex; flex-direction: column; align-items: center; cursor: grab;">
-      <div style="
-        padding: 3px 9px;
-        border-radius: 9999px;
-        background: ${color};
-        border: 2px solid ${color};
-        color: ${grade === 'moderate' ? '#020617' : '#ffffff'};
-        font-size: 11px;
-        font-weight: 900;
-        margin-bottom: 3px;
-        white-space: nowrap;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.7);
-      ">${label}</div>
-      <div style="
-        width: 44px;
-        height: 44px;
-        border-radius: 9999px;
-        background: ${color};
-        border: 3.5px solid #ffffff;
-        box-shadow: 0 0 18px ${color};
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 18px;
-        font-weight: 900;
-        color: #ffffff;
-      ">${innerSymbol}</div>
-    </div>
-  `;
-  return {
-    html,
-    width: 56,
-    height: 62,
-    anchorX: 28,
-    anchorY: 56,
-    xAnchorRatio: 0.5,
-    yAnchorRatio: 56 / 62,
-  };
+  const html='<div class="bada-draggable-overlay" data-weather-marker="'+grade+'" style="position:relative;width:56px;height:62px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none"><span data-weather-label style="position:absolute;top:0;left:50%;transform:translateX(-50%);padding:2px 5px;border-radius:4px;background:rgba(232,229,213,.9);color:#003360;font:500 11px/16px system-ui,sans-serif;white-space:nowrap">'+label+'</span><span data-weather-symbol style="position:absolute;left:13px;top:25px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:'+color+';border:1.5px solid white"><span style="width:8.5px;height:8.5px;border-radius:50%;background:white"></span></span></div>';
+  return {html,width:56,height:62,anchorX:28,anchorY:40,xAnchorRatio:.5,yAnchorRatio:40/62};
 }
 
 /**
