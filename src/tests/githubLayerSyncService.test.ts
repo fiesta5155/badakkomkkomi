@@ -131,3 +131,22 @@ it('redacts credentials from synchronization errors', async (t) => {
   assert.equal(result.message.includes(customConfig.token), false);
   assert.match(result.message, /\[REDACTED\]/);
 });
+
+it('explicit remote publishing preserves official originals and strips device-only edit flags',async(t)=>{
+  useOnlineNavigator(t);
+  const original=baseAppConfig.layers.find(layer=>layer.id==='protected_area')!;
+  assert.ok(original);
+  const local={...original,color:'#123456',localDataOverride:true};
+  const custom={...local,id:'local_test',url:undefined};
+  const responses=[{object:{sha:'head'}},{tree:{sha:'tree'}},{sha:'new-tree'},{sha:'commit'},{}];
+  const mock=t.mock.method(globalThis,'fetch',async()=>Response.json(responses.shift()));
+  const result=await commitLayersToGitHubRepository({...syncParams,layers:[local,custom],geoJsonById:{protected_area:{type:'FeatureCollection',features:[]},local_test:{type:'FeatureCollection',features:[]}},syncConfig:customConfig});
+  assert.equal(result.status,'synced');
+  const tree=JSON.parse(String(mock.mock.calls[2].arguments[1]?.body)).tree;
+  assert.deepEqual(tree.map((row:{path:string})=>row.path),['public/data/layers/local_test.geojson','public/config/app_config.json']);
+  const config=JSON.parse(tree[1].content);
+  assert.deepEqual(config.layers[0],original);
+  assert.equal('localDataOverride' in config.layers[1],false);
+  assert.equal(config.layers[1].color,custom.color);
+  assert.equal(local.localDataOverride,true);
+});

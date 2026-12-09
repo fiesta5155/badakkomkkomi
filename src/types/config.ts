@@ -71,6 +71,8 @@ export interface MapLayerConfig {
   bbox?: [number, number, number, number];
   style?: LayerRenderStyle;
   sourceMeta?: LayerSourceMeta;
+  /** Explicit local feature edits; never published to shared layer configuration. */
+  localDataOverride?: boolean;
 }
 
 export interface AppConfig {

@@ -154,8 +154,12 @@ export function useAppConfig() {
               if (!res.ok) throw new Error(`HTTP ${res.status}`);
               const rawData = await res.json();
               const normalized = normalizeWgs84FeatureCollection(rawData);
-              mergedMap[layer.id] = normalized.featureCollection;
-              metaById[layer.id] = normalized;
+              if(layer.localDataOverride===true&&mergedMap[layer.id]){
+                metaById[layer.id]=normalizeWgs84FeatureCollection(mergedMap[layer.id]);
+              }else{
+                mergedMap[layer.id] = normalized.featureCollection;
+                metaById[layer.id] = normalized;
+              }
               return;
             } catch {
               if (mergedMap[layer.id]) {

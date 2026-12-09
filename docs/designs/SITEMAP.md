@@ -392,7 +392,7 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [spatialImportSafety.ts](../../src/services/spatialImportSafety.ts): 파일 16 MiB, 선택 합계 32 MiB, ZIP 해제 합계 48 MiB·256개, 원본 레이어 12,000피처·300,000좌표, 작업 45초 제한. 표시용은 4,000피처·80,000좌표를 초과하면 제외합니다.
 - [spatialWorkerClient.ts](../../src/services/spatialWorkerClient.ts) / [spatial.worker.ts](../../src/workers/spatial.worker.ts): 변환·검사·표시용 경량화·ZIP 생성과 취소. 좌표계가 불명확하거나 도형이 일부 손상된 레이어는 전체를 제외합니다.
 - [layerArchive.ts](../../src/services/layerArchive.ts): 원본 정밀도 GeoJSON 및 버전 1 설정 manifest를 ZIP으로 왕복합니다. 재등록은 항상 새 ID로 처리합니다.
-- [useSpatialDisplayData.ts](../../src/hooks/useSpatialDisplayData.ts): 저장·편집용 원본과 수명에 따라 해제되는 표시 캐시를 분리합니다. 공식 경계는 표시 좌표도 변경하지 않습니다.
+- [useSpatialDisplayData.ts](../../src/hooks/useSpatialDisplayData.ts): 저장·편집용 원본과 수명에 따라 해제되는 표시 캐시를 분리합니다. 공식 경계는 원본 좌표를 표시하며, 사용자가 명시적으로 편집한 데이터만 같은 ID의 기기 내 변경으로 보존합니다. 공식 레이어의 로컬 스타일·피처 변경은 원격 반영에서 제외합니다.
 
 일반 저장은 기기 내 IndexedDB에 먼저 확정하며 실패 시 기존 상태를 보존합니다. 원격 반영은 레이어 설정의 명시적 동작으로만 실행합니다. 기존 스냅샷 스키마와 복원 기능은 유지하며 대용량 변경 이력의 실제 기기 용량 검증이 필요합니다.
 

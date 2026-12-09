@@ -227,10 +227,16 @@ export async function commitLayersToGitHubRepository(params: {
 
     // 3. 커밋할 파일 트리 항목 구성 (public/data/layers/<id>.geojson + public/config/app_config.json)
     const normalizedLayers: MapLayerConfig[] = params.layers.map((layer) => {
+      if(['national_park','protected_area'].includes(layer.id)){
+        const original=params.baseAppConfig.layers.find(row=>row.id===layer.id);
+        if(!original)throw Error('공식 레이어 설정을 확인하세요.');
+        return original;
+      }
       if (layer.id === 'docking' || layer.isSystemLayer) return layer;
+      const {localDataOverride:_localDataOverride,...remoteLayer}=layer;
       const safeFileId = layer.id.replace(/[^a-zA-Z0-9_-]/g, '_');
       return {
-        ...layer,
+        ...remoteLayer,
         url: layer.url || `/data/layers/${safeFileId}.geojson`,
       };
     });
@@ -243,7 +249,7 @@ export async function commitLayersToGitHubRepository(params: {
     }> = [];
 
     for (const layer of normalizedLayers) {
-      if (layer.id === 'docking' || layer.isSystemLayer) continue;
+      if (layer.id === 'docking' || layer.isSystemLayer||['national_park','protected_area'].includes(layer.id)) continue;
       const fc = params.geoJsonById[layer.id];
       if (!fc) continue;
       const relUrl = (layer.url || `/data/layers/${layer.id}.geojson`).replace(/^\/+/, '');
