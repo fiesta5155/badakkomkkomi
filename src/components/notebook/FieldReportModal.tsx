@@ -3,14 +3,12 @@ import {
   Mail,
   Camera,
   X,
-  Send,
-  Compass,
+  Share2,
   MapPin,
   Copy,
 } from 'lucide-react';
 import type { FieldReportData,FieldReportDraft } from '../../types/report';
-import type {DirectoryContact} from '../../services/contactDirectoryModel';
-import { sendFieldReport } from '../../services/emailReportService';
+import { sendFieldReport,buildEmailReportPayload } from '../../services/emailReportService';
 
 interface FieldReportModalProps {
   isOpen: boolean;
@@ -24,9 +22,6 @@ interface FieldReportModalProps {
   onChangeReporterName?: (name: string) => void;
   draft?:FieldReportDraft;
   onDraftChange?:(update:(previous:FieldReportDraft)=>FieldReportDraft)=>void;
-  recipients?:DirectoryContact[];
-  recipientId?:string;
-  onRecipientChange?:(id:string)=>void;
 }
 
 export function FieldReportModal({
@@ -39,7 +34,7 @@ export function FieldReportModal({
   onPickLocationOnMap,
   defaultReporterName = '',
   onChangeReporterName,
-  draft,onDraftChange,recipients=[],recipientId='',onRecipientChange,
+  draft,onDraftChange,
 }: FieldReportModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [localDraft,setLocalDraft]=useState<FieldReportDraft>({memo:'',photos:[]});
@@ -48,6 +43,9 @@ export function FieldReportModal({
   const setPhotos=(update:(previous:string[])=>string[])=>updateDraft(previous=>({...previous,photos:update(previous.photos)}));
   const [reporterName, setReporterName] = useState(defaultReporterName);
   const [isSending, setIsSending] = useState(false);
+  const [feedback,setFeedback]=useState(''),[fallback,setFallback]=useState(false),[copyFailed,setCopyFailed]=useState(false);
+  const reportData=():FieldReportData=>({pointId,pointName,lat:initialLat,lng:initialLng,reporterName,memo,photos,createdAt:new Date().toISOString()});
+  const fallbackBody=()=>{const payload=buildEmailReportPayload(reportData());return payload.subject+'\n\n'+payload.body;};
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -112,24 +110,13 @@ export function FieldReportModal({
       return;
     }
 
-    setIsSending(true);
+    setIsSending(true);setFeedback('');setFallback(false);setCopyFailed(false);
 
-    const reportData: FieldReportData = {
-      pointId,
-      pointName,
-      lat: initialLat,
-      lng: initialLng,
-      reporterName,
-      memo,
-      photos,
-      createdAt: new Date().toISOString(),
-    };
-
-    const res = await sendFieldReport(reportData);
+    const res = await sendFieldReport(reportData());
     setIsSending(false);
 
-    if (res.error) alert(res.error);
-    else if(res.method==='download')alert('공유를 지원하지 않아 본문과 사진을 파일로 저장했습니다.');
+    if(res.error){setFeedback(res.error);setFallback(true);}
+    else if(res.method==='download'){setFeedback('공유 대신 본문과 사진을 파일로 저장했습니다.');setFallback(true);}
   };
 
   return (
@@ -142,42 +129,31 @@ export function FieldReportModal({
         }
       }}
       aria-labelledby="report-modal-title"
-      className="bada-modal-dialog knps-modal-surface fixed inset-0 z-[1300] m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-slate-300 bg-white p-5 text-[#003360] shadow-2xl"
+      className="bada-modal-dialog fixed inset-0 z-[1300] m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-slate-300 bg-white px-4 py-3 text-[#003360] shadow-sm"
     >
       <div>
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <h2 id="report-modal-title" className="flex items-center gap-2 text-base font-black tracking-tight text-[#003360]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="report-modal-title" className="flex items-center gap-2 text-base font-bold tracking-tight text-[#003360]">
             <Mail className="h-5 w-5" />
             현장제보
           </h2>
           <button type="button" onClick={onClose} aria-label="제보 창 닫기"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#003360]">
-            <X className="h-5 w-5" />
+            className="flex h-11 w-11 shrink-0 items-center justify-center text-[#003360] active:scale-95">
+            <X size={19} />
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div><label className="block text-xs font-bold">수신기관<select aria-label="수신기관" value={recipients.some(row=>row.id===recipientId)?recipientId:''} onChange={event=>onRecipientChange?.(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-sky-200 bg-white px-2 text-base"><option value="">선택 안 함</option>{recipients.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>{recipients.find(row=>row.id===recipientId)&&<div className="flex min-w-0 items-center gap-1"><span className="min-w-0 flex-1 break-all text-xs text-sky-800">{recipients.find(row=>row.id===recipientId)?.email}</span><button type="button" aria-label="이메일 복사" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-sky-50" onClick={async()=>{try{await navigator.clipboard.writeText(recipients.find(row=>row.id===recipientId)!.email);}catch{alert('이메일을 복사하지 못했습니다.');}}}><Copy className="h-4 w-4"/></button></div>}</div>
+        <form onSubmit={handleSubmit} className="mt-3 min-w-0 space-y-3">
           {/* 1. 제보 위치 정보 및 지도 위치 재지정 버튼 */}
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="text-xs font-bold text-slate-600">제보 위치 좌표</span>
-                <p className="mt-0.5 flex items-center gap-1 font-mono text-xs font-black text-[#0066b3]">
-                  <Compass className="h-3.5 w-3.5 text-[#0066b3]" />
-                  {initialLat.toFixed(5)}°N, {initialLng.toFixed(5)}°E
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onPickLocationOnMap}
-                className="flex min-h-11 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-black text-[#0066b3] shadow-2xs enabled:active:scale-[0.96]"
-              >
-                <MapPin className="h-3.5 w-3.5" />
-                <span>지도에서 위치 선택</span>
-              </button>
-            </div>
+          <div className="min-w-0 space-y-1">
+            <span className="block text-xs font-bold">제보 위치</span>
+            <p className="min-w-0 text-center text-[18px] font-semibold leading-7 text-[#00846c] [overflow-wrap:anywhere]">
+              {initialLat.toFixed(5)}°N, {initialLng.toFixed(5)}°E
+            </p>
+            <button type="button" onClick={onPickLocationOnMap} className="flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-[#003360] active:scale-95">
+              <MapPin className="h-4 w-4"/><span>지도에서 위치 선택</span>
+            </button>
             {pointName ? (
-              <p className="mt-1.5 text-sm font-extrabold text-[#003360]">
+              <p className="mt-1.5 text-sm font-bold text-[#003360]">
                 {pointId ? `[${pointId}] ` : ''}
                 {pointName}
               </p>
@@ -188,9 +164,9 @@ export function FieldReportModal({
           <div>
             <label
               htmlFor="report-reporter-name-input"
-              className="mb-1 block text-xs font-extrabold text-[#003360]"
+              className="mb-1 block text-xs font-bold text-[#003360]"
             >
-              제보자 이름 / 소속 (선택 · 자동 기억)
+              제보자 이름 / 소속
             </label>
             <input
               id="report-reporter-name-input"
@@ -202,7 +178,7 @@ export function FieldReportModal({
                 onChangeReporterName?.(next);
               }}
               placeholder="예: 홍길동 주무관"
-              className="w-full rounded-xl border border-slate-400 bg-white px-3.5 py-2.5 text-base font-bold text-[#003360] placeholder-slate-400 shadow-2xs focus:border-[#0066b3] focus:outline-none"
+              className="box-border h-11 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-[#003360] placeholder-slate-400 focus:border-[#00846c] focus:outline-none"
             />
           </div>
 
@@ -210,9 +186,9 @@ export function FieldReportModal({
           <div>
             <label
               htmlFor="report-memo-textarea"
-              className="mb-1 block text-xs font-extrabold text-[#003360]"
+              className="mb-1 block text-xs font-bold text-[#003360]"
             >
-              현장 자유 메모 및 위험/특이사항 (필수)
+              현장 메모
             </label>
             <textarea
               id="report-memo-textarea"
@@ -220,23 +196,21 @@ export function FieldReportModal({
               rows={4}
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
-              placeholder="예: 허가받지 않은 유어장 시설물 설치 의심. 현장 확인 및 관련 허가 여부 검토 필요."
-              className="w-full resize-y rounded-xl border border-slate-400 bg-white p-3.5 text-base font-bold text-[#003360] placeholder-slate-400 shadow-2xs focus:border-[#0066b3] focus:outline-none"
+              placeholder="현장 상황 및 위험·특이사항을 입력하세요."
+              className="box-border min-h-28 w-full min-w-0 max-w-full resize-y rounded-lg border border-slate-300 bg-white p-3 text-base text-[#003360] placeholder-slate-400 focus:border-[#00846c] focus:outline-none"
             />
           </div>
 
           {/* 4. 현장 사진 첨부 */}
           <div>
-            <label className="mb-1.5 block text-xs font-extrabold text-[#003360]">
-              현장 사진 첨부 (최대 4장)
-            </label>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="mb-1 flex items-center justify-between text-xs"><span className="font-bold">현장 사진</span><span>{photos.length}/4</span></div>
+            <div className="flex flex-wrap gap-2">
               {photos.map((src, i) => (
                 <div
                   key={i}
-                  className="relative h-16 w-16 overflow-hidden rounded-xl border border-slate-300 bg-slate-100"
+                  className="relative h-16 w-16 overflow-hidden rounded-lg border border-slate-300 bg-slate-100"
                 >
-                  <img src={src} alt={`첨부사진 ${i + 1}`} className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-black/10" />
+                  <img src={src} alt={`첨부사진 ${i + 1}`} className="h-full w-full object-cover" />
                   <button
                     type="button"
                     onClick={() => removePhoto(i)}
@@ -249,9 +223,9 @@ export function FieldReportModal({
               ))}
 
               {photos.length < 4 && (
-                <label className="relative flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-400 text-slate-600 focus-within:outline-2 focus-within:outline-[#0066b3]">
+                <label className="relative flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-lg border border-slate-300 bg-white text-[#00846c] focus-within:outline-2 focus-within:outline-[#00846c]">
                   <Camera className="h-5 w-5" />
-                  <span className="mt-1 text-[10px] font-black">사진 추가</span>
+                  <span className="mt-1 text-[10px] font-bold">사진 추가</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -267,14 +241,19 @@ export function FieldReportModal({
           </div>
 
 
+          {feedback&&<div role="status" className="min-w-0 text-xs text-[#003360]"><p>{feedback}</p>{fallback&&<div className="flex flex-wrap gap-x-3 gap-y-1">
+            <button type="button" className="min-h-11 text-[#00846c] underline" onClick={async()=>{try{await navigator.clipboard.writeText(fallbackBody());setFeedback('제보 내용을 복사했습니다.');setCopyFailed(false);}catch{setFeedback('복사하지 못했습니다. 본문을 저장하세요.');setCopyFailed(true);}}}><Copy className="mr-1 inline h-3.5 w-3.5"/>내용 복사</button>
+            {copyFailed&&<a className="inline-flex min-h-11 items-center text-[#00846c] underline" href={'data:text/plain;charset=utf-8,'+encodeURIComponent(fallbackBody())} download="현장제보.txt">본문 저장</a>}
+            {photos.map((photo,index)=><a key={index} href={photo} download={'field_report_'+(index+1)+'.jpg'} className="inline-flex min-h-11 items-center text-[#00846c] underline">사진 {index+1} 저장</a>)}
+          </div>}</div>}
           {/* 제출 버튼 */}
           <button
             type="submit"
             disabled={isSending}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00854a] via-[#00846c] to-[#0066b3] py-3.5 text-sm font-black text-white shadow-md transition enabled:active:scale-[0.96] disabled:opacity-50"
+            className="flex h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#00846c] text-sm font-bold text-white transition enabled:active:scale-[0.96] disabled:opacity-50"
           >
-            <Send className="h-4 w-4" />
-            <span>{isSending ? '공유 준비 중...' : '현장제보 공유하기'}</span>
+            <Share2 className="h-4 w-4" />
+            <span>{isSending ? '공유 준비 중...' : '제보하기'}</span>
           </button>
         </form>
       </div>

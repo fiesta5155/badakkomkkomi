@@ -325,9 +325,9 @@ export function App() {
   const [isLayerModalOpen, setIsLayerModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isContactsOpen,setIsContactsOpen]=useState(false);
-  const contactBook=useContactDirectory(isContactsOpen||isReportModalOpen);
-  const [reportMemory,setReportMemory]=useState<{uid:string|null;draft:FieldReportDraft;recipient:string}>({uid:performed.uid,draft:{memo:'',photos:[]},recipient:''});
-  const reportSession=reportMemory.uid===performed.uid?reportMemory:{uid:performed.uid,draft:{memo:'',photos:[]},recipient:''};
+  const contactBook=useContactDirectory(isContactsOpen);
+  const [reportMemory,setReportMemory]=useState<{uid:string|null;draft:FieldReportDraft}>({uid:performed.uid,draft:{memo:'',photos:[]}});
+  const reportSession=reportMemory.uid===performed.uid?reportMemory:{uid:performed.uid,draft:{memo:'',photos:[]}};
   const reportIdentity=useRef(performed.uid);
   useLayoutEffect(()=>{reportIdentity.current=performed.uid;},[performed.uid]);
   const [reportTargetFeature, setReportTargetFeature] = useState<DockingFeature | null>(null);
@@ -2110,7 +2110,7 @@ export function App() {
         </Suspense>
       )}
 
-      {isContactsOpen&&route.screen==='notebook'&&<ContactDirectoryModal key={performed.uid??'guest'} book={contactBook} onClose={()=>setIsContactsOpen(false)} onReport={row=>{setReportMemory(previous=>({...((previous.uid===performed.uid)?previous:reportSession),recipient:row.id}));setIsContactsOpen(false);setIsReportModalOpen(true);}}/>}
+      {isContactsOpen&&route.screen==='notebook'&&<ContactDirectoryModal key={performed.uid??'guest'} book={contactBook} onClose={()=>setIsContactsOpen(false)}/>}
       {/* 모달 3: 현장제보 */}
       {!isMapFocused && isReportModalOpen && (
         <Suspense fallback={null}>
@@ -2119,8 +2119,6 @@ export function App() {
             isOpen={isReportModalOpen}
             draft={reportSession.draft}
             onDraftChange={update=>setReportMemory(previous=>{if(reportIdentity.current!==performed.uid)return previous;const current=previous.uid===performed.uid?previous:reportSession;return {...current,draft:update(current.draft)};})}
-            recipients={contactBook.rows.filter(row=>!!row.email)} recipientId={reportSession.recipient}
-            onRecipientChange={recipient=>setReportMemory(previous=>({...((previous.uid===performed.uid)?previous:reportSession),recipient}))}
             onClose={() => {
               setIsReportModalOpen(false);
             }}
