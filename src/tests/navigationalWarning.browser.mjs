@@ -147,7 +147,7 @@ try {
     assert.equal(await guide.getByRole('link').getAttribute('href'), 'https://www.khoa.go.kr/nwb/mainPage.do?lang=ko');
     await fits();
     if (width === 390 && process.env.QA_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.QA_SCREENSHOT_DIR}/warning-guide.png` });
-    await page.getByRole('button', { name: '조타실 메인으로 돌아가기' }).click();
+    await page.getByRole('button', { name: '뒤로', exact: true }).click();
     await page.getByRole('heading', { name: '꼬미의 조타실', exact: true }).waitFor();
     await page.getByRole('button', { name: '조타실 닫기' }).click();
     assert.deepEqual(errors, []); assert.deepEqual(calls, []);
