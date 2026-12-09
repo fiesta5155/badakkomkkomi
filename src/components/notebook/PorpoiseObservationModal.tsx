@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Plus, Minus, Trash2, Calendar, Compass, X } from 'lucide-react';
+import { Plus, Minus, Trash2, Calendar, X } from 'lucide-react';
+import {FinlessPorpoiseIcon} from './NotebookHeader';
 import type { PorpoiseRecord } from '../../types/porpoise';
 
 interface PorpoiseObservationModalProps {
@@ -83,48 +84,37 @@ export function PorpoiseObservationModal({
         }
       }}
       aria-labelledby="porpoise-modal-title"
-      className="bada-modal-dialog knps-modal-surface fixed inset-0 z-[1300] m-auto w-[calc(100%-1.5rem)] max-w-md rounded-3xl border-2 border-[#00a79d]/65 bg-white p-5 text-[#003360] shadow-2xl"
+      className="bada-modal-dialog fixed inset-0 z-[1300] m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-xl border border-slate-300 bg-white px-4 py-3 text-[#003360] shadow-sm"
     >
       <div>
-        <div className="flex items-center justify-between border-b border-sky-200 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 p-1 shadow-2xs">
-              <img
-                src={`${import.meta.env.BASE_URL}images/brand/icon_porpoise.png`}
-                alt=""
-                aria-hidden="true"
-                className="h-7 w-7 object-contain"
-              />
-            </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-7 w-7 shrink-0 text-[#00846c] [&>svg]:h-full [&>svg]:w-full"><FinlessPorpoiseIcon/></span>
             <div>
               <h2
                 id="porpoise-modal-title"
-                className="text-base font-black tracking-tight text-[#003360]"
+                className="text-base font-bold tracking-tight text-[#003360]"
               >
                 {existingRecord ? '상괭이 관찰기록 확인·수정' : '상괭이 목격 기록'}
               </h2>
-              <p className="text-xs font-bold text-slate-600">개인 관찰용 · 이 기기 저장</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-[#003360] shadow-2xs active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center text-[#003360] active:scale-95"
           >
-            <X className="h-5 w-5" />
+            <X size={19} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 min-w-0 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-3 min-w-0 space-y-3">
           {/* 1. 목격 위치 GPS 좌표 */}
-          <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-600">관찰 위치 GPS 좌표</span>
-              <span className="flex items-center gap-1 font-mono text-xs font-black text-[#00846c]">
-                <Compass className="h-3.5 w-3.5 text-[#00846c]" />
-                {lat.toFixed(5)}°N, {lng.toFixed(5)}°E
-              </span>
+          <div className="min-w-0">
+            <span className="mb-1 block text-xs font-bold text-[#003360]">관찰 위치</span>
+            <div className="min-w-0 text-center text-[18px] font-semibold leading-7 text-[#00846c] [overflow-wrap:anywhere]">
+              {lat.toFixed(5)}°N, {lng.toFixed(5)}°E
             </div>
           </div>
 
@@ -132,7 +122,7 @@ export function PorpoiseObservationModal({
           <div>
             <label
               htmlFor="porpoise-observed-at"
-              className="mb-1 flex items-center gap-1.5 text-xs font-extrabold text-[#003360]"
+              className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#003360]"
             >
               <Calendar className="h-3.5 w-3.5 text-[#00846c]" />
               <span>관찰 날짜 및 시간</span>
@@ -143,32 +133,32 @@ export function PorpoiseObservationModal({
               required
               value={observedAt}
               onChange={(e) => setObservedAt(e.target.value)}
-              className="porpoise-observed-at block box-border w-full min-w-0 max-w-full appearance-none rounded-xl border-2 border-slate-400 bg-white px-3.5 py-2.5 text-base font-bold text-[#003360] shadow-2xs focus:border-[#00846c] focus:outline-none"
+              className="porpoise-observed-at block box-border h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 text-base text-[#003360] focus:border-[#00846c] focus:outline-none"
             />
           </div>
 
           {/* 3. 발견 개체수 (기본 1마리) */}
           <div>
-            <label className="mb-1.5 block text-xs font-extrabold text-[#003360]">
-              발견 개체수 (마리)
+            <label className="mb-1 block text-xs font-bold text-[#003360]">
+              발견 개체수
             </label>
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setCount((prev) => Math.max(1, prev - 1))}
                 aria-label="개체수 감소"
-                className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 text-[#003360] shadow-2xs active:scale-90"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#003360] active:scale-95"
               >
                 <Minus className="h-5 w-5" />
               </button>
-              <div className="flex h-12 flex-1 items-center justify-center rounded-xl border-2 border-teal-300 bg-teal-50/70 font-mono text-xl font-black text-[#00846c]">
-                {count} 마리
+              <div className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 text-[#00846c]">
+                <strong className="text-xl font-bold">{count}</strong><span className="text-sm font-normal">마리</span>
               </div>
               <button
                 type="button"
                 onClick={() => setCount((prev) => prev + 1)}
                 aria-label="개체수 증가"
-                className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 text-[#003360] shadow-2xs active:scale-90"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#003360] active:scale-95"
               >
                 <Plus className="h-5 w-5" />
               </button>
@@ -181,7 +171,7 @@ export function PorpoiseObservationModal({
               <button
                 type="button"
                 onClick={handleDelete}
-                className="flex h-12 w-12 items-center justify-center rounded-xl border border-red-300 bg-red-50 text-red-700 active:scale-95"
+                className="flex h-[46px] w-11 shrink-0 items-center justify-center rounded-lg border border-red-300 bg-red-50 text-red-700 active:scale-95"
                 title="기록 삭제"
                 aria-label="기록 삭제"
               >
@@ -190,7 +180,7 @@ export function PorpoiseObservationModal({
             )}
             <button
               type="submit"
-              className="flex min-h-12 flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-[#00854a] via-[#00846c] to-[#00a79d] py-3 text-sm font-black text-white shadow-md active:scale-95"
+              className="flex h-[46px] min-w-0 flex-1 items-center justify-center rounded-lg bg-[#00846c] text-sm font-bold text-white active:scale-95"
             >
               {existingRecord ? '수정 저장' : '상괭이 관찰 저장'}
             </button>
