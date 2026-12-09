@@ -72,11 +72,11 @@ test('native layer bridge skips speed-only path updates and clears invalid paths
   const paths:unknown[]=[];const stop=bindSearchMapLayers(c,()=>{},path=>paths.push(path));assert.equal(paths.length,1);
   c.updateInputs({speedKn:'10'});assert.equal(paths.length,1);c.updateInputs({spacingNm:'0'});assert.deepEqual(paths.at(-1),[]);c.updateInputs({spacingNm:'.2'});assert.equal(paths.length,3);stop();c.updateInputs({directionDeg:'90'});assert.equal(paths.length,3);
   assert.ok(SEARCH_MAP_LAYERS.area<SEARCH_MAP_LAYERS.planned&&SEARCH_MAP_LAYERS.planned<SEARCH_MAP_LAYERS.actualGps&&SEARCH_MAP_LAYERS.actualGps<SEARCH_MAP_LAYERS.mob);
-  assert.equal(SEARCH_TRACK_STYLE.color,'#FFD600');assert.equal(SEARCH_TRACK_STYLE.width,3);assert.equal(FUTURE_SEARCH_GPS_STYLE.color,'#E53935');
+  assert.equal(SEARCH_TRACK_STYLE.color,'#E8E5D5');assert.equal(SEARCH_TRACK_STYLE.width,3);assert.equal(FUTURE_SEARCH_GPS_STYLE.color,'#E53935');
   assert.ok(KAKAO_SEARCH_MAP_LAYERS.area<KAKAO_SEARCH_MAP_LAYERS.planned&&KAKAO_SEARCH_MAP_LAYERS.planned<KAKAO_SEARCH_MAP_LAYERS.actualGps&&KAKAO_SEARCH_MAP_LAYERS.actualGps<140);
 });
 
-test('new and restored expanding-square paths reuse route ivory while parallel paths retain yellow',()=>{
+test('new and restored search paths share solid route ivory for both search methods',()=>{
  const c=createSearchAreaController({now:()=>at});
  const rendered:{path:unknown;color:string}[]=[];
  const stop=bindSearchMapLayers(c,()=>{},(path,color)=>rendered.push({path,color}));
@@ -90,7 +90,7 @@ test('new and restored expanding-square paths reuse route ivory while parallel p
  assert.equal(history.at(-1)?.color,'#E8E5D5');
  assert.deepEqual(history.at(-1)?.path,result.plan.waypoints);
  c.start('parallel');c.select(center.lat,center.lng);c.select(center.lat+.01,center.lng+.01);c.updateInputs(inputs());c.confirm();
- assert.equal(rendered.at(-1)?.color,'#FFD600');
- assert.deepEqual({...SEARCH_TRACK_STYLE},{color:'#FFD600',outline:'#172033',width:3,outlineWidth:6,dash:'8 6'});
+ assert.equal(rendered.at(-1)?.color,'#E8E5D5');
+ assert.deepEqual({...SEARCH_TRACK_STYLE},{color:'#E8E5D5',outline:'#000000',width:3,outlineWidth:5,dash:'none'});
  stop();unbind();
 });

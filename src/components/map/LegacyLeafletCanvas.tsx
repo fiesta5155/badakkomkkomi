@@ -455,8 +455,8 @@ function LeafletSearchArea({controller,gps}:{controller:SearchAreaController;gps
   useEffect(()=>{
     for(const [name,order]of [['bada-search-area',SEARCH_MAP_LAYERS.area],['bada-search-plan',SEARCH_MAP_LAYERS.planned]] as const){const pane=map.getPane(name)??map.createPane(name);pane.style.zIndex=String(order);pane.style.pointerEvents='none';}
     const area=L.polygon([],{pane:'bada-search-area',interactive:false,color:'#2563eb',weight:2,fillColor:'#2563eb',fillOpacity:.06}).addTo(map);
-    const outline=L.polyline([],{pane:'bada-search-plan',interactive:false,color:SEARCH_TRACK_STYLE.outline,weight:SEARCH_TRACK_STYLE.outlineWidth,dashArray:SEARCH_TRACK_STYLE.dash,lineCap:'round',className:'search-planned-outline'}).addTo(map);
-    const track=L.polyline([],{pane:'bada-search-plan',interactive:false,color:SEARCH_TRACK_STYLE.color,weight:SEARCH_TRACK_STYLE.width,dashArray:SEARCH_TRACK_STYLE.dash,lineCap:'round',className:'search-planned-track'}).addTo(map);
+    const outline=L.polyline([],{pane:'bada-search-plan',interactive:false,color:SEARCH_TRACK_STYLE.outline,weight:SEARCH_TRACK_STYLE.outlineWidth,dashArray:SEARCH_TRACK_STYLE.dash,lineCap:'round',lineJoin:'round',className:'search-planned-outline'}).addTo(map);
+    const track=L.polyline([],{pane:'bada-search-plan',interactive:false,color:SEARCH_TRACK_STYLE.color,weight:SEARCH_TRACK_STYLE.width,dashArray:SEARCH_TRACK_STYLE.dash,lineCap:'round',lineJoin:'round',className:'search-planned-track'}).addTo(map);
     let basis:L.Marker|null=null;
     const unsubscribe=bindSearchMapLayers(controller,(plan,editing)=>{
       area.setLatLngs(plan?plan.corners.map(p=>[p.lat,p.lng] as [number,number]):[]);area.setStyle({fillOpacity:editing ? .12 : .06,dashArray:editing?'6 4':undefined});
