@@ -513,6 +513,7 @@ export function App() {
   const pickMobGps=async()=>{const snapshot=mobCurrent.current,fix=snapshot.fix;if(!fix){snapshot.refreshGps();return;}if(!mobGpsUsable(fix)&&!await confirmSearchAction('GPS 위치가 오래되었거나 정확도가 낮습니다. 이 위치를 사용할까요?','위치 사용'))return;if(mobCurrent.current.record?.id!==snapshot.record?.id||!mobCurrent.current.selecting)return;setFlyTarget({lat:fix.lat,lng:fix.lng,zoom:rockViewport.current.zoom,nonce:Date.now()});snapshot.selectPosition(fix.lat,fix.lng,'GPS');};
   const searchOverlayOpen=useSearchModalOpen();
   const [searchPanelOpen,setSearchPanelOpen]=useState(false);
+  useEffect(()=>{if(mob.phase==='active')setSearchPanelOpen(false);},[mob.phase]);
   const searchModalOpen=isContactsOpen||isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen;
   const searchMapPicking=isPorpoiseAddMode||isReportPickMode||rockPicking;
   const otherSearchWork=searchModalOpen||searchMapPicking;
