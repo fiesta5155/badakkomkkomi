@@ -1,3 +1,4 @@
+import {prepareLocalDeletion,retainedPlanKey,type LocalDeleteTarget,type LocalDeleteReview,type LocalDeleteSnapshot} from './searchLocalDeletion.ts';
 import type {SearchHistoryEntry,SearchHistorySession} from './searchHistory.ts';
 import {requirePerformedArea,type PerformedArea} from './performedSearchArea.ts';
 import {searchAreaSnapshot} from './searchPlanRecord.ts';
@@ -61,10 +62,33 @@ export function createSearchPlanRepository(options:{factory?:IDBFactory;dbName?:
     else{tx.objectStore('plans').put(record);tx.objectStore('summaries').put(searchPlanSummary(record));}
     if(active)tx.objectStore('meta').put({key:'active',planId:record.id});
   };
+  function readDeletion(tx:IDBTransaction,watch:<V>(request:IDBRequest<V>,next:(value:V)=>void)=>void,next:(snapshot:LocalDeleteSnapshot)=>void){
+    const snapshot:LocalDeleteSnapshot={plans:[],summaries:[],gps:[],areas:[]};let remaining=4;
+    for(const [store,key]of [['plans','plans'],['summaries','summaries'],['gpsSessions','gps'],['performedAreas','areas']] as const)watch(tx.objectStore(store).getAll(),rows=>{snapshot[key]=rows;if(!--remaining)next(snapshot);});
+  }
+  const deleteLocal=(targets:readonly LocalDeleteTarget[],linked=false,review?:LocalDeleteReview)=>{let result:ReturnType<typeof prepareLocalDeletion>;return transaction('readwrite',(tx,watch)=>readDeletion(tx,watch,snapshot=>{
+    const baseline=prepareLocalDeletion(snapshot,targets);if(review&&baseline.review.signature!==review.signature)throw new SearchRecordError('conflict','연결 기록이 변경됐습니다. 다시 확인하세요.');
+    result=prepareLocalDeletion(snapshot,targets,linked);
+    for(const row of result.backups)tx.objectStore('meta').put({key:retainedPlanKey(row.id),record:row});
+    for(const id of result.plans){tx.objectStore('plans').delete(id);tx.objectStore('summaries').delete(id);}
+    for(const id of result.gps)tx.objectStore('gpsSessions').delete(id);
+    for(const id of result.areas)tx.objectStore('performedAreas').delete(id);
+    for(const row of result.unlink)tx.objectStore('performedAreas').put({...row,updatedAt:Math.max(row.updatedAt,Date.parse(now()))});
+    watch(tx.objectStore('meta').openCursor(),cursor=>{if(!cursor)return;const value=cursor.value;
+      if(value.key==='active'&&result.plans.includes(value.planId))cursor.delete();
+      if((value.key==='gps-current'||value.key==='gps-writer')&&result.gps.includes(value.sessionId))cursor.delete();
+      if(String(value.key).startsWith('gps-plan:')){const id=String(value.key).slice(9);if(!snapshot.gps.some(r=>r.planId===id&&!result.gps.includes(r.id))&&!snapshot.areas.some(r=>r.sourcePlanId===id&&!result.areas.includes(r.id)))cursor.delete();}
+      cursor.continue();
+    });
+  }),()=>result,()=>true);};
   return{
+    deleteLocal,
+    async previewLocalDeletion(targets:readonly LocalDeleteTarget[]){let review:LocalDeleteReview;return transaction('readonly',(tx,watch)=>readDeletion(tx,watch,snapshot=>{review=prepareLocalDeletion(snapshot,targets).review;}),()=>review);},
+    async listAllGps(){let rows:unknown[]=[];return transaction('readonly',(tx,watch)=>watch(tx.objectStore('gpsSessions').getAll(),v=>{rows=v;}),()=>{const records:SearchGpsSession[]=[];let unreadable=0;for(const row of rows)try{records.push(requireGpsSession(row));}catch{unreadable++;}return{records:records.sort((a,b)=>b.startedAt-a.startedAt),unreadable};});},
+    async getGpsPlan(id:string){let record:StoredSearchPlan;return transaction('readonly',(tx,watch)=>watch(tx.objectStore('plans').get(id),raw=>{if(raw)read(tx,watch,id,row=>{record=row;});else watch(tx.objectStore('meta').get(retainedPlanKey(id)),value=>{record=requireSearchRecord(value?.record);});}),()=>record);},
     async listPerformed(){let rows:unknown[]=[];return transaction('readonly',(tx,watch)=>watch(tx.objectStore('performedAreas').getAll(),v=>{rows=v;}),()=>{const records:PerformedArea[]=[];let unreadable=0;for(const row of rows)try{records.push(requirePerformedArea(row));}catch{unreadable++;}return{records,unreadable};});},
     async savePerformed(value:PerformedArea,expectedRevision:number,actorUid:string){const checked=requirePerformedArea(value);if(checked.authorUid!==actorUid)throw Error('작성자만 수정할 수 있습니다.');let saved:PerformedArea;return transaction('readwrite',(tx,watch)=>watch(tx.objectStore('performedAreas').get(checked.id),raw=>{const old=raw?requirePerformedArea(raw):null;if((old?.revision??0)!==expectedRevision||old&&old.authorUid!==actorUid)throw Error('기록이 변경되었습니다. 다시 조회하세요.');if(old&&(old.createdAt!==checked.createdAt||old.sourcePlanId!==checked.sourcePlanId||old.sourceSessionId!==checked.sourceSessionId))throw Error('원본 연결은 변경할 수 없습니다.');saved=requirePerformedArea({...checked,revision:expectedRevision+1,updatedAt:Date.parse(now())});tx.objectStore('performedAreas').put(saved);}),()=>saved,()=>true);},
-    async removePerformed(id:string,expectedRevision:number,actorUid:string){return transaction('readwrite',(tx,watch)=>watch(tx.objectStore('performedAreas').get(id),raw=>{const old=requirePerformedArea(raw);if(old.authorUid!==actorUid||old.revision!==expectedRevision)throw Error('작성자 또는 기록 버전을 확인하세요.');tx.objectStore('performedAreas').delete(id);}),()=>undefined,()=>true);},
+    async removePerformed(id:string,expectedRevision:number,_actorUid?:string){await deleteLocal([{kind:'area',id,revision:expectedRevision}]);},
     async list(){
       let rows:unknown[]=[],keys:IDBValidKey[]=[],active:unknown;
       return transaction('readonly',(tx,watch)=>{watch(tx.objectStore('summaries').getAll(),value=>{rows=value;});watch(tx.objectStore('plans').getAllKeys(),value=>{keys=value;});watch(tx.objectStore('meta').get('active'),value=>{active=value?.planId;});},()=>{
@@ -81,12 +105,7 @@ export function createSearchPlanRepository(options:{factory?:IDBFactory;dbName?:
       return transaction('readwrite',(tx,watch)=>read(tx,watch,checked.id,current=>{if(current.revision!==expectedRevision)throw new SearchRecordError('conflict','다른 탭에서 계획이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인해 주세요.');const at=now();value=requireSearchRecord({...current,name:title,revision:current.revision+1,updatedAt:at,plan:{...checked,createdAt:current.createdAt,updatedAt:at}});write(tx,value);}),()=>value,()=>true);
     },
     async rename(id:string,name:string,expectedRevision:number){const title=searchPlanName(name);let value:StoredSearchPlan;return transaction('readwrite',(tx,watch)=>read(tx,watch,id,current=>{if(current.revision!==expectedRevision)throw new SearchRecordError('conflict','다른 탭에서 계획이 변경됐습니다. 목록을 새로고침해 주세요.');const at=now();value=requireSearchRecord({...current,name:title,revision:current.revision+1,updatedAt:at,plan:{...current.plan,updatedAt:at}});write(tx,value,false,false);}),()=>value,()=>true);},
-    async remove(id:string,expectedRevision:number){
-      if(!isSearchPlanId(id))throw new SearchRecordError('corrupt','계획 ID가 올바르지 않습니다.');
-      // Explicit deletion may remove a damaged body, but still requires a
-      // validated summary and matching revision; it never loads bad geometry.
-      return transaction('readwrite',(tx,watch)=>watch(tx.objectStore('summaries').get(id),summary=>{if(!validSearchSummary(summary))throw new SearchRecordError('corrupt','계획 목록 정보가 손상되었습니다.');if(summary.revision!==expectedRevision)throw new SearchRecordError('conflict','다른 탭에서 계획이 변경됐습니다. 삭제 전에 다시 확인해 주세요.');watch(tx.objectStore('gpsSessions').index('planId').count(id),count=>{if(count)throw new SearchRecordError('conflict','연결된 GPS 기록을 먼저 반출하고 개별 삭제한 뒤 계획을 삭제하세요.');tx.objectStore('plans').delete(id);tx.objectStore('summaries').delete(id);watch(tx.objectStore('meta').get('active'),value=>{if(value?.planId===id)tx.objectStore('meta').delete('active');});});}),()=>undefined,()=>true);
-    },
+    async remove(id:string,expectedRevision:number){await deleteLocal([{kind:'plan',id,revision:expectedRevision}]);},
     async listGps(planId:string){let rows:unknown[]=[];return transaction('readonly',(tx,watch)=>watch(tx.objectStore('gpsSessions').index('planId').getAll(planId),v=>{rows=v;}),()=>rows.map(requireGpsSession).sort((a,b)=>a.startedAt-b.startedAt));},
     async getGps(id:string){let row:unknown;return transaction('readonly',(tx,watch)=>watch(tx.objectStore('gpsSessions').get(id),v=>{row=v;}),()=>requireGpsSession(row));},
     async recoveryGps(){let row:unknown;return transaction('readonly',(tx,watch)=>watch(tx.objectStore('meta').get('gps-current'),v=>{if(v?.sessionId)watch(tx.objectStore('gpsSessions').get(v.sessionId),s=>{row=s;});}),()=>row?requireGpsSession(row):null);},
@@ -112,14 +131,15 @@ export function createSearchPlanRepository(options:{factory?:IDBFactory;dbName?:
         });
       }),()=>saved,()=>historyChange);
     },
-    async removeGps(id:string,revision:number){return transaction('readwrite',(tx,watch)=>watch(tx.objectStore('gpsSessions').get(id),raw=>{const row=requireGpsSession(raw);if(row.status!=='completed'||row.revision!==revision)throw new SearchRecordError('conflict','종료된 GPS 기록만 삭제할 수 있습니다.');tx.objectStore('gpsSessions').delete(id);}),()=>undefined,()=>true);},
+    async removeGps(id:string,revision:number){await deleteLocal([{kind:'gps',id,revision}]);},
     async history(){
-      const plans=new Map<string,SearchHistoryEntry>(),summaries=new Map<string,unknown>(),sessions:SearchHistorySession[]=[],badSessions=new Map<string,number>();let unreadable=0;
+      const plans=new Map<string,SearchHistoryEntry>(),summaries=new Map<string,unknown>(),sessions:SearchHistorySession[]=[],badSessions=new Map<string,number>(),retained:StoredSearchPlan[]=[];let unreadable=0;
       return transaction('readonly',(tx,watch)=>{
+        watch(tx.objectStore('meta').openCursor(),cursor=>{if(!cursor)return;if(String(cursor.key).startsWith('gps-plan:'))try{retained.push(requireSearchRecord(cursor.value.record));}catch{unreadable++;}cursor.continue();});
         watch(tx.objectStore('plans').openCursor(),cursor=>{if(!cursor)return;try{const record=requireSearchRecord(cursor.value);if(record.plan.corners.some((p,i,a)=>Math.abs(p.lng-a[(i+1)%4].lng)>180)){unreadable++;cursor.continue();return;}plans.set(record.id,{id:record.id,name:record.name,revision:record.revision,totalDistanceNm:record.plan.totalDistanceNm,createdAt:record.createdAt,updatedAt:record.updatedAt,area:searchAreaSnapshot(record.plan),sessions:[]});}catch{unreadable++;}cursor.continue();});
         watch(tx.objectStore('summaries').openCursor(),cursor=>{if(cursor){summaries.set(String(cursor.key),cursor.value);cursor.continue();}});
         watch(tx.objectStore('gpsSessions').openCursor(),cursor=>{if(!cursor)return;try{const row=requireGpsSession(cursor.value);sessions.push({id:row.id,planId:row.planId,planRevision:row.planRevision,vessel:row.vessel??'',startedAt:row.startedAt,endedAt:row.endedAt,status:row.status,validPoints:row.samples.filter(p=>p.quality==='valid').length,...(row.planSnapshot?{area:searchAreaSnapshot(row.planSnapshot.area)}:{})});}catch{unreadable++;const raw=cursor.value;if(raw&&isSearchPlanId(raw.planId))badSessions.set(raw.planId,(badSessions.get(raw.planId)??0)+1);}cursor.continue();});
-      },()=>{for(const [id,count]of badSessions){const entry=plans.get(id);if(entry)entry.unreadableSessions=count;}for(const [id,entry]of plans){const summary=summaries.get(id);if(!validSearchSummary(summary)||summary.id!==entry.id||summary.method!==entry.area.method||summary.totalDistanceNm!==entry.totalDistanceNm||summary.revision!==entry.revision||summary.name!==entry.name||summary.createdAt!==entry.createdAt||summary.updatedAt!==entry.updatedAt){plans.delete(id);unreadable++;}}for(const row of sessions){const plan=plans.get(row.planId);if(plan)plan.sessions.push(row);else unreadable++;}return{entries:[...plans.values()],unreadable};});
+      },()=>{for(const [id,count]of badSessions){const entry=plans.get(id);if(entry)entry.unreadableSessions=count;}for(const [id,entry]of plans){const summary=summaries.get(id);if(!validSearchSummary(summary)||summary.id!==entry.id||summary.method!==entry.area.method||summary.totalDistanceNm!==entry.totalDistanceNm||summary.revision!==entry.revision||summary.name!==entry.name||summary.createdAt!==entry.createdAt||summary.updatedAt!==entry.updatedAt){plans.delete(id);unreadable++;}}for(const record of retained)if(!plans.has(record.id)&&sessions.some(row=>row.planId===record.id))plans.set(record.id,{id:record.id,name:record.name,revision:record.revision,totalDistanceNm:record.plan.totalDistanceNm,createdAt:record.createdAt,updatedAt:record.updatedAt,area:searchAreaSnapshot(record.plan),sessions:[],archivedPlan:true});for(const row of sessions){const plan=plans.get(row.planId);if(plan)plan.sessions.push(row);else unreadable++;}return{entries:[...plans.values()],unreadable};});
     },
     async close(){const current=connection;connection=null;if(current)try{(await current).close();}catch{/* A failed open has no connection to close. */}},
   };

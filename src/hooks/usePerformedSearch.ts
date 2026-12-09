@@ -1,3 +1,4 @@
+import {deleteLocalSearchRecords} from '../components/notebook/localSearchDeletion';
 import {useCallback,useContext,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {FirebaseAuthContext} from './useFirebaseAuth';
 import {getFirebaseClient} from '../services/firebaseClient';
@@ -31,6 +32,7 @@ export function usePerformedSearch(enabled:boolean){
  useEffect(()=>{if(!enabled)setTracks({uid:identity.current,items:[]});const offline=()=>store.connectivityChanged();window.addEventListener('offline',offline);return()=>window.removeEventListener('offline',offline);},[enabled,store]);
  const shared={...sharedState,records:(enabled||management)&&uid&&sharedState.uid===uid?sharedState.records:EMPTY_SHARED,refresh:store.refresh};
  const views=useMemo(()=>performedViews(local,shared.records),[local,shared.records]);
+ const visibleTracks=useMemo(()=>tracks.items.filter(track=>views.some(view=>view.key===track.id&&!!view.local?.sourceSessionId)),[tracks.items,views]);
  const run=async(action:(actor:string)=>Promise<void>)=>{
   if(lock.current)return false;const actor=uid;if(!actor){setOperation({uid,error:'Google 로그인이 필요합니다.',busy:false});return false;}
   lock.current=true;activeKeys.current.clear();setOperation({uid:actor,error:'',busy:true});
@@ -51,7 +53,7 @@ export function usePerformedSearch(enabled:boolean){
   if(view.local&&view.authorUid===actor)await searchPlanRepository.savePerformed({...view.local,...input},view.local.revision,actor);
  });
  const publish=(view:PerformedAreaView)=>run(async actor=>{if(view.authorUid!==actor||!view.local)throw Error('작성자만 공유할 수 있습니다.');await cloud(actor,view,view.local,'save');});
- const remove=async(view:PerformedAreaView)=>{if(!await confirmSearchAction('이 수색이력을 삭제할까요? 원본 계획과 GPS 항적은 보존합니다.','수색이력 삭제'))return false;return run(async actor=>{if(!canEdit(view))throw Error('작성자 또는 관리자만 삭제할 수 있습니다.');if(view.shared)await cloud(actor,view,view.area,'delete');if(identity.current!==actor)throw new PerformedSearchAccessError();if(view.local&&view.authorUid===actor)await searchPlanRepository.removePerformed(view.local.id,view.local.revision,actor);});};
+ const remove=async(view:PerformedAreaView)=>{if(view.local){if(lock.current)return false;const actor=uid;lock.current=true;setOperation({uid:actor,error:'',busy:true});try{const result=await deleteLocalSearchRecords([{kind:'area',id:view.local.id,revision:view.local.revision}]);if(!result)return false;setTracks(old=>({...old,items:old.items.filter(row=>row.id!==view.key)}));await refreshLocal();return true;}catch(error){setOperation({uid:actor,error:error instanceof Error?error.message:'삭제 실패',busy:false});return false;}finally{lock.current=false;setOperation(old=>({...old,busy:false}));}}if(!await confirmSearchAction('이 수색이력을 삭제할까요? 원본 계획과 GPS 항적은 보존합니다.','수색이력 삭제'))return false;return run(async actor=>{if(!canEdit(view))throw Error('작성자 또는 관리자만 삭제할 수 있습니다.');if(view.shared)await cloud(actor,view,view.area,'delete');if(identity.current!==actor)throw new PerformedSearchAccessError();if(view.local&&view.authorUid===actor)await searchPlanRepository.removePerformed(view.local.id,view.local.revision,actor);});};
  const begin=async(source?:{planId:string;sessionId:string|null},basis:PerformedAreaView|null=null)=>{
   const actor=uid,token=++generation.current;if(!actor||basis&&!canEdit(basis)){setOperation({uid,error:'작성자 또는 관리자 계정을 확인하세요.',busy:false});return;}
   let bounds=basis?.area.bounds??null,date=basis?.area.date??performedDate(),vessel:PerformedAreaData['vessel']=basis?.area.vessel??'',sourcePlanId=basis?.local?.sourcePlanId??source?.planId??null,sourceSessionId=basis?.local?.sourceSessionId??source?.sessionId??null;
@@ -64,6 +66,6 @@ export function usePerformedSearch(enabled:boolean){
  };
  const pick=(point:SearchCoordinate)=>setEditor(old=>{if(!isSearchCoordinate(point)||!old||old.uid!==identity.current||old.bounds)return old;if(!old.anchor)return{...old,anchor:point};const bounds=boundsBetween(old.anchor,point);return bounds?{...old,bounds,anchor:null}:old;});
  const toggleGps=(key:string,paths:SearchCoordinate[][],on:boolean)=>setTracks(old=>({uid,items:[...(old.uid===uid?old.items:[]).filter(t=>t.id!==key),...(on?[{id:key,paths}]:[])]}));
- return{uid,isAdmin,canEdit,local,views,localError,localLoaded,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,refreshLocal,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?tracks.items:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
+ return{uid,isAdmin,canEdit,local,views,localError,localLoaded,unreadable,shared,editor:editor?.uid===uid?editor:null,setEditor,begin,pick,commit,save,publish,remove,toggleGps,refreshLocal,manageShares:()=>{setManagement(true);if(management)store.refresh();},stopManagement:()=>setManagement(false),tracks:enabled&&tracks.uid===uid?visibleTracks:EMPTY_TRACKS,busy:operation.uid===uid&&operation.busy,error:operation.uid===uid?operation.error:'',refresh:()=>{void refreshLocal();store.refresh();}};
 }
 export type PerformedSearch=ReturnType<typeof usePerformedSearch>;

@@ -27,3 +27,5 @@ export function useDisplayedPlans(ids:readonly string[]){
  const store=useContext(SearchHistoryVisibilityContext),state=useSyncExternalStore(store?.subscribe??subscribeEmpty,store?.getSnapshot??empty);
  return ids.filter(id=>!(state?.groups.get(planDisplayKey(id))??[planDisplayKey(id)]).every(key=>state?.hidden.has(key)));
 }
+
+export function useCheckedHistoryItems<T extends {displayKey:string;aggregate?:boolean}>(items:readonly T[]){const store=useContext(SearchHistoryVisibilityContext),state=useSyncExternalStore(store?.subscribe??subscribeEmpty,store?.getSnapshot??empty);return state?items.filter(item=>(item.aggregate?state.groups.get(item.displayKey)??[item.displayKey]:[item.displayKey]).every(key=>!state.hidden.has(key))):[];}

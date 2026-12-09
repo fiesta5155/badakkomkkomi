@@ -6,7 +6,7 @@ export const SEARCH_HISTORY_LAYER_ID='local_search_history';
 export type SearchHistoryVessel=''|'101'|'103';
 export type SearchHistoryFilter='all'|'101'|'103'|'unspecified';
 export interface SearchHistorySession {id:string;planId:string;planRevision:number;vessel:SearchHistoryVessel;startedAt:number;endedAt:number|null;status:SearchGpsSession['status'];validPoints:number;area?:SearchPlan}
-export interface SearchHistoryEntry {id:string;name:string;revision:number;totalDistanceNm:number;createdAt:string;updatedAt:string;area:SearchPlan;sessions:SearchHistorySession[];unreadableSessions?:number}
+export interface SearchHistoryEntry {id:string;name:string;revision:number;totalDistanceNm:number;createdAt:string;updatedAt:string;area:SearchPlan;sessions:SearchHistorySession[];unreadableSessions?:number;archivedPlan?:boolean}
 export interface SearchHistoryItem {entry:SearchHistoryEntry;date:number;vessel:SearchHistoryVessel;label:string;planOnly:boolean;storage?:'local'|'shared';sharedIds?:readonly string[]}
 export const EMPTY_SEARCH_HISTORY:readonly SearchHistoryItem[]=[];
 export interface SearchHistoryGeometryItem {id:string;vertices:readonly SearchCoordinate[];center:SearchCoordinate;label:string;planOnly:boolean}

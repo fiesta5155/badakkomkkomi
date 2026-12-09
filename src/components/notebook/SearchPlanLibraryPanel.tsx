@@ -1,5 +1,7 @@
+import type {LocalDeleteTarget} from '../../services/searchLocalDeletion';
+import type {SearchGpsSession} from '../../services/searchGpsModel';
 import {FirebaseAuthContext} from '../../hooks/useFirebaseAuth';
-import {HistoryDisplayCheckbox,HistoryDisplayAllCheckbox,HistoryDisplayError,useHistoryDisplayList} from './SearchHistoryVisibility';
+import {HistoryDisplayCheckbox,HistoryDisplayAllCheckbox,HistoryDisplayError,useHistoryDisplayList,useCheckedHistoryItems} from './SearchHistoryVisibility';
 import {planDisplayKey,sessionDisplayKey} from '../../services/searchHistoryVisibility';
 import type {SharedSearchHistory} from '../../services/sharedSearchHistoryModel';
 import {SharedSearchHistoryManager} from './SharedSearchHistoryManager';
@@ -17,7 +19,7 @@ type LibraryTabs={tab:'local'|'shared';kind:'plan'|'record'};
 const tabKey=(uid:string|null)=>'bada_search_library_tabs_v1:'+encodeURIComponent(uid??'guest');
 function readTabs(uid:string|null):LibraryTabs{try{const value=JSON.parse(localStorage.getItem(tabKey(uid))??'null');return{tab:value?.tab==='shared'?'shared':'local',kind:value?.kind==='record'?'record':'plan'};}catch{return{tab:'local',kind:'plan'};}}
 const button='min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-xs font-bold text-[#003360] disabled:opacity-40';
-export interface SearchLibraryPresentation {tab:'local'|'shared';kind:'plan'|'record';refreshKey:number;plans:readonly SearchPlanSummary[];sharedLegacyCount:number|null;actionHost:HTMLDivElement|null;onCount:(count:number)=>void;disabled:boolean}
+export interface SearchLibraryPresentation {tab:'local'|'shared';kind:'plan'|'record';refreshKey:number;plans:readonly SearchPlanSummary[];sharedLegacyCount:number|null;actionHost:HTMLDivElement|null;onCount:(count:number)=>void;disabled:boolean;onLocalTargets?:(targets:(LocalDeleteTarget&{displayKey:string})[])=>void}
 export function SearchPlanLibraryActions({controller,library}:{controller:SearchAreaController;library:SearchPlanLibrary}){
   const track=useSyncExternalStore(controller.subscribeTrack,controller.getTrack);
   const ready=track.status==='ready'&&track.plan.confirmed&&!controller.getSnapshot().editing;
@@ -32,6 +34,10 @@ export function SearchPlanLibraryPanel({onExport,onRefreshHistory,library,gps,hi
   const [tabs,setTabs]=useState(()=>readTabs(uid)),{tab,kind}=tabs;
   useEffect(()=>setTabs(readTabs(uid)),[uid]);
   const rememberTabs=(next:LibraryTabs)=>{setTabs(next);try{localStorage.setItem(tabKey(uid),JSON.stringify(next));}catch{}};
+  const [localAreaTargets,setLocalAreaTargets]=useState<(LocalDeleteTarget&{displayKey:string})[]>([]);
+  const onLocalTargets=useCallback((rows:(LocalDeleteTarget&{displayKey:string})[])=>setLocalAreaTargets(old=>JSON.stringify(old)===JSON.stringify(rows)?old:rows),[]);
+  const recordGps=library.localGps??[];
+  const deleteTargets=useCheckedHistoryItems(tab==='local'?(kind==='plan'?library.entries.map(row=>({kind:'plan' as const,id:row.id,revision:row.revision,displayKey:planDisplayKey(row.id),aggregate:true})):[...recordGps.filter(row=>row.status==='completed').map(row=>({kind:'gps' as const,id:row.id,revision:row.revision,displayKey:sessionDisplayKey(row.id)})),...localAreaTargets]):[]);
   const [refreshKey,setRefreshKey]=useState(0),[refreshError,setRefreshError]=useState('');
   const [sharedLegacyCount,setSharedLegacyCount]=useState<number|null>(null);
   const [actionHost,setActionHost]=useState<HTMLDivElement|null>(null),[performedCounts,setPerformedCounts]=useState<{local:number;shared:number}>({local:0,shared:0});
@@ -62,6 +68,7 @@ export function SearchPlanLibraryPanel({onExport,onRefreshHistory,library,gps,hi
   useEffect(()=>{if(open&&!library.busy)root.current?.querySelector<HTMLElement>('input[type="text"],button')?.focus();},[library.view,library.busy,open]);
   const form=library.view==='save'||library.view==='rename';
   const records=library.view==='records'&&!library.showGpsView;
+  useHistoryDisplayList(recordGps.filter(row=>row.status==='completed').map(row=>sessionDisplayKey(row.id)),open&&library.view==='records'&&tab==='local'&&kind==='record');
   useHistoryDisplayList(library.entries.map(row=>planDisplayKey(row.id)),open&&records&&tab==='local'&&kind==='plan',true);
   useEffect(()=>{if(!open||!library.managementTarget)return;const target=library.managementTarget,gps=library.showGpsView&&target.sessionId,selector=gps?'[data-gps-session-id]':'[data-search-record-id]',node=[...(root.current?.querySelectorAll<HTMLElement>(selector)??[])].find(n=>gps?n.dataset.gpsSessionId===target.sessionId:n.dataset.searchRecordId===target.planId);node?.scrollIntoView({block:'nearest'});},[open,tab,library.managementTarget,library.showGpsView,library.gpsSessions]);
   // Hide presentation without destroying sharing requests, operation IDs or
@@ -72,7 +79,7 @@ export function SearchPlanLibraryPanel({onExport,onRefreshHistory,library,gps,hi
       {library.view==='records'&&<div className="flex shrink-0 items-center gap-1.5 px-3 pb-1"><div role="tablist" aria-label="기록 위치" onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'local':event.key==='End'?'shared':tab==='local'?'shared':'local';changeTab(next);document.getElementById(title+'-'+next)?.focus();}} className="flex min-w-0 flex-1 rounded-xl bg-slate-100 p-1">{(['local','shared'] as const).map(value=><button key={value} type="button" role="tab" id={title+'-'+value} aria-selected={tab===value} aria-controls={title+'-records'} tabIndex={tab===value?0:-1} className={'min-h-9 min-w-0 flex-1 rounded-lg border px-2 text-xs font-bold '+(tab===value?'border-sky-300 bg-sky-100 text-[var(--knps-blue-primary)]':'border-transparent text-slate-500')} onClick={()=>changeTab(value)}>{value==='local'?'이 기기':'공용 기록'}</button>)}</div><button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sky-50" aria-label="기록 새로고침" title="새로고침" disabled={library.busy||library.loading} onClick={()=>{historyRefresh.current?.();setRefreshKey(key=>key+1);if(tab==='local')refreshLocal();}}><RefreshCw size={17}/></button></div>}
       {library.view==='records'&&<div role="tablist" aria-label="기록 유형" className="flex shrink-0 border-b border-slate-100 px-3" onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'plan':event.key==='End'?'record':kind==='plan'?'record':'plan';rememberTabs({tab,kind:next});if(library.showGpsView)library.backToPlans();document.getElementById(title+'-'+next)?.focus();}}>{(['plan','record'] as const).map(value=><button key={value} id={title+'-'+value} role="tab" type="button" aria-selected={kind===value} aria-controls={title+'-records'} tabIndex={kind===value?0:-1} onClick={()=>{rememberTabs({tab,kind:value});if(library.showGpsView)library.backToPlans();}} className={'min-h-9 flex-1 border-b-2 px-2 text-xs font-bold '+(kind===value?'border-[#1674B8] text-[#003360]':'border-transparent text-slate-500')}>{value==='plan'?'수색계획':'수색기록'}</button>)}</div>}
       <HistoryDisplayError/>
-      {records&&<div className="flex shrink-0 items-center justify-between gap-1 px-3 text-[11px]" data-history-toolbar><div className="flex items-center"><HistoryDisplayAllCheckbox/><span className="shrink-0 tabular-nums" role="status">{kind==='record'?performedCounts[tab]+'건':tab==='local'?library.entries.length+'건':sharedLegacyCount===null?'—':sharedLegacyCount+'건'}</span></div><div ref={setActionHost} className="flex min-w-0"/></div>}
+      {records&&<div className="flex shrink-0 items-center justify-between gap-1 px-3 text-[11px]" data-history-toolbar><div className="flex items-center"><HistoryDisplayAllCheckbox/><span className="shrink-0 tabular-nums" role="status">{kind==='record'?(performedCounts[tab]+(tab==='local'?recordGps.length:0))+'건':tab==='local'?library.entries.length+'건':sharedLegacyCount===null?'—':sharedLegacyCount+'건'}</span></div><div className="flex min-w-0 items-center gap-1">{tab==='local'&&<button type="button" className="min-h-11 shrink-0 whitespace-nowrap px-1 text-xs text-rose-700 disabled:opacity-40" disabled={!deleteTargets.length||library.busy||library.loading} onClick={()=>void library.removeLocal(deleteTargets)}>삭제 {deleteTargets.length}건</button>}<div ref={setActionHost} className="flex min-w-0"/></div></div>}
       <div id={title+'-records'} role={library.view==='records'?'tabpanel':undefined} aria-labelledby={library.view==='records'?title+'-'+kind:undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
         {library.error&&<p role="alert" className="mb-2 text-xs text-rose-700">{library.error}</p>}
         {library.view==='record-start'?<section aria-label="기록 전 계획 저장" className="space-y-1.5 text-xs">
@@ -90,7 +97,8 @@ export function SearchPlanLibraryPanel({onExport,onRefreshHistory,library,gps,hi
         </form>:null}
         <div hidden={!library.showGpsView||library.view!=='records'||tab!=='local'||kind!=='plan'}>{library.gpsPlan&&<GpsSessionList active={open&&library.showGpsView&&tab==='local'&&kind==='plan'} key={library.gpsPlan.id} library={library} gps={gps} onPerformedRecord={onPerformedRecord}/>}</div>
         <div hidden={!records}>
-          <fieldset hidden={kind!=='record'} disabled={library.busy}>{performedManager?.(library.close,open&&records&&kind==='record',{tab,kind,refreshKey,plans:library.entries,sharedLegacyCount,actionHost,onCount:onPerformedCount,disabled:library.busy})}</fieldset>
+          <div hidden={tab!=='local'||kind!=='record'}><LocalGpsRecords rows={recordGps} library={library} onPerformedRecord={onPerformedRecord} onExport={onExport}/></div>
+          <fieldset hidden={kind!=='record'} disabled={library.busy}>{performedManager?.(library.close,open&&records&&kind==='record',{tab,kind,refreshKey,plans:library.entries,sharedLegacyCount,actionHost,onCount:onPerformedCount,disabled:library.busy,onLocalTargets})}</fieldset>
           <div hidden={tab!=='local'||kind!=='plan'}>
           {library.managementNotice&&<p role="status" className="mb-2 break-words">{library.managementNotice}</p>}
           {refreshError&&<p role="alert" className="text-xs text-rose-700">{refreshError}</p>}
@@ -128,3 +136,5 @@ function GpsSessionList({library,gps,onPerformedRecord,active}:{active:boolean;l
   {!!selected.size&&<button type="button" className={recordAction+' mt-3'} disabled={library.busy} onClick={()=>void library.exportGps([...selected])}>선택 회차 반출</button>}
  </section>;
 }
+
+function LocalGpsRecords({rows,library,onExport,onPerformedRecord}:{rows:SearchGpsSession[];library:SearchPlanLibrary;onExport?:(key?:string)=>void;onPerformedRecord?:(source:{planId:string;sessionId:string|null})=>void}){return <ul className="space-y-1.5 pb-1.5">{rows.map(row=>{const plan=library.gpsMetadata?.[row.planId],ordinal=rows.filter(item=>item.planId===row.planId).slice().sort((a,b)=>a.startedAt-b.startedAt).findIndex(item=>item.id===row.id)+1,name=(plan?.name??'GPS')+' · '+ordinal+'차 수색'+(row.vessel?' · '+row.vessel+'호':'');return <li key={row.id} data-local-gps-id={row.id}><SearchRecordCard kind="performed" title={name} date={recordTime(row.startedAt)} method={plan?recordMethod(plan.plan.method):'GPS 기록'} distance={recordDistance(row.distanceNm)} mapVisibility={row.status==='completed'?<HistoryDisplayCheckbox id={sessionDisplayKey(row.id)} name={name}/>:undefined}><div className="grid grid-cols-[repeat(2,minmax(0,1fr))_44px] gap-1.5"><button className={recordAction} disabled={library.busy||row.status!=='completed'} onClick={()=>void library.viewGps(row)}>지도에서 보기</button><button className={recordAction} disabled={library.busy} onClick={()=>onExport?onExport('gps:'+row.id):void library.exportGps([row.id])}>반출</button><div className="col-start-3 row-start-1"><SearchRecordMore>{onPerformedRecord&&<button className={recordAction} disabled={row.status!=='completed'} onClick={()=>{library.close();onPerformedRecord({planId:row.planId,sessionId:row.id});}}>수색범위 기록</button>}<button className={recordAction+' text-rose-700'} disabled={library.busy||row.status!=='completed'} onClick={()=>void library.removeGps(row)}>삭제</button></SearchRecordMore></div></div></SearchRecordCard></li>;})}</ul>;}
