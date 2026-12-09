@@ -1,3 +1,4 @@
+import {bindKakaoVts} from './kakaoVtsLayer';
 import {ROUTE_LINE_STYLE,createRouteLegLabelLayout,type RouteLegLabelElement} from '../../services/routeLegLabelService';
 import {SavedSearchFocus} from './SavedSearchFocus';
 import type {SavedSearchMapFocus} from '../../services/searchMapFocus';
@@ -808,7 +809,7 @@ export function KakaoMapCanvas({
   const parsedSpatialPrimitivesById = useMemo(() => {
     const mapById: Record<string, ParsedKakaoLayerPrimitives> = {};
     for (const layer of layers) {
-      if (!layer.visible || layer.id === 'docking' || layer.isSystemLayer) continue;
+      if (!layer.visible || layer.id === 'docking' || layer.isSystemLayer || layer.id==='vts') continue;
       const rawGeoJson = geoJsonLayersData[layer.id];
       if (!rawGeoJson) continue;
       const labelField = layer.style?.labelField || 'name';
@@ -823,6 +824,8 @@ export function KakaoMapCanvas({
     }
     return mapById;
   }, [kakaoMaps, layers, geoJsonLayersData]);
+
+  useEffect(()=>{const map=mapRef.current,container=containerRef.current,layer=layers.find(l=>l.id==='vts');const data=geoJsonLayersData.vts;if(!map||!container||!layer?.visible||!data||activeMainTab!=='notebook')return;return bindKakaoVts(map,kakaoMaps,container,{...layer,style:{...layer.style!,zIndex:(layer.style?.zIndex??15)+layers.indexOf(layer)}},data);},[kakaoMaps,layers,geoJsonLayersData,activeMainTab]);
 
   // 5. QGIS 공간정보 전 도형(Polygon, LineString, Point) 및 라벨 렌더링 & 클릭 브릿징
   useEffect(() => {
@@ -863,7 +866,7 @@ export function KakaoMapCanvas({
       const fillOpacity = isNavMode ? baseFillOpacity * 0.45 : baseFillOpacity;
       const pointRadius = layer.style?.pointRadius ?? 7;
       const showLabels = layer.style?.showLabels !== false && !isNavMode;
-      const zIndex = layer.style?.zIndex ?? 15;
+      const zIndex = (layer.style?.zIndex ?? 15)+(activeMainTab==='notebook'&&layers.some(l=>l.id==='vts'&&l.visible)?layers.indexOf(layer):0);
 
       for (const polyItem of primitives.polygons) {
         const polygon = new kakaoMaps.Polygon({

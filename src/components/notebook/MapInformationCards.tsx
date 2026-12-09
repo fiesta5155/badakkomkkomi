@@ -55,6 +55,7 @@ export function MapInformationCards(props: Props) {
       checked: props.layers.find(layer => layer.id === 'protected_area')?.visible ?? false,
       toggle: () => props.onToggleLayer('protected_area'), disabled: !props.layers.some(layer => layer.id === 'protected_area'),
     },
+    vts: {name:'VTS 관제구역',count:'40구역',checked:props.layers.find(l=>l.id==='vts')?.visible??false,toggle:()=>props.onToggleLayer('vts'),disabled:!props.layers.some(l=>l.id==='vts')},
     search_history: {name:'수색기록',count:props.historyCount===undefined?'—':props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
     hazard: { name: '항행경보', count: props.hazardCount+'건', checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
     port_names: { name: '항·포구 명칭', count: `${props.portNamesCount ?? 0}곳`, checked: props.portNamesVisible ?? false, toggle: () => props.onTogglePortNames?.(), disabled: !props.onTogglePortNames },

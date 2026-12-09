@@ -336,6 +336,7 @@ export function resolveLayerProvenance(layer: {
       isBuiltInSchematic: false,
     };
   }
+  if (layer.id === 'vts') return {badgeLabel:'국립해양조사원 · 전국 VTS',sourceDetail:'국립해양조사원 선박안전교통관제구역_20260224 (전국 40구역, EPSG:5179 → WGS84). 공공누리 제1유형(출처표시). https://www.data.go.kr/data/15113698/fileData.do · 공식 해도·관제 안내를 대체하지 않는 참고자료',isBuiltInSchematic:false};
   if (layer.id === 'protected_area') {
     return {
       badgeLabel: '국립공원공단 QGIS 정본 내장본 (20개소)',

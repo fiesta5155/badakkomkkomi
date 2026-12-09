@@ -1,4 +1,4 @@
-export const DEFAULT_MAP_INFORMATION_ORDER = ['docking', 'protected_area', 'hazard', 'port_names', 'permits', 'porpoise', 'search_history'] as const;
+export const DEFAULT_MAP_INFORMATION_ORDER = ['docking', 'protected_area', 'hazard', 'port_names', 'permits', 'porpoise', 'search_history', 'vts'] as const;
 export type MapInformationId = typeof DEFAULT_MAP_INFORMATION_ORDER[number];
 // UI preference only: never part of operational layers, GeoJSON or release snapshots.
 export const MAP_INFORMATION_ORDER_KEY = 'bada_map_information_ui_order_v1';

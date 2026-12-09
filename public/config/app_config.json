@@ -6,7 +6,10 @@
   },
   "default_region": {
     "name": "경상남도 통영·거제 해역",
-    "center": [34.8195, 128.552],
+    "center": [
+      34.8195,
+      128.552
+    ],
     "zoom": 11
   },
   "route_defaults": {
@@ -30,7 +33,9 @@
       "color": "#38bdf8",
       "description": "현장 확인을 완료한 운영 접안정보 (현재 0건)",
       "isSystemLayer": true,
-      "geometryTypes": ["Point"],
+      "geometryTypes": [
+        "Point"
+      ],
       "featureCount": 0
     },
     {
@@ -40,7 +45,9 @@
       "color": "#10b981",
       "url": "/data/layers/national_park.geojson",
       "description": "국립공원 관할 공원구역 경계선 (QGIS 원본 연동 슬롯)",
-      "geometryTypes": ["Polygon"],
+      "geometryTypes": [
+        "Polygon"
+      ],
       "featureCount": 0
     },
     {
@@ -50,8 +57,36 @@
       "color": "#a855f7",
       "url": "/data/layers/protected_area.geojson",
       "description": "한려해상국립공원 특별보호구역 20개소 (한동 9·한려 11 · QGIS 원본 정합)",
-      "geometryTypes": ["Polygon", "MultiPolygon"],
+      "geometryTypes": [
+        "Polygon",
+        "MultiPolygon"
+      ],
       "featureCount": 20
+    },
+    {
+      "id": "vts",
+      "name": "VTS 관제구역",
+      "visible": false,
+      "color": "#83D5E3",
+      "url": "/data/vts/vts.full.geojson",
+      "description": "국립해양조사원 선박안전교통관제구역 · 2026-02-24 · 전국 40구역 · 공공누리 제1유형(출처표시) · 공식 해도·관제 안내를 대체하지 않는 참고자료",
+      "featureCount": 40,
+      "geometryTypes": [
+        "Polygon",
+        "MultiPolygon"
+      ],
+      "style": {
+        "strokeColor": "#83D5E3",
+        "strokeWidth": 1.5,
+        "strokeOpacity": 1,
+        "strokeDash": "solid",
+        "fillColor": "#83D5E3",
+        "fillOpacity": 0.06,
+        "pointRadius": 7,
+        "labelField": "callName",
+        "showLabels": true,
+        "zIndex": 15
+      }
     }
   ]
 }

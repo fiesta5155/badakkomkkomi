@@ -1,3 +1,5 @@
+import {VTS_LAYER_ID,withVtsLayer} from '../config/vtsLayer';
+import {loadVtsData} from '../services/vtsData';
 import { useState, useEffect, useCallback } from 'react';
 import type { AppConfig, MapLayerConfig } from '../types/config';
 import {
@@ -73,7 +75,7 @@ const DEFAULT_CONFIG: AppConfig = {
     wind_threshold_knot: { good: 14, moderate: 20 },
     wave_threshold_meter: { good: 1.0, moderate: 1.8 },
   },
-  layers: DEFAULT_LAYERS,
+  layers: withVtsLayer(DEFAULT_LAYERS),
 };
 
 function enrichLayerWithDefaults(layer: MapLayerConfig): MapLayerConfig {
@@ -97,8 +99,8 @@ export function useAppConfig() {
   }));
   const [layers, setLayers] = useState<MapLayerConfig[]>(() =>
     syncBootMeta?.layers
-      ? syncBootMeta.layers.map(enrichLayerWithDefaults)
-      : DEFAULT_CONFIG.layers.map(enrichLayerWithDefaults),
+      ? withVtsLayer(syncBootMeta.layers).map(enrichLayerWithDefaults)
+      : withVtsLayer(DEFAULT_CONFIG.layers).map(enrichLayerWithDefaults),
   );
   const [geoJsonLayersData, setGeoJsonLayersData] = useState<
     Record<string, SpatialFeatureCollection>
@@ -136,6 +138,7 @@ export function useAppConfig() {
       await Promise.all(
         targetLayers.map(async (layer) => {
           if (layer.id === 'docking' || layer.isSystemLayer) return;
+          if(layer.id===VTS_LAYER_ID&&!layer.visible)return;
 
           const hasCustomUserUpload =
             Boolean(layer.sourceMeta?.originalFileName) && Boolean(mergedMap[layer.id]);
@@ -230,6 +233,7 @@ export function useAppConfig() {
       };
 
       if (!isMounted) return;
+      staticConfig={...staticConfig,layers:withVtsLayer(staticConfig.layers)};
       setConfig(staticConfig);
 
       // 기기 내 영속 저장소(IndexedDB/localStorage)에 저장된 운영 상태 확인
@@ -238,7 +242,7 @@ export function useAppConfig() {
       if (!isMounted) return;
       setSnapshots(snapList);
 
-      const activeLayers = (
+      const activeLayers = withVtsLayer(
         savedOpState?.layers && savedOpState.layers.length > 0
           ? savedOpState.layers
           : staticConfig.layers || DEFAULT_LAYERS
@@ -277,6 +281,7 @@ export function useAppConfig() {
         l.id === layerId ? { ...l, visible: !l.visible } : l,
       );
       setLayers(next);
+      if(layerId===VTS_LAYER_ID&&next.find(l=>l.id===layerId)?.visible&&!geoJsonLayersData[layerId]){void loadVtsData('full').then(data=>{setGeoJsonLayersData(old=>({...old,[VTS_LAYER_ID]:data}));setLayerLoadErrorIds(old=>old.filter(id=>id!==VTS_LAYER_ID));}).catch(()=>setLayerLoadErrorIds(old=>[...new Set([...old,VTS_LAYER_ID])]));}
       void saveOperationalLayerState({
         layers: next,
         geoJsonById: geoJsonLayersData,
@@ -319,6 +324,7 @@ export function useAppConfig() {
         }
       }
 
+      if(enrichedLayers.some(l=>l.id===VTS_LAYER_ID&&l.visible)&&!cleanGeoJsonById[VTS_LAYER_ID])cleanGeoJsonById[VTS_LAYER_ID]=await loadVtsData('full');
       // 1. 런타임 상태 즉시 반영 (지도 0ms 갱신)
 
 

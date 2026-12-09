@@ -1,3 +1,4 @@
+import {VtsLayerOverlay} from './VtsLayerOverlay';
 import {ROUTE_LINE_STYLE,createRouteLegLabelLayout} from '../../services/routeLegLabelService';
 import {SavedSearchFocus} from './SavedSearchFocus';
 import type {SavedSearchMapFocus} from '../../services/searchMapFocus';
@@ -626,11 +627,13 @@ export function LegacyLeafletCanvas({
       <PermitBoundsEffect target={activeMainTab === 'notebook' ? permitFocus : null} />
       <PermitBoundsEffect target={activeMainTab === 'notebook' ? warningFocus : null} />
       {/* 1. QGIS 공간정보 레이어 (Polygon, LineString, Point 및 동적 스타일/라벨) */}
-      {layers.map((layer) => {
+      {layers.map((layer,index) => {
         const fc = geoJsonLayersData[layer.id];
         if (!layer.visible || layer.id === 'docking' || layer.isSystemLayer || !fc) {
           return null;
         }
+        if(layer.id==='vts')return activeMainTab==='notebook'?<VtsLayerOverlay key={layer.id} layer={layer} order={index} data={fc}/>:null;
+        const ordered=activeMainTab==='notebook'&&layers.some(l=>l.id==='vts'&&l.visible);
         const isNavMode = activeMainTab === 'navigation';
         const strokeColor = layer.style?.strokeColor || layer.color || '#10b981';
         const strokeWidth =
@@ -655,7 +658,7 @@ export function LegacyLeafletCanvas({
         const showLabels = layer.style?.showLabels !== false && !isNavMode;
         const versionKey = `${activeMainTab}:${layer.id}:${layer.color}:${strokeColor}:${strokeWidth}:${strokeDash}:${fillColor}:${fillOpacity}:${pointRadius}:${labelField}:${showLabels}:${fc?.features?.length ?? 0}:${layer.sourceMeta?.dataSha256 ?? ''}`;
 
-        return (
+        const rendered=(
           <GeoJSON
             key={(layer.id === 'hazard' ? `${versionKey}:${JSON.stringify(fc)}:${warningFocus?.id ?? ''}` : layer.id === PERMIT_LAYER_ID || layer.id===SEARCH_HISTORY_LAYER_ID ? `${versionKey}:${JSON.stringify(fc)}` : versionKey) + (mapPicking ? ':coordinate-pick' : '')}
             data={fc}
@@ -706,6 +709,7 @@ export function LegacyLeafletCanvas({
             }}
           />
         );
+        return ordered?<Pane key={layer.id} name={'spatial-order-'+layer.id} style={{zIndex:300+index}}>{rendered}</Pane>:rendered;
       })}
 
       {activeMainTab === 'notebook' && !mapPicking && currentZoom >= ROCK_DOCKING_MIN_ZOOM && !isReportPickMode && !isPorpoiseAddMode && rockPoints.map(point => <RockDockingMarker key={'rock:' + point.id} point={point} onSelect={onSelectRock} />)}

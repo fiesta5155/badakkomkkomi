@@ -1,0 +1,318 @@
+{
+  "archiveSha256": "0efc8e33686f2ce79e63adf8cea4e42ea76d8525b7e57b37a3f0c024715ef183",
+  "archiveBytes": 2147119,
+  "shpBytes": 2905564,
+  "sourceFileName": "해양수산부 국립해양조사원_선박안전교통관제구역_20260224.zip",
+  "crs": "EPSG:5179",
+  "encoding": "EUC-KR",
+  "features": 40,
+  "sourceVertices": 181438,
+  "preciseVertices": 181441,
+  "displayVertices": 54499,
+  "fullBytes": 7132633,
+  "displayBytes": 2187813,
+  "totalBytes": 9320446,
+  "attempts": [
+    {
+      "toleranceM": 10,
+      "maxHausdorffM": 45.34946808629553
+    },
+    {
+      "toleranceM": 5,
+      "maxHausdorffM": 13.745870938611118
+    },
+    {
+      "toleranceM": 2,
+      "maxHausdorffM": 6.155506367908532
+    }
+  ],
+  "selectedToleranceM": 2,
+  "maxHausdorffM": 6.155506367908532,
+  "roundtripErrorM": 2.7152485655831642e-09,
+  "repairs": [
+    {
+      "gid": 6,
+      "reason": "Self-intersection[840867.446495894 1716723.19218401]",
+      "areaDeltaM2": 4.2438507080078125e-05,
+      "method": "GEOS make_valid (no buffering, no dropped parts)"
+    }
+  ],
+  "holes": 54,
+  "parts": 41,
+  "coverageFaces": 123,
+  "fieldMapping": [
+    {
+      "number": 1,
+      "sourceId": "GID",
+      "mappedId": "GID",
+      "meaning": "공간정보아이디",
+      "type": "NUMERIC(10)"
+    },
+    {
+      "number": 2,
+      "sourceId": "OBJ_SN",
+      "mappedId": "OBJ_SN",
+      "meaning": "객체일련번호",
+      "type": "VARCHAR(10)"
+    },
+    {
+      "number": 3,
+      "sourceId": "INST_CD",
+      "mappedId": "INST_CD",
+      "meaning": "기관코드",
+      "type": "VARCHAR(7)"
+    },
+    {
+      "number": 4,
+      "sourceId": "BIZ_ZONE_CD",
+      "mappedId": "BIZ_ZONE_CD",
+      "meaning": "사업구역코드",
+      "type": "VARCHAR(6)"
+    },
+    {
+      "number": 5,
+      "sourceId": "FBCTN_YMD",
+      "mappedId": "FBCTN_YMD",
+      "meaning": "제작일자",
+      "type": "VARCHAR(8)"
+    },
+    {
+      "number": 6,
+      "sourceId": "CLSF_CD",
+      "mappedId": "CLSF_CD",
+      "meaning": "분류코드",
+      "type": "VARCHAR(6)"
+    },
+    {
+      "number": 7,
+      "sourceId": "KORN_NM",
+      "mappedId": "KORN_NM",
+      "meaning": "한글명",
+      "type": "VARCHAR(100)"
+    },
+    {
+      "number": 8,
+      "sourceId": "DFN_CN",
+      "mappedId": "DFN_CN",
+      "meaning": "정의내용",
+      "type": "VARCHAR(4000)"
+    },
+    {
+      "number": 9,
+      "sourceId": "LAW_NM",
+      "mappedId": "LAW_NM",
+      "meaning": "법명",
+      "type": "VARCHAR(200)"
+    },
+    {
+      "number": 10,
+      "sourceId": "DTL_CLAS_NM",
+      "mappedId": "DTL_CLAS_NM",
+      "meaning": "상세조항명",
+      "type": "VARCHAR(200)"
+    },
+    {
+      "number": 11,
+      "sourceId": "RFRNC_DOC",
+      "mappedId": "RFRNC_DOC",
+      "meaning": "참조문서",
+      "type": "VARCHAR(500)"
+    },
+    {
+      "number": 12,
+      "sourceId": "RVSN_YMD",
+      "mappedId": "RVSN_YMD",
+      "meaning": "개정일자",
+      "type": "VARCHAR(8)"
+    },
+    {
+      "number": 13,
+      "sourceId": "ANCMNT_YMD",
+      "mappedId": "ANCMNT_YMD",
+      "meaning": "고시일자",
+      "type": "VARCHAR(8)"
+    },
+    {
+      "number": 14,
+      "sourceId": "REL_DEPT",
+      "mappedId": "REL_DEPT",
+      "meaning": "관계부서",
+      "type": "VARCHAR(100)"
+    },
+    {
+      "number": 15,
+      "sourceId": "REL_DEPT_TELNO",
+      "mappedId": "REL_DEPT_TELNO",
+      "meaning": "관계부서전화번호",
+      "type": "VARCHAR(20)"
+    },
+    {
+      "number": 16,
+      "sourceId": "REL_FILE_NM",
+      "mappedId": "REL_FILE_NM",
+      "meaning": "관계파일명",
+      "type": "VARCHAR(300)"
+    },
+    {
+      "number": 17,
+      "sourceId": "RFRNC_SITE",
+      "mappedId": "RFRNC_SITE",
+      "meaning": "참조사이트",
+      "type": "VARCHAR(500)"
+    },
+    {
+      "number": 18,
+      "sourceId": "CMPTNC_KCGOFC_NM",
+      "mappedId": "CMPTNC_KCGOFC_NM",
+      "meaning": "관할해양경찰서명",
+      "type": "VARCHAR(100)"
+    },
+    {
+      "number": 19,
+      "sourceId": "TRGT_CN",
+      "mappedId": "TRGT_CN",
+      "meaning": "대상내용",
+      "type": "VARCHAR(1000)"
+    },
+    {
+      "number": 20,
+      "sourceId": "EXCL_RGN",
+      "mappedId": "EXCL_RGN",
+      "meaning": "제외지역",
+      "type": "VARCHAR(300)"
+    },
+    {
+      "number": 21,
+      "sourceId": "AG_GEOM",
+      "mappedId": "AG_GEOM",
+      "meaning": "AG_GEOM",
+      "type": "SDO_GEOMETRY"
+    }
+  ],
+  "dbfFields": [
+    [
+      "gid",
+      "N",
+      10,
+      0
+    ],
+    [
+      "obj_sn",
+      "C",
+      10,
+      0
+    ],
+    [
+      "inst_cd",
+      "C",
+      7,
+      0
+    ],
+    [
+      "biz_zone_c",
+      "C",
+      6,
+      0
+    ],
+    [
+      "fbctn_ymd",
+      "C",
+      8,
+      0
+    ],
+    [
+      "clsf_cd",
+      "C",
+      6,
+      0
+    ],
+    [
+      "korn_nm",
+      "C",
+      100,
+      0
+    ],
+    [
+      "dfn_cn",
+      "C",
+      254,
+      0
+    ],
+    [
+      "law_nm",
+      "C",
+      200,
+      0
+    ],
+    [
+      "dtl_clas_n",
+      "C",
+      200,
+      0
+    ],
+    [
+      "rfrnc_doc",
+      "C",
+      254,
+      0
+    ],
+    [
+      "rvsn_ymd",
+      "C",
+      8,
+      0
+    ],
+    [
+      "ancmnt_ymd",
+      "C",
+      8,
+      0
+    ],
+    [
+      "rel_dept",
+      "C",
+      100,
+      0
+    ],
+    [
+      "rel_dept_t",
+      "C",
+      20,
+      0
+    ],
+    [
+      "rel_file_n",
+      "C",
+      254,
+      0
+    ],
+    [
+      "rfrnc_site",
+      "C",
+      254,
+      0
+    ],
+    [
+      "cmptnc_kcg",
+      "C",
+      100,
+      0
+    ],
+    [
+      "trgt_cn",
+      "C",
+      254,
+      0
+    ],
+    [
+      "excl_rgn",
+      "C",
+      254,
+      0
+    ]
+  ],
+  "verifiedFeatures": 39,
+  "unverifiedCalls": [
+    "삼천포 VTS"
+  ]
+}

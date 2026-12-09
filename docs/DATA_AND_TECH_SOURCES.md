@@ -143,3 +143,5 @@ flowchart LR
 ### 운영 자료 구분
 
 현장 확인된 운영 접안정보와 독립 위험정보는 각각 0건이며 `public/data/operational/`의 별도 원장입니다. 보존 자료의 red 등급은 위험정보로 재사용하지 않습니다. 운영 항·포구 명칭은 [공식 154곳 스냅샷](../data/public-port-names.final-candidate.geojson)의 지명 참고 위치를 사용합니다. 통영 57곳과 거제 97곳이며 일치 확인 83곳, 검증 보류 71곳입니다. 원본 사전·변침점과 [기존 명칭 좌표 이력](./PLACE_NAME_COORDINATES.md)은 별도로 보존합니다.
+
+전국 VTS 관제구역: 국립해양조사원 선박안전교통관제구역_20260224, 공공누리 제1유형(출처표시). [공식 자료](https://www.data.go.kr/data/15113698/fileData.do) · [필드 매핑 및 유지관리](VTS_LAYER.md).

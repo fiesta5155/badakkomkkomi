@@ -501,3 +501,5 @@ A→B→C→D는 기존 시계방향 순서를 따른다. 임의 정렬·좌표 
 수색지원 ZIP에는 원본 GeoJSON과 같은 이름의 QML 및 상대경로 QGS 프로젝트를 함께 제공합니다. [searchQgisExport.ts](src/services/searchQgisExport.ts)는 공간정보를 변경하지 않고 QGIS 구역·경로·라벨 스타일만 추가합니다.
 
 [searchLocalDeletion.ts](src/services/searchLocalDeletion.ts)는 로컬 자료 삭제 대상·버전·진행 중 GPS를 검증합니다. 계획만 삭제할 때 기존 meta 저장소에 연결 문맥을 보존하며, 공용 요청과 분리한 단일 트랜잭션으로 확정합니다.
+
+전국 VTS: [vtsLayer.ts](src/services/vtsLayer.ts)는 표시 범위·축척·라벨 충돌을 판단하고, [vtsData.ts](src/services/vtsData.ts)는 활성화 후 정적 자료를 지연 로드하며, [vtsMapRenderer.ts](src/services/vtsMapRenderer.ts)는 두 지도 어댑터의 표시 수명주기를 관리합니다. 변환·출처·검증은 [VTS_LAYER.md](docs/VTS_LAYER.md)에 기록합니다.

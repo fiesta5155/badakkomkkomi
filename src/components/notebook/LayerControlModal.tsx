@@ -1,3 +1,4 @@
+import {loadVtsData} from '../../services/vtsData';
 import {importSpatialFiles,runSpatialJob,downloadLayerArchive} from '../../services/spatialWorkerClient';
 import {SearchRecordMore} from './SearchRecordCard';
 import {confirmSearchAction} from './searchConfirmation';
@@ -217,6 +218,8 @@ export function LayerControlModal({
   const [draftGeoJsonById, setDraftGeoJsonById] = useState<
     Record<string, SpatialFeatureCollection>
   >(() => ({ ...geoJsonLayersData }));
+  useEffect(()=>{if(geoJsonLayersData.vts)setDraftGeoJsonById(old=>old.vts?old:{...old,vts:geoJsonLayersData.vts});},[geoJsonLayersData.vts]);
+  const ensureVtsDraft=async()=>{try{const data=await loadVtsData('full');setDraftGeoJsonById(old=>old.vts?old:{...old,vts:data});return data;}catch(error){setParseErrors([error instanceof Error?error.message:'VTS 자료 조회 실패']);return null;}};
   const [pendingNotes, setPendingNotes] = useState<string[]>([]);
 
   // 스타일/속성 편집 대상 레이어 ID
@@ -302,7 +305,7 @@ export function LayerControlModal({
       setDraftLayers((prev) =>
         prev.map((l) => (l.id === layerId ? { ...l, visible: !l.visible } : l)),
       );
-      if (layerId === 'docking' || layerId === 'protected_area') onToggleLayer(layerId);
+      if (layerId === 'docking' || layerId === 'protected_area' || layerId==='vts') onToggleLayer(layerId);
       recordChangeNote(`레이어 표시 전환 (${layerId})`);
     },
     [recordChangeNote, onToggleLayer],
@@ -364,7 +367,7 @@ export function LayerControlModal({
   const handleDeleteLayer = useCallback(
     async (asyncLayer: MapLayerConfig) => {
       const layer=asyncLayer;
-      if (layer.id === 'docking' || layer.isSystemLayer||['national_park','protected_area'].includes(layer.id)) return;
+      if (layer.id === 'docking' || layer.isSystemLayer||['national_park','protected_area','vts'].includes(layer.id)) return;
       if(!await confirmSearchAction('이 기기의 레이어를 삭제할까요?','레이어 삭제'))return;
       setDraftLayers((prev) => prev.filter((l) => l.id !== layer.id));
       setDraftGeoJsonById((prev) => {
@@ -377,7 +380,7 @@ export function LayerControlModal({
     [recordChangeNote],
   );
 
-  const exportLayers=async(selected:MapLayerConfig[])=>{if(isExporting||isParsingFiles)return;const controller=new AbortController();processing.current=controller;setIsExporting(true);setParseErrors([]);try{const bytes=await runSpatialJob<Uint8Array>({kind:'export',layers:selected,data:Object.fromEntries(selected.map(layer=>[layer.id,draftGeoJsonById[layer.id]]))},{signal:controller.signal});if(!controller.signal.aborted)downloadLayerArchive(bytes);}catch(error){if(!controller.signal.aborted)setParseErrors([error instanceof Error?error.message:'반출 실패']);}finally{if(processing.current===controller){setIsExporting(false);processing.current=null;}}};
+  const exportLayers=async(selected:MapLayerConfig[])=>{if(isExporting||isParsingFiles)return;const controller=new AbortController();processing.current=controller;setIsExporting(true);setParseErrors([]);try{const vts=selected.some(l=>l.id==='vts')&&!draftGeoJsonById.vts?await ensureVtsDraft():draftGeoJsonById.vts;if(selected.some(l=>l.id==='vts')&&!vts)throw Error('VTS 자료를 불러오지 못했습니다.');const bytes=await runSpatialJob<Uint8Array>({kind:'export',layers:selected,data:Object.fromEntries(selected.map(layer=>[layer.id,layer.id==='vts'?vts!:draftGeoJsonById[layer.id]]))},{signal:controller.signal});if(!controller.signal.aborted)downloadLayerArchive(bytes);}catch(error){if(!controller.signal.aborted)setParseErrors([error instanceof Error?error.message:'반출 실패']);}finally{if(processing.current===controller){setIsExporting(false);processing.current=null;}}};
   const handleExportLayerGeoJson=(layer:MapLayerConfig)=>void exportLayers([layer]);
   const markLocalDataEdited=useCallback((id:string)=>setDraftLayers(old=>old.map(layer=>layer.id===id?{...layer,localDataOverride:true}:layer)),[]);
   const handleFlyToLayerBounds = useCallback(
@@ -731,7 +734,7 @@ export function LayerControlModal({
       // 만약 파일 등록 탭에서 아직 목록에 편입하지 않은 선택된 후보가 있다면 함께 즉시 편입하여 운영 반영!
       const mergedLayers=draftLayers,mergedGeoJson=draftGeoJsonById,addedDescriptions:string[]=[];
 
-      for(const layer of mergedLayers){if(!['national_park','protected_area','docking'].includes(layer.id)&&mergedGeoJson[layer.id]?.features.length)await runSpatialJob({kind:'display',data:mergedGeoJson[layer.id]});}
+      for(const layer of mergedLayers){if(!['national_park','protected_area','docking','vts'].includes(layer.id)&&mergedGeoJson[layer.id]?.features.length)await runSpatialJob({kind:'display',data:mergedGeoJson[layer.id]});}
       const allNotes = [...pendingNotes, ...addedDescriptions];
       const summaryText =
         allNotes.length > 0
@@ -879,8 +882,8 @@ export function LayerControlModal({
 
                 return (
                   <div key={layer.id} data-layer-id={layer.id} className="rounded-xl border border-slate-200 bg-white p-2">
-                    <div className="flex min-w-0 items-center gap-2"><input type="checkbox" aria-label={layer.name+' 표시 전환'} checked={layer.visible} onChange={()=>handleToggleDraftLayer(layer.id)} className="h-4 w-4 shrink-0 accent-[#00846c]"/><span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:layer.color}}/><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{layer.name}</strong><span className="text-[11px] text-slate-500">{geomTypesLabel} · {featureCount}건</span></div><SearchRecordMore label="레이어 작업" variant="layer"><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(layer.id);}}>이름 변경</button><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{setSelectedFeatureLayerId(layer.id);setActiveTab('features');}}>속성·피처 편집</button><button type="button" className="min-h-11 px-2" disabled={index===0} onClick={()=>handleMoveLayerOrder(index,-1)}>위로</button><button type="button" className="min-h-11 px-2" disabled={index===draftLayers.length-1} onClick={()=>handleMoveLayerOrder(index,1)}>아래로</button><button type="button" className="min-h-11 px-2" disabled={!fc||isExporting} onClick={()=>handleExportLayerGeoJson(layer)}>자료 반출</button><button type="button" className="min-h-11 px-2 text-rose-700" disabled={isSystem||['national_park','protected_area'].includes(layer.id)} onClick={()=>void handleDeleteLayer(layer)}>삭제</button></SearchRecordMore></div>
-                    <div className="mt-1 flex gap-2"><button type="button" disabled={!fc} onClick={()=>layer.id==='protected_area'?onFitProtectedAreas():handleFlyToLayerBounds(layer)} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">지도에서 보기</button><button type="button" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(isStyleOpen?null:layer.id);}} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">스타일·라벨</button></div>
+                    <div className="flex min-w-0 items-center gap-2"><input type="checkbox" aria-label={layer.name+' 표시 전환'} checked={layer.visible} onChange={()=>handleToggleDraftLayer(layer.id)} className="h-4 w-4 shrink-0 accent-[#00846c]"/><span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:layer.color}}/><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{layer.name}</strong><span className="text-[11px] text-slate-500">{geomTypesLabel} · {featureCount}건</span></div><SearchRecordMore label="레이어 작업" variant="layer"><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>이름 변경</button><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{setSelectedFeatureLayerId(layer.id);setActiveTab('features');if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>속성·피처 편집</button><button type="button" className="min-h-11 px-2" disabled={index===0} onClick={()=>handleMoveLayerOrder(index,-1)}>위로</button><button type="button" className="min-h-11 px-2" disabled={index===draftLayers.length-1} onClick={()=>handleMoveLayerOrder(index,1)}>아래로</button><button type="button" className="min-h-11 px-2" disabled={(!fc&&layer.id!=='vts')||isExporting} onClick={()=>handleExportLayerGeoJson(layer)}>자료 반출</button><button type="button" className="min-h-11 px-2 text-rose-700" disabled={isSystem||['national_park','protected_area','vts'].includes(layer.id)} onClick={()=>void handleDeleteLayer(layer)}>삭제</button></SearchRecordMore></div>
+                    <div className="mt-1 flex gap-2"><button type="button" disabled={!fc} onClick={()=>layer.id==='protected_area'?onFitProtectedAreas():handleFlyToLayerBounds(layer)} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">지도에서 보기</button><button type="button" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(isStyleOpen?null:layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">스타일·라벨</button></div>
                     {/* 인라인 스타일·라벨 편집 패널 */}
                     {!isSystem && isStyleOpen && (
                       <div className="mt-3 space-y-2.5 rounded-xl border border-sky-200 bg-[#f0f9ff] p-3 text-xs">
