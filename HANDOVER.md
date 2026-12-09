@@ -299,3 +299,5 @@ Firebase 무료 요금제 및 수동 삭제 정책을 유지한다. Pages 배포
 - 이 배포 결과와 현재 Pages URL을 문서 전용 후속 커밋으로 보존한다. 후속 문서 Push도 기존 워크플로를 그대로 거치며 앱 동작·Firebase 운영 설정을 추가 변경하지 않는다. 이후 최종 실행 상태는 GitHub Actions와 최종 응답에서 확인한다.
 
 전국 VTS 내장 레이어의 원본 비교, 변환, 경량화, 통신정보 대조, 캐시 및 갱신 절차는 [VTS_LAYER.md](docs/VTS_LAYER.md)를 참조합니다.
+
+조타실의 TBM 자료 출처·사용자 항목 구분·저장 및 도메인 이전 절차는 [TBM_SOURCES.md](docs/TBM_SOURCES.md)를 참조합니다.

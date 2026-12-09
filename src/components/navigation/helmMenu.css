@@ -1,0 +1,19 @@
+.helm-work-grid .home-menu-card {
+  min-height: 116px;
+  padding: 10px 6px;
+  gap: 5px;
+  border-width: 1px;
+  border-radius: 1rem;
+  background: var(--card-top);
+  box-shadow: none;
+}
+.helm-work-grid .home-menu-card__icon { width: 28px; height: 28px; }
+.helm-work-grid .home-menu-card__title { min-height: 0; font-size: 16px; }
+.helm-work-grid .home-menu-card__description { min-height: 0; font-size: 11px; }
+.helm-work-grid .home-menu-card:disabled {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--card-border);
+  opacity: .78;
+}
+.helm-work-grid .home-menu-card:disabled .home-menu-card__icon { transform: none; }

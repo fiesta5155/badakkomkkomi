@@ -401,3 +401,5 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 [searchLocalDeletion.ts](../../src/services/searchLocalDeletion.ts)는 로컬 자료 삭제 대상·버전·진행 중 GPS를 검증합니다. 계획만 삭제할 때 기존 meta 저장소에 연결 문맥을 보존하며, 공용 요청과 분리한 단일 트랜잭션으로 확정합니다.
 
 전국 VTS: [vtsLayer.ts](../../src/services/vtsLayer.ts)는 표시 범위·축척·라벨 충돌을 판단하고, [vtsData.ts](../../src/services/vtsData.ts)는 활성화 후 정적 자료를 지연 로드하며, [vtsMapRenderer.ts](../../src/services/vtsMapRenderer.ts)는 두 지도 어댑터의 표시 수명주기를 관리합니다. 변환·출처·검증은 [VTS_LAYER.md](../VTS_LAYER.md)에 기록합니다.
+
+TBM은 [tbmModel.ts](../../src/services/tbmModel.ts), [tbmStorage.ts](../../src/services/tbmStorage.ts), [tbmFiles.ts](../../src/services/tbmFiles.ts), [tbmPdf.ts](../../src/services/tbmPdf.ts)로 모델·기기 저장·이전·PDF를 구성한다. [자료 근거](../TBM_SOURCES.md)

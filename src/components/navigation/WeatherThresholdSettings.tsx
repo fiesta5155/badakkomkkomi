@@ -1,13 +1,26 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SettingsAccountSection, SettingsInstallMenuItem } from './SettingsAccountSection';
 import { SettingsInformation } from './SettingsInformation';
-import { AlertCircle, ArrowLeft, BookOpen, Check, ChevronRight, Compass, Info, RotateCcw, UserRound, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, BookOpen, Check, ChevronRight, ClipboardCheck, Compass, Info, RotateCcw, Settings, Ship, UserRound, X } from 'lucide-react';
 import type { WeatherThresholds } from '../../types/weather';
 import { SAFE_DEFAULT_THRESHOLDS } from '../../services/ecmwfWeatherService';
 import type { SourceCategoryKey } from '../../config/dataSources';
+import { useFirebaseAuth } from '../../hooks/useFirebaseAuth';
+import '../home/homeMenuCards.css';
+import './helmMenu.css';
+
+const TbmPanel = lazy(() => import('../tbm/TbmPanel').then(module => ({ default: module.TbmPanel })));
+const rowClass = 'flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-xl px-2 py-2 text-start hover:bg-sky-50 active:bg-sky-100';
+function HelmMenuRow({ title, icon: Icon, onClick }: { title: string; icon: typeof Settings; onClick: () => void }) {
+  return <button type="button" className={rowClass} onClick={onClick}>
+    <Icon size={19} className="shrink-0 text-[#00846c]" aria-hidden="true" />
+    <span className="min-w-0 flex-1 text-sm font-bold">{title}</span>
+    <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
+  </button>;
+}
 
 export type SettingsInitialSection = 'main' | 'thresholds' | 'guide' | 'sources';
-type SettingsScreen = SettingsInitialSection | 'account';
+type SettingsScreen = SettingsInitialSection | 'account' | 'preferences' | 'tbm';
 
 interface WeatherThresholdSettingsProps {
   isOpen: boolean;
@@ -41,16 +54,16 @@ export function WeatherThresholdSettings({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const menuButtonRefs = useRef<Partial<Record<SettingsScreen, HTMLButtonElement | null>>>({});
+  const auth = useFirebaseAuth();
+  const [loadedTbm, setLoadedTbm] = useState(false);
   const scrollPositions = useRef<Partial<Record<SettingsScreen, number>>>({});
-  const returnFocus = useRef<SettingsScreen | null>(null);
   const windGoodInputRef = useRef<HTMLInputElement | null>(null);
   const waveGoodInputRef = useRef<HTMLInputElement | null>(null);
   const [screen, setScreen] = useState<SettingsScreen>(() => focusSourceId ? 'sources' : initialSection);
 
   const navigate = (next: SettingsScreen) => {
     scrollPositions.current[screen] = contentRef.current?.scrollTop ?? 0;
-    returnFocus.current = next === 'main' ? screen : null;
+    if (next === 'tbm') setLoadedTbm(true);
     setScreen(next);
   };
 
@@ -62,8 +75,7 @@ export function WeatherThresholdSettings({
   }, [isOpen]);
 
   useLayoutEffect(() => {
-    const button = returnFocus.current ? menuButtonRefs.current[returnFocus.current] : null;
-    (button ?? headingRef.current)?.focus({ preventScroll: true });
+    headingRef.current?.focus({ preventScroll: true });
     if (contentRef.current) contentRef.current.scrollTop = scrollPositions.current[screen] ?? 0;
   }, [screen]);
 
@@ -167,39 +179,73 @@ export function WeatherThresholdSettings({
 
   if (!isOpen) return null;
   const titles: Record<SettingsScreen, string> = {
-    main: '꼬미의 조타실', account: '내 계정', thresholds: '기상 기준 설정', guide: '이용 안내', sources: '앱 정보',
+    main: '꼬미의 조타실', account: '내 계정', preferences: '환경설정', tbm: 'TBM',
+    thresholds: '기상 기준 설정', guide: '이용안내', sources: '앱 정보',
   };
-  const menus = [
-    { id: 'account', title: '내 계정', description: '이름 변경 · 로그아웃', icon: UserRound },
-    { id: 'thresholds', title: '기상 기준 설정', description: '풍속·파고 판정 기준', icon: Compass },
-    { id: 'guide', title: '이용 안내', description: '메뉴별 주요 기능', icon: BookOpen },
-    { id: 'sources', title: '앱 정보', description: '버전 · 데이터 출처 · 오프라인 이용', icon: Info },
-  ] as const;
+  const goBack = () => navigate((screen === 'thresholds' || screen === 'sources') && initialSection === 'main' ? 'preferences' : 'main');
+  const openAccount = () => {
+    navigate('account');
+    if (!auth.user && auth.status === 'signed-out' && !auth.busy) void auth.login();
+  };
   return (
     <dialog ref={dialogRef} onClose={onClose} onCancel={(event) => {
       event.preventDefault();
-      if (screen === 'main') onClose(); else navigate('main');
+      if (screen === 'main') onClose(); else goBack();
     }} onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}
       aria-labelledby="threshold-settings-title"
-      className="bada-modal-dialog knps-modal-surface fixed inset-0 z-[1400] m-auto flex max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg flex-col overflow-hidden rounded-3xl border-2 border-[#00a79d]/65 bg-white p-0 text-[#003360] shadow-2xl">
-      <header className="flex shrink-0 items-center gap-2 border-b border-sky-100 bg-gradient-to-r from-sky-50 via-teal-50/70 to-white px-3.5 py-3 sm:px-5">
-        {screen !== 'main' ? <button type="button" onClick={() => navigate('main')} aria-label="조타실 메인으로 돌아가기"
+      className="bada-modal-dialog knps-modal-surface fixed inset-0 z-[1400] m-auto flex max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white p-0 text-[#003360] shadow-lg">
+      <header className="flex shrink-0 items-center gap-2 border-b border-sky-100 bg-sky-50 px-3.5 py-1.5 sm:px-5">
+        {screen !== 'main' ? <button type="button" onClick={goBack} aria-label="뒤로"
           className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl active:bg-sky-100"><ArrowLeft className="h-5 w-5" /></button>
           : <img src={import.meta.env.BASE_URL + 'images/brand/icon_settings_helm_final.png'} alt="" className="h-11 w-11 object-contain" />}
-        <h2 ref={headingRef} tabIndex={-1} id="threshold-settings-title" className="min-w-0 flex-1 text-base font-black [word-break:keep-all] focus:outline-none">{titles[screen]}</h2>
+        <h2 ref={headingRef} tabIndex={-1} id="threshold-settings-title" className="min-w-0 flex-1 text-center text-base font-black [word-break:keep-all] focus:outline-none">{titles[screen]}</h2>
         {screen === 'thresholds' && <span className="rounded-md border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-[10px] font-black text-[#0066b3]">{isCustomThresholds || !isMatchesDefault ? '사용자 설정' : '표준 기본값'}</span>}
         <button type="button" onClick={onClose} aria-label="조타실 닫기" className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl active:bg-sky-100"><X className="h-5 w-5" /></button>
       </header>
       <div ref={contentRef} className="min-h-0 overflow-y-auto overscroll-contain px-3.5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-5">
-        <nav hidden={screen !== 'main'} aria-label="조타실 메뉴" className="divide-y divide-sky-100">
-          {menus.map((item, index) => <div key={item.id}>
-            {index === 2 && <SettingsInstallMenuItem isStandalone={isStandalone} canInstall={canInstall} onInstall={onInstall} />}
-            <button ref={(element) => { menuButtonRefs.current[item.id] = element; }} type="button" onClick={() => navigate(item.id)} className="flex min-h-20 w-full touch-manipulation items-center gap-3 rounded-xl px-2 py-3 text-left active:bg-sky-50">
-              <item.icon className="h-5 w-5 shrink-0 text-[#00846c]" aria-hidden="true" />
-              <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{item.title}</span><span className="mt-1 block text-xs text-slate-600">{item.description}</span></span><ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </button>
-          </div>)}
+        <nav hidden={screen !== 'main'} aria-label="조타실 메뉴">
+          <button type="button" className={rowClass + ' border border-sky-200'} onClick={openAccount}>
+            <UserRound size={24} className="shrink-0 text-[#00846c]" aria-hidden="true" />
+            <span className="min-w-0 flex-1 break-words">
+              <strong className="block text-sm">{auth.profile?.realName || (auth.user ? '내 계정' : '로그인')}</strong>
+              <span className="block text-xs text-slate-600">{auth.user ? '로그인됨' : 'Google 계정으로 시작하기'}</span>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+          <section aria-labelledby="helm-work-title" className="mt-5">
+            <h3 id="helm-work-title" className="mb-2 text-sm font-bold">업무관리</h3>
+            <div className="home-menu-grid helm-work-grid">
+              <button className="home-menu-card" data-theme="settings" type="button" onClick={() => navigate('tbm')}>
+                <span className="home-menu-card__icon" aria-hidden="true"><ClipboardCheck /></span>
+                <span className="home-menu-card__text">
+                  <strong className="home-menu-card__title">TBM</strong>
+                  <span className="home-menu-card__description">작업 전 안전점검회의</span>
+                </span>
+              </button>
+              <button className="home-menu-card" data-theme="calendar" type="button" disabled>
+                <span className="home-menu-card__icon" aria-hidden="true"><Ship /></span>
+                <span className="home-menu-card__text">
+                  <strong className="home-menu-card__title">선박관리</strong>
+                  <span className="home-menu-card__description">정비 메모 · 유효기간 관리</span>
+                  <span className="text-xs">준비 중</span>
+                </span>
+              </button>
+            </div>
+          </section>
+          <section aria-labelledby="helm-app-title" className="mt-5">
+            <h3 id="helm-app-title" className="mb-1 text-sm font-bold">앱 관리</h3>
+            <div className="divide-y divide-sky-100">
+              <HelmMenuRow title="환경설정" icon={Settings} onClick={() => navigate('preferences')} />
+              {!isStandalone && <SettingsInstallMenuItem isStandalone={isStandalone} canInstall={canInstall} onInstall={onInstall} />}
+              <HelmMenuRow title="이용안내" icon={BookOpen} onClick={() => navigate('guide')} />
+            </div>
+          </section>
         </nav>
+        <nav hidden={screen !== 'preferences'} aria-label="환경설정" className="divide-y divide-sky-100">
+          <HelmMenuRow title="기상 기준 설정" icon={Compass} onClick={() => navigate('thresholds')} />
+          <HelmMenuRow title="앱 정보" icon={Info} onClick={() => navigate('sources')} />
+        </nav>
+        {loadedTbm && <div hidden={screen !== 'tbm'}><Suspense fallback={<p role="status">TBM 불러오는 중…</p>}><TbmPanel /></Suspense></div>}
         <div hidden={screen !== 'account'}><SettingsAccountSection /></div>
         <div hidden={screen !== 'thresholds'}>
         <section aria-label="공통 기상 판정 기준">

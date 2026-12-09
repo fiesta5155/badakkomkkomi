@@ -23,14 +23,14 @@ export function SettingsInstallMenuItem({ isStandalone, canInstall, onInstall }:
     catch { setError('설치 창을 열지 못했습니다. 브라우저 메뉴에서 추가해 주세요.'); setShowGuide(true); }
     finally { setInstalling(false); }
   };
-  return <div className="border-b border-sky-100">
+  return <div >
     <button type="button" disabled={installing || isStandalone} onClick={() => void install()}
       aria-expanded={!isStandalone && (!canInstall || showGuide) ? showGuide : undefined}
       aria-controls={!isStandalone ? 'settings-install-guide' : undefined}
-      className="flex min-h-20 w-full touch-manipulation items-center gap-3 rounded-xl px-2 py-3 text-left active:bg-sky-50 disabled:cursor-default">
+      className="flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-xl px-2 py-2 text-start hover:bg-sky-50 active:bg-sky-50 disabled:cursor-default">
       <Download className="h-5 w-5 shrink-0 text-[#00846c]" aria-hidden="true" />
-      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">홈 화면에 추가</span>
-        <span className="mt-1 block text-xs text-slate-600" role="status">{isStandalone ? '홈 화면에서 사용 중' : installing ? '설치 창 여는 중…' : '휴대폰 홈 화면에서 바로 열기'}</span></span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">앱 내려받기</span>
+        {installing && <span role="status" className="sr-only">설치 창 여는 중…</span>}</span>
       {!isStandalone && <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />}
     </button>
     {!isStandalone && <div id="settings-install-guide">

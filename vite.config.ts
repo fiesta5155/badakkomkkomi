@@ -124,7 +124,7 @@ export default defineConfig({
       },
       workbox: {
         cacheId: 'bada-kkomkkomi-v2.4',
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,json,geojson}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,json,geojson,ttf}'],
         globIgnores: ['**/dev/**', '**/data/vts/**', '**/data/tides/**', '**/data/tide-series/**', '**/data/navigational-warnings/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,

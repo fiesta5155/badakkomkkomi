@@ -135,8 +135,8 @@ try {
     await close();
     await page.getByRole('button', { name: '조타실 열기', exact: true }).click();
     await page.getByRole('heading', { name: '꼬미의 조타실', exact: true }).waitFor();
-    await page.getByRole('button', { name: /이용 안내/ }).click();
-    await page.getByRole('heading', { name: '이용 안내', exact: true }).waitFor();
+    await page.getByRole('button', { name: /이용안내/ }).click();
+    await page.getByRole('heading', { name: '이용안내', exact: true }).waitFor();
     await page.getByRole('heading', { name: '항행경보 안내', exact: true }).scrollIntoViewIfNeeded();
     const guide = page.locator('section[aria-labelledby="navigational-warning-guide"]');
     const guideText = await guide.innerText();
