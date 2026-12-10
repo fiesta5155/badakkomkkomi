@@ -364,14 +364,53 @@ export function resolveLayerProvenance(layer: {
 /**
  * 대외 보고 및 문의 공유용 출처·버전 요약 클립보드 텍스트 생성 순수 함수
  */
+type AppInformationSource = {
+  id: string;
+  title: string;
+  detail: string;
+  categories?: readonly SourceCategoryKey[];
+  link?: { text: string; url: string };
+};
+
+export const APP_INFORMATION_SOURCES: readonly AppInformationSource[] = [
+  { id: 'maps', title: '지도·공간정보', categories: ['map_gis'],
+    detail: '카카오맵(국토지리정보원 기반)과 Leaflet 배경지도 · © OpenStreetMap 기여자(ODbL). 공원경계·특별보호구역은 환경부·국립공원공단 자료를 사용합니다.',
+    link: { text: 'OpenStreetMap 저작권 및 이용조건', url: 'https://www.openstreetmap.org/copyright' } },
+  { id: 'ports', title: '항·포구와 접안정보', categories: ['ports_docking'],
+    detail: '항·포구 명칭 154곳은 해양수산부 어촌어항관리시스템 지명 참고 자료입니다. 운영 접안·독립 위험 원장은 각각 0건이며, 출처 미확인 접안 55건은 보존 자료로 분리합니다.' },
+  { id: 'weather', title: '해양기상', categories: ['marine_weather'],
+    detail: '유럽중기예보센터(ECMWF)의 IFS 풍속·달력 날씨와 WAM 파고를 Open-Meteo에서 조회합니다. 출항 전 기상청 공식 해상특보도 확인하세요.',
+    link: { text: 'Open-Meteo', url: 'https://open-meteo.com/' } },
+  { id: 'tides', title: '조석·물때',
+    detail: '날짜 상세의 통영·고현항 고·저조는 국립해양조사원(KHOA) 조석예보입니다. 달력의 물때 명칭은 바다타임 남해 8물식 기준으로 계산한 참고 정보입니다.',
+    link: { text: '국립해양조사원 조석예보 API', url: 'https://www.data.go.kr/data/15156018/openapi.do' } },
+  { id: 'warnings', title: '항행경보',
+    detail: '국립해양조사원(KHOA)의 공식 항행경보 API에서 수집한 자료입니다.',
+    link: { text: '국립해양조사원 항행경보 원문', url: 'https://www.khoa.go.kr/nwb/mainPage.do?lang=ko' } },
+  { id: 'vts', title: '전국 선박안전교통관제구역(VTS)',
+    detail: '국립해양조사원 선박안전교통관제구역_20260224 · 공공누리 제1유형(출처표시).',
+    link: { text: '공공데이터포털 원본 자료', url: 'https://www.data.go.kr/data/15113698/fileData.do' } },
+  { id: 'tools', title: '직선거리 계산·외부 레이어', categories: ['route_algorithm', 'qgis_parser'],
+    detail: '직선거리와 입력 선속으로 예상시간을 계산합니다. 외부 공간파일은 공개 GIS 규격과 proj4를 사용해 기기에서 변환합니다.' },
+  { id: 'brand', title: '브랜드·캐릭터', categories: ['brand_ui'],
+    detail: '국립공원공단 CI 및 캐릭터(반달이·꼬미), 한려해상 팔색조 색채(NPIP AS 920), 행정안전부 디지털정부 UI/UX 가이드라인(KRDS).' },
+];
+
+export const APP_INFORMATION_LICENSES = [
+  'MIT · React, Vite, Tailwind CSS, proj4, fflate, jsPDF, Workbox',
+  'Apache-2.0 · TypeScript, Firebase',
+  'BSD-2-Clause · Leaflet',
+  'Hippocratic-2.1 · React Leaflet',
+  'ISC · Lucide',
+  'SIL OFL 1.1 · PDF 한글 글꼴 나눔고딕',
+] as const;
+
 export function buildSourceCitationCopyText(appVersionDisplay: string): string {
   return [
     `[바다꼼꼬미 ${appVersionDisplay} 데이터 · API · 지도 · 기술 출처 요약]`,
-    `1. 항포구·접안지(136개소/55개소): 해양수산부 국립해양조사원(KHOA) 수로·해안선 기준 + 지자체 어항고시 + 국립공원공단 현장 점검 데이터 (100% 오프라인 내장)`,
-    `2. 실시간 해상기상(풍속·파고): 유럽중기예보센터(ECMWF IFS 9km / WAM 9km) 수치예보 모델 + Open-Meteo 무료 오픈 API (결측·오프라인 시 미확인 '?' 안전 처리)`,
-    `3. 배경 지도·위성·3D 로드뷰: 카카오맵 Web SDK v3 (국토교통부 국토지리정보원 항공·수치지도 기반) + OpenStreetMap/Leaflet 비상 자동 폴백`,
-    `4. 바닷길 직선거리 기반 예상시간·초성 검색: 사용자 지정 지점을 순서대로 직선 연결하고 Haversine 거리와 입력 선속으로 계산 (육지 교차 경고 · 외부 유료 API 미사용 · 오프라인 기기 연산)`,
-    `5. QGIS 공간파일 변환: OGC GeoPackage(.gpkg)/Shapefile(.shp) 자체 파서 + 국토지리정보원 국가좌표계(proj4 EPSG:5179/5186) + CP949 한글 복원 (외부 서버 전송 0건)`,
-    `6. 브랜드·UI 표준: 국립공원공단 공식 CI·캐릭터(반달이·꼬미) + 한려해상 깃대종 팔색조(NPIP AS 920) + 행정안전부 디지털정부 UI/UX 가이드라인(KRDS)`,
+    ...APP_INFORMATION_SOURCES.map(({ title, detail, link }) => `${title} — ${detail}${link ? ` ${link.url}` : ''}`),
+    '',
+    '[오픈소스 및 라이선스]',
+    ...APP_INFORMATION_LICENSES,
   ].join('\n');
 }

@@ -55,7 +55,6 @@ import {
 
 import { getNotebookDisplay } from './components/notebook/notebookPresentation';
 import { HomeScreen, type NotebookLaunchPreset } from './components/home/HomeScreen';
-import { isHelmFullScreen } from './components/navigation/helmNavigation';
 import { useHelmNavigation } from './components/navigation/useHelmNavigation';
 import type { SourceCategoryKey } from './config/dataSources';
 
@@ -390,7 +389,6 @@ export function App() {
 
   const showHomeFromHelm = useCallback(() => navigateToScreen('home'), [navigateToScreen]);
   const { current: helm, open: openHelm, navigate: navigateHelm, leave: leaveHelm } = useHelmNavigation(showHomeFromHelm);
-  const helmFullScreen = !!helm && isHelmFullScreen(helm.entry.page);
   const [externalRoadviewTarget, setExternalRoadviewTarget] =
     useState<RoadviewTargetLocation | null>(null);
 
@@ -1461,7 +1459,7 @@ export function App() {
 
   return (
     <SearchHistoryVisibilityContext.Provider value={historyDisplay}><div className="relative h-dvh w-full overflow-hidden bg-[#e0f2fe] text-[#003360]">
-      <div className="contents" inert={helmFullScreen || undefined}>
+      <div className="contents" inert={!!helm || undefined}>
       {/* 1. 초기 접속 인트로 허브 (HomeScreen): 새 접속 시 지도/SDK를 미리 로드하지 않고 즉시 표시하며,
           한 번 작업공간에 진입한 뒤 홈으로 복귀하면 오버레이로 열려 하단 작업공간 상태를 보존합니다. */}
       {isHomeScreen && (
@@ -2206,7 +2204,7 @@ export function App() {
 
       </div>
       {helm && (
-        <Suspense fallback={helmFullScreen ? <div className="fixed inset-0 z-[1400] bg-white p-4" role="status">불러오는 중…</div> : null}>
+        <Suspense fallback={<div className="fixed inset-0 z-[1400] bg-white p-4" role="status">불러오는 중…</div>}>
           <WeatherThresholdSettings
             key={helm.entry.session}
             isOpen

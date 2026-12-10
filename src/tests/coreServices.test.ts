@@ -680,6 +680,11 @@ describe('5. Source Credibility & Provenance SSOT Registry (dataSources.ts)', ()
     assert.ok(citation.includes('[바다꼼꼬미 v2.4 데이터 · API · 지도 · 기술 출처 요약]'));
     assert.ok(citation.includes('국립해양조사원(KHOA)'));
     assert.ok(citation.includes('유럽중기예보센터(ECMWF'));
+    assert.ok(citation.includes('항·포구 명칭 154곳'));
+    assert.ok(citation.includes('공공누리 제1유형'));
+    assert.ok(citation.includes('Hippocratic-2.1 · React Leaflet'));
+    assert.ok(citation.includes('SIL OFL 1.1'));
+    assert.ok(!citation.includes('136개소/55개소'));
   });
 });
 

@@ -4,7 +4,7 @@ import { AccountPanel } from '../auth/AccountPanel';
 import { installationInstructions } from '../../services/pwaInstallation';
 
 export function SettingsAccountSection() {
-  return <AccountPanel showUidCopy uidLabel="고급 정보" />;
+  return <AccountPanel helm showUidCopy uidLabel="고급 정보" />;
 }
 
 export function SettingsInstallMenuItem({ isStandalone, canInstall, onInstall }: {

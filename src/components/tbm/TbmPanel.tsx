@@ -1,5 +1,5 @@
 import './tbm.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { ChevronDown, Download, Plus, Settings2, Upload } from 'lucide-react';
 import { defaultTbmPresets, mergeTbmPresets, newTbmRecord, emptyTbmReuse, rememberTbmInputs, normalizeTbmDraft, signatureStatus, tbmAttendees, TBM_FIELDS, type TbmDraft, type TbmField, type TbmPhoto, type TbmRecord, type TbmVessel } from '../../services/tbmModel';
 import { getTbmStorage, type TbmStorage } from '../../services/tbmStorage';
@@ -24,7 +24,9 @@ function RecordPhotos({ id, storage }: { id: string; storage: TbmStorage }) {
   </figure>)}</div>;
 }
 
-export function TbmPanel({ uid }: { uid: string | null }) {
+export type TbmNavigation = { backToRecords: () => boolean };
+
+export function TbmPanel({ uid, ref }: { uid: string | null; ref?: Ref<TbmNavigation> }) {
   const [storage] = useState(() => getTbmStorage(uid));
   const vesselKey = 'bada_tbm_vessel_v1' + (uid ? ':' + uid : '');
   const { listTbmRecords, readTbmPhotos, readTbmPresets, readTbmDraft, saveTbmDraft, saveTbmPresets,
@@ -94,6 +96,17 @@ export function TbmPanel({ uid }: { uid: string | null }) {
     change(normalizeTbmDraft(next));
     setScreen('edit');
   };
+  const backToRecords = () => {
+    if (screen === 'list') return false;
+    if (screen === 'presets') setScreen('list');
+    else if (editor) void run(async () => {
+      try { await saveTbmDraft(editor); }
+      catch { throw Error('임시저장에 실패했습니다. 다시 시도해 주세요.'); }
+      setScreen('list');
+    });
+    return true;
+  };
+  useImperativeHandle(ref, () => ({ backToRecords }));
 
   if (screen === 'presets') return <TbmPresets presets={presets} onBack={() => setScreen('list')} onSave={async next => {
     await saveTbmPresets(next);
@@ -108,11 +121,7 @@ export function TbmPanel({ uid }: { uid: string | null }) {
       setPending(next);
       setSaved(true);
     })}
-    onList={() => void run(async () => {
-      try { await saveTbmDraft(editor); }
-      catch { throw Error('임시저장에 실패했습니다. 다시 시도해 주세요.'); }
-      setScreen('list');
-    })}
+    onList={backToRecords}
     onDiscard={() => {
       if (window.confirm('작성 중인 내용을 삭제할까요?')) void run(async () => {
         await draftWrites.current.catch(() => {});
@@ -137,7 +146,7 @@ export function TbmPanel({ uid }: { uid: string | null }) {
   const visible = records.filter(r => r.vessel === vessel).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   return <section aria-label="TBM 실시 기록" aria-busy={busy} className="space-y-3">
     <div role="group" aria-label="실시 선박 선택" className="grid grid-cols-2 gap-2">
-      {(['101', '103'] as const).map(id => <button key={id} type="button" aria-pressed={vessel === id} className={secondary + (vessel === id ? ' border-[#173552] bg-[#f4f6f9]' : '')} onClick={() => chooseVessel(id)}>국립공원{id}호</button>)}
+      {(['101', '103'] as const).map(id => <button key={id} type="button" aria-pressed={vessel === id} className={secondary + ' tbm-vessel'} onClick={() => chooseVessel(id)}>국립공원{id}호</button>)}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" disabled={!loaded || busy} className={primary} onClick={() => openEditor(pending ?? { record: newTbmRecord(vessel, new Date(), reuse), photos: [], editing: false, flowVersion: 2 })}>

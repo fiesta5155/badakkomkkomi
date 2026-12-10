@@ -44,15 +44,18 @@ try {
   await page.locator('#settings-install-guide li').first().waitFor();
   await button('앱 내려받기').click();
   await button('환경설정').click();
-  await button('기상 기준 설정').click();
+  await heading('환경설정').waitFor();
   await heading('기상 기준 설정').waitFor();
+  await button('기상 기준 저장').waitFor();
+  assert.equal(await button('앱 정보').count(), 0);
   await button('뒤로').click();
+  await heading('꼬미의 조타실').waitFor();
+  await button('앱 안내').click();
+  await heading('앱 안내').waitFor();
+  assert.equal(await button('이용안내').getAttribute('aria-pressed'), 'true');
   await button('앱 정보').click();
-  await heading('앱 정보').waitFor();
-  await button('뒤로').click();
-  await button('뒤로').click();
+  await heading('데이터 출처').waitFor();
   await button('이용안내').click();
-  await heading('이용안내').waitFor();
   await button('뒤로').click();
   await page.getByRole('button', { name: /Google 계정으로 시작하기/ }).click();
   await button('로그아웃').waitFor();
@@ -125,8 +128,7 @@ try {
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await page.locator('#threshold-settings-title').evaluate(el => {
-      const dialog = el.closest('dialog');
-      const scroller = dialog.querySelector('.overflow-y-auto');
+      const scroller = el.closest('main').querySelector('.helm-page__scroll');
       return scroller.scrollWidth <= scroller.clientWidth;
     }), true);
   }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { helmEntry, helmLaunchPages, type HelmEntry, type HelmLaunch, type HelmPage } from './helmNavigation';
+import { helmEntry, helmLaunchPages, isHelmGuidePage, type HelmEntry, type HelmLaunch, type HelmPage } from './helmNavigation';
 
 export function useHelmNavigation(returnHome: () => void) {
   const session = useRef<{ id: string; launch: HelmLaunch } | null>(null);
@@ -35,6 +35,12 @@ export function useHelmNavigation(returnHome: () => void) {
 
   function navigate(page: HelmPage) {
     if (!current || current.entry.page === page || exiting.current) return;
+    if (isHelmGuidePage(page) && isHelmGuidePage(current.entry.page)) {
+      const entry = { ...current.entry, page };
+      window.history.replaceState({ ...window.history.state, badaHelm: entry }, '');
+      setCurrent({ ...current, entry });
+      return;
+    }
     push({ ...current.entry, page, depth: current.entry.depth + 1 }, current.launch);
   }
 
