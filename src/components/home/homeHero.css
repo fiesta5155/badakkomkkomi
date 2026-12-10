@@ -69,3 +69,23 @@
   object-fit: contain;
   object-position: center bottom;
 }
+.home-screen {
+  container: home-viewport / size;
+}
+
+.vessel-notice__more-one,
+.vessel-notice__summary {
+  display: none;
+}
+
+@container home-viewport (max-height: 640px) {
+  .vessel-notice__items > li:nth-child(n + 2),
+  .vessel-notice__more-two { display: none; }
+  .vessel-notice__more-one { display: inline; }
+}
+
+@container home-viewport (max-height: 560px) {
+  .vessel-notice__items,
+  .vessel-notice__more-one { display: none; }
+  .vessel-notice__summary { display: inline; }
+}

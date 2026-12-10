@@ -55,7 +55,8 @@ import {
 
 import { getNotebookDisplay } from './components/notebook/notebookPresentation';
 import { HomeScreen, type NotebookLaunchPreset } from './components/home/HomeScreen';
-import type { SettingsInitialSection } from './components/navigation/WeatherThresholdSettings';
+import { isHelmFullScreen } from './components/navigation/helmNavigation';
+import { useHelmNavigation } from './components/navigation/useHelmNavigation';
 import type { SourceCategoryKey } from './config/dataSources';
 
 const MapView = lazy(() =>
@@ -387,19 +388,15 @@ export function App() {
   });
   useEffect(() => { if (isHomeScreen || isCalendarScreen) setIsMapFocused(false); }, [isHomeScreen, isCalendarScreen]);
 
-  const [isWeatherSettingsOpen, setIsWeatherSettingsOpen] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] =
-    useState<SettingsInitialSection>('thresholds');
-  const [settingsFocusSourceId, setSettingsFocusSourceId] =
-    useState<SourceCategoryKey | null>(null);
+  const showHomeFromHelm = useCallback(() => navigateToScreen('home'), [navigateToScreen]);
+  const { current: helm, open: openHelm, navigate: navigateHelm, leave: leaveHelm } = useHelmNavigation(showHomeFromHelm);
+  const helmFullScreen = !!helm && isHelmFullScreen(helm.entry.page);
   const [externalRoadviewTarget, setExternalRoadviewTarget] =
     useState<RoadviewTargetLocation | null>(null);
 
   const handleOpenSourcesInfo = useCallback((sourceId?: SourceCategoryKey) => {
-    setSettingsInitialSection('sources');
-    setSettingsFocusSourceId(sourceId ?? null);
-    setIsWeatherSettingsOpen(true);
-  }, []);
+    openHelm({ section: 'sources', source: sourceId });
+  }, [openHelm]);
   const [portSelectorTarget, setPortSelectorTarget] = useState<{
     waypointId: string;
     label: string;
@@ -469,7 +466,6 @@ export function App() {
     setIsLayerModalOpen(false);
     setIsReportModalOpen(false);
     setIsContactsOpen(false);
-    setIsWeatherSettingsOpen(false);
     setExternalRoadviewTarget(null);
     setPortSelectorTarget(null);
     navigateHome(navSubTab);
@@ -1465,6 +1461,7 @@ export function App() {
 
   return (
     <SearchHistoryVisibilityContext.Provider value={historyDisplay}><div className="relative h-dvh w-full overflow-hidden bg-[#e0f2fe] text-[#003360]">
+      <div className="contents" inert={helmFullScreen || undefined}>
       {/* 1. 초기 접속 인트로 허브 (HomeScreen): 새 접속 시 지도/SDK를 미리 로드하지 않고 즉시 표시하며,
           한 번 작업공간에 진입한 뒤 홈으로 복귀하면 오버레이로 열려 하단 작업공간 상태를 보존합니다. */}
       {isHomeScreen && (
@@ -1474,11 +1471,8 @@ export function App() {
           onSelectNotebookPreset={handleOpenNotebookPresetFromHome}
           onSelectNavigationPanel={handleOpenNavigationPanelFromHome}
           onSelectCalendar={() => navigateToScreen('calendar')}
-          onOpenSettings={(section = 'thresholds') => {
-            setSettingsInitialSection(section === 'thresholds' ? 'main' : section);
-            setSettingsFocusSourceId(null);
-            setIsWeatherSettingsOpen(true);
-          }}
+          onOpenVessel={target => openHelm({ section: 'vessel', target })}
+          onOpenSettings={(section = 'thresholds') => openHelm({ section: section === 'thresholds' ? 'main' : section })}
           isCustomThresholds={marineWeather.isCustomThresholds}
           hasActiveWorkspace={hasEnteredWorkspace}
           activeWorkspaceSummary={activeWorkspaceSummary}
@@ -1764,11 +1758,7 @@ export function App() {
                   showToast(`'${name}' 해역 기상 조회 완료`);
                 }}
                 onAddCurrentWeatherAsWaypoint={handleAddWeatherCoordAsWaypoint}
-                onOpenSettings={() => {
-                  setSettingsInitialSection('thresholds');
-                  setSettingsFocusSourceId(null);
-                  setIsWeatherSettingsOpen(true);
-                }}
+                onOpenSettings={() => openHelm({ section: 'thresholds' })}
                 onRefresh={marineWeather.refresh}
               />
             )}
@@ -2214,21 +2204,20 @@ export function App() {
         </div>
       )}
 
-      {/* 모달 6 (최상위 루트 호이스팅): 설정 및 이용 안내 (인트로 HomeScreen 및 WorkspaceScreen 양쪽에서 즉시 오픈 가능) */}
-      {isWeatherSettingsOpen && (
-        <Suspense fallback={null}>
+      </div>
+      {helm && (
+        <Suspense fallback={helmFullScreen ? <div className="fixed inset-0 z-[1400] bg-white p-4" role="status">불러오는 중…</div> : null}>
           <WeatherThresholdSettings
-            key={`weather-settings-${settingsInitialSection}-${settingsFocusSourceId ?? 'none'}`}
-            isOpen={isWeatherSettingsOpen}
-            onClose={() => {
-              setIsWeatherSettingsOpen(false);
-              setSettingsFocusSourceId(null);
-            }}
+            key={helm.entry.session}
+            isOpen
+            onClose={() => leaveHelm('close')}
             thresholds={marineWeather.thresholds}
             defaultThresholds={marineWeather.defaultThresholds}
             isCustomThresholds={marineWeather.isCustomThresholds}
-            initialSection={settingsInitialSection}
-            focusSourceId={settingsFocusSourceId}
+            initialSection={helm.launch.section}
+            focusSourceId={helm.launch.source}
+            vesselTarget={helm.launch.target}
+            navigation={{ page: helm.entry.page, go: navigateHelm, back: () => leaveHelm('back'), home: () => leaveHelm('home') }}
             isStandalone={isStandalone}
             canInstall={Boolean(deferredPrompt)}
             onInstall={handleInstallClick}

@@ -1,26 +1,26 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { SettingsAccountSection, SettingsInstallMenuItem } from './SettingsAccountSection';
 import { SettingsInformation } from './SettingsInformation';
-import { AlertCircle, ArrowLeft, BookOpen, Check, ChevronRight, ClipboardCheck, Compass, Info, RotateCcw, Settings, Ship, UserRound, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, BookOpen, Check, ChevronRight, ClipboardCheck, Compass, Home, Info, RotateCcw, Settings, Ship, UserRound, X } from 'lucide-react';
 import type { WeatherThresholds } from '../../types/weather';
 import { SAFE_DEFAULT_THRESHOLDS } from '../../services/ecmwfWeatherService';
 import type { SourceCategoryKey } from '../../config/dataSources';
 import { useFirebaseAuth } from '../../hooks/useFirebaseAuth';
+import type { ExpiryTarget } from '../../services/vesselExpiry';
+import { isHelmFullScreen, isVesselPage, vesselPageTitles, type HelmPage, type SettingsInitialSection } from './helmNavigation';
 import '../home/homeMenuCards.css';
 import './helmMenu.css';
 
 const TbmPanel = lazy(() => import('../tbm/TbmPanel').then(module => ({ default: module.TbmPanel })));
+const VesselExpiryPanel = lazy(() => import('./VesselExpiryPanel').then(module => ({ default: module.VesselExpiryPanel })));
 const rowClass = 'flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-xl px-2 py-2 text-start hover:bg-sky-50 active:bg-sky-100';
 function HelmMenuRow({ title, icon: Icon, onClick }: { title: string; icon: typeof Settings; onClick: () => void }) {
   return <button type="button" className={rowClass} onClick={onClick}>
-    <Icon size={19} className="shrink-0 text-[#00846c]" aria-hidden="true" />
+    <Icon size={19} className="shrink-0 text-[#173552]" aria-hidden="true" />
     <span className="min-w-0 flex-1 text-sm font-bold">{title}</span>
     <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
   </button>;
 }
-
-export type SettingsInitialSection = 'main' | 'thresholds' | 'guide' | 'sources';
-type SettingsScreen = SettingsInitialSection | 'account' | 'preferences' | 'tbm';
 
 interface WeatherThresholdSettingsProps {
   isOpen: boolean;
@@ -30,6 +30,8 @@ interface WeatherThresholdSettingsProps {
   isCustomThresholds?: boolean;
   initialSection?: SettingsInitialSection;
   focusSourceId?: SourceCategoryKey | null;
+  vesselTarget?: ExpiryTarget | null;
+  navigation?: { page: HelmPage; go: (page: HelmPage) => void; back: () => void; home: () => void };
   onSave: (thresholds: WeatherThresholds) => boolean | void;
   onReset?: () => void;
   isStandalone: boolean;
@@ -45,6 +47,8 @@ export function WeatherThresholdSettings({
   isCustomThresholds = false,
   initialSection = 'main',
   focusSourceId = null,
+  vesselTarget = null,
+  navigation,
   onSave,
   onReset,
   isStandalone,
@@ -53,31 +57,66 @@ export function WeatherThresholdSettings({
 }: WeatherThresholdSettingsProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const auth = useFirebaseAuth();
   const [loadedTbm, setLoadedTbm] = useState(false);
-  const scrollPositions = useRef<Partial<Record<SettingsScreen, number>>>({});
+  const scrollPositions = useRef<Partial<Record<HelmPage, number>>>({});
   const windGoodInputRef = useRef<HTMLInputElement | null>(null);
   const waveGoodInputRef = useRef<HTMLInputElement | null>(null);
-  const [screen, setScreen] = useState<SettingsScreen>(() => focusSourceId ? 'sources' : initialSection);
+  const [localScreen, setLocalScreen] = useState<HelmPage>(() => focusSourceId ? 'sources' : initialSection);
+  const screen = navigation?.page ?? localScreen;
+  const fullScreen = isHelmFullScreen(screen);
+  const vesselScreen = isVesselPage(screen);
 
-  const navigate = (next: SettingsScreen) => {
+  const navigate = (next: HelmPage) => {
     scrollPositions.current[screen] = contentRef.current?.scrollTop ?? 0;
     if (next === 'tbm') setLoadedTbm(true);
-    setScreen(next);
+    if (navigation) navigation.go(next);
+    else setLocalScreen(next);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (isOpen && !dialog.open) dialog.showModal();
-    else if (!isOpen && dialog.open) dialog.close();
-  }, [isOpen]);
+    if (isOpen && !fullScreen && !dialog.open) dialog.showModal();
+    else if ((!isOpen || fullScreen) && dialog.open) dialog.close();
+  }, [isOpen, fullScreen]);
 
   useLayoutEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
     if (contentRef.current) contentRef.current.scrollTop = scrollPositions.current[screen] ?? 0;
   }, [screen]);
+
+  useLayoutEffect(() => {
+    const surface = viewportRef.current;
+    const visual = window.visualViewport;
+    if (!isOpen || !fullScreen || !surface || !visual) return;
+    function fitViewport() {
+      if (!visual || !surface) return;
+      if (visual.scale !== 1) {
+        surface.style.removeProperty('--helm-visible-height');
+        surface.style.removeProperty('--helm-visible-top');
+        return;
+      }
+      surface.style.setProperty('--helm-visible-height', `${visual.height}px`);
+      surface.style.setProperty('--helm-visible-top', `${visual.offsetTop}px`);
+    }
+    function revealFocusedField() {
+      fitViewport();
+      const focused = document.activeElement;
+      if (visual?.scale === 1 && focused instanceof HTMLElement && surface?.contains(focused) && focused.matches('input, textarea, select')) {
+        focused.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    fitViewport();
+    visual.addEventListener('resize', revealFocusedField);
+    visual.addEventListener('scroll', fitViewport);
+    return () => {
+      visual.removeEventListener('resize', revealFocusedField);
+      visual.removeEventListener('scroll', fitViewport);
+    };
+  }, [isOpen, fullScreen]);
 
   // 모바일 키보드에서 백스페이스 삭제 시 '0' 강제 치환을 방지하기 위해 문자열 드래프트 상태 유지
   const [windGoodStr, setWindGoodStr] = useState<string>(() =>
@@ -178,34 +217,40 @@ export function WeatherThresholdSettings({
   };
 
   if (!isOpen) return null;
-  const titles: Record<SettingsScreen, string> = {
+  const titles: Record<HelmPage, string> = {
     main: '꼬미의 조타실', account: '내 계정', preferences: '환경설정', tbm: 'TBM',
-    thresholds: '기상 기준 설정', guide: '이용안내', sources: '앱 정보',
+    thresholds: '기상 기준 설정', guide: '이용안내', sources: '앱 정보', ...vesselPageTitles,
   };
-  const goBack = () => navigate((screen === 'thresholds' || screen === 'sources') && initialSection === 'main' ? 'preferences' : 'main');
+  const goBack = () => {
+    if (navigation) { navigation.back(); return; }
+    if (screen === 'main') { onClose(); return; }
+    if (screen === 'vesselExpiry' || screen === 'vesselMemo') navigate('vessel');
+    else if (screen === 'vesselPresets' || screen === 'crewPresets' || screen === 'crewRoster') navigate('vesselExpiry');
+    else navigate((screen === 'thresholds' || screen === 'sources') && initialSection === 'main' ? 'preferences' : 'main');
+  };
   const openAccount = () => {
     navigate('account');
     if (!auth.user && auth.status === 'signed-out' && !auth.busy) void auth.login();
   };
-  return (
-    <dialog ref={dialogRef} onClose={onClose} onCancel={(event) => {
-      event.preventDefault();
-      if (screen === 'main') onClose(); else goBack();
-    }} onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}
-      aria-labelledby="threshold-settings-title"
-      className="bada-modal-dialog knps-modal-surface fixed inset-0 z-[1400] m-auto flex max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white p-0 text-[#003360] shadow-lg">
-      <header className="flex shrink-0 items-center gap-2 border-b border-sky-100 bg-sky-50 px-3.5 py-1.5 sm:px-5">
-        {screen !== 'main' ? <button type="button" onClick={goBack} aria-label="뒤로"
-          className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl active:bg-sky-100"><ArrowLeft className="h-5 w-5" /></button>
-          : <img src={import.meta.env.BASE_URL + 'images/brand/icon_settings_helm_final.png'} alt="" className="h-11 w-11 object-contain" />}
-        <h2 ref={headingRef} tabIndex={-1} id="threshold-settings-title" className="min-w-0 flex-1 text-center text-base font-black [word-break:keep-all] focus:outline-none">{titles[screen]}</h2>
-        {screen === 'thresholds' && <span className="rounded-md border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-[10px] font-black text-[#0066b3]">{isCustomThresholds || !isMatchesDefault ? '사용자 설정' : '표준 기본값'}</span>}
-        <button type="button" onClick={onClose} aria-label="조타실 닫기" className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl active:bg-sky-100"><X className="h-5 w-5" /></button>
+  const navButton = 'flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl active:bg-sky-100';
+  const saveScroll = (event: React.UIEvent<HTMLDivElement>) => { scrollPositions.current[screen] = event.currentTarget.scrollTop; };
+  const title = <h2 ref={headingRef} tabIndex={-1} id="threshold-settings-title"
+    className="min-w-0 flex-1 text-center text-base font-semibold [word-break:keep-all] focus:outline-none">{titles[screen]}</h2>;
+  const backButton = <button type="button" onClick={goBack} aria-label="뒤로" className={navButton}><ArrowLeft className="h-5 w-5" aria-hidden="true" /></button>;
+  return <>
+    {fullScreen && <main ref={viewportRef} aria-labelledby="threshold-settings-title" className="helm-page">
+      <header className="helm-page__header">
+        <div className="helm-page__width flex items-center gap-2 py-1">
+          {backButton}
+          {title}
+          <button type="button" onClick={navigation?.home ?? onClose} aria-label="홈" className={navButton}><Home className="h-5 w-5" aria-hidden="true" /></button>
+        </div>
       </header>
-      <div ref={contentRef} className="min-h-0 overflow-y-auto overscroll-contain px-3.5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-5">
-        <nav hidden={screen !== 'main'} aria-label="조타실 메뉴">
+      <div ref={contentRef} onScroll={saveScroll} className="helm-page__scroll">
+        <div className="helm-page__width helm-page__body">
+        {screen === 'main' && <nav aria-label="조타실 메뉴">
           <button type="button" className={rowClass + ' border border-sky-200'} onClick={openAccount}>
-            <UserRound size={24} className="shrink-0 text-[#00846c]" aria-hidden="true" />
+            <UserRound size={24} className="shrink-0 text-[#173552]" aria-hidden="true" />
             <span className="min-w-0 flex-1 break-words">
               <strong className="block text-sm">{auth.profile?.realName || (auth.user ? '내 계정' : '로그인')}</strong>
               <span className="block text-xs text-slate-600">{auth.user ? '로그인됨' : 'Google 계정으로 시작하기'}</span>
@@ -222,12 +267,11 @@ export function WeatherThresholdSettings({
                   <span className="home-menu-card__description">작업 전 안전점검회의</span>
                 </span>
               </button>
-              <button className="home-menu-card" data-theme="calendar" type="button" disabled>
+              <button className="home-menu-card" data-theme="calendar" type="button" onClick={() => navigate('vessel')}>
                 <span className="home-menu-card__icon" aria-hidden="true"><Ship /></span>
                 <span className="home-menu-card__text">
                   <strong className="home-menu-card__title">선박관리</strong>
                   <span className="home-menu-card__description">정비 메모 · 유효기간 관리</span>
-                  <span className="text-xs">준비 중</span>
                 </span>
               </button>
             </div>
@@ -240,12 +284,38 @@ export function WeatherThresholdSettings({
               <HelmMenuRow title="이용안내" icon={BookOpen} onClick={() => navigate('guide')} />
             </div>
           </section>
-        </nav>
+        </nav>}
+        {vesselScreen && <Suspense fallback={<p role="status">선박관리 불러오는 중…</p>}>
+          {auth.status === 'loading' ? <p role="status">계정 확인 중…</p>
+            : <VesselExpiryPanel key={auth.user?.uid ?? 'local'} uid={auth.user?.uid ?? null} target={vesselTarget}
+              page={screen} onNavigate={navigate} onBack={goBack} />}
+        </Suspense>}
+        </div>
+      </div>
+    </main>}
+    <dialog ref={dialogRef} onClose={event => {
+      if (!fullScreen && event.target === event.currentTarget && !event.currentTarget.open) onClose();
+    }} onCancel={event => {
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      goBack();
+    }} onClick={event => { if (event.target === dialogRef.current) onClose(); }}
+      aria-labelledby="threshold-settings-title"
+      className="bada-modal-dialog helm-modal fixed inset-0 z-[1400] m-auto flex max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white p-0 text-[#173552]"
+      hidden={fullScreen}>
+      {!fullScreen && <header className="flex shrink-0 items-center gap-2 border-b border-[#d7dee6] bg-white px-3.5 py-1.5 sm:px-5">
+        {backButton}
+        {title}
+        {screen === 'thresholds' && <span className="rounded-md border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-[10px] font-black text-[#0066b3]">{isCustomThresholds || !isMatchesDefault ? '사용자 설정' : '표준 기본값'}</span>}
+        <button type="button" onClick={onClose} aria-label="조타실 닫기" className={navButton}><X className="h-5 w-5" /></button>
+      </header>}
+      <div ref={fullScreen ? undefined : contentRef} onScroll={fullScreen ? undefined : saveScroll}
+        className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] px-3.5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-5">
         <nav hidden={screen !== 'preferences'} aria-label="환경설정" className="divide-y divide-sky-100">
           <HelmMenuRow title="기상 기준 설정" icon={Compass} onClick={() => navigate('thresholds')} />
           <HelmMenuRow title="앱 정보" icon={Info} onClick={() => navigate('sources')} />
         </nav>
-        {loadedTbm && <div hidden={screen !== 'tbm'}><Suspense fallback={<p role="status">TBM 불러오는 중…</p>}><TbmPanel /></Suspense></div>}
+        {(loadedTbm || screen === 'tbm') && <div hidden={screen !== 'tbm'}><Suspense fallback={<p role="status">TBM 불러오는 중…</p>}>{auth.status !== 'loading' && <TbmPanel key={auth.user?.uid ?? 'local'} uid={auth.user?.uid ?? null} />}</Suspense></div>}
         <div hidden={screen !== 'account'}><SettingsAccountSection /></div>
         <div hidden={screen !== 'thresholds'}>
         <section aria-label="공통 기상 판정 기준">
@@ -304,7 +374,7 @@ export function WeatherThresholdSettings({
               {metric.error && <p id={metric.prefix + '-threshold-error'} role="alert" className="mt-2 flex items-start gap-1 text-xs text-red-800"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{metric.error}</p>}
             </fieldset>)}
             <button type="submit" disabled={(windTouched || waveTouched || hasSubmitted) && !isFormValid}
-              className="flex min-h-12 w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00854a] via-[#00846c] to-[#0066b3] px-3 text-sm font-bold text-white disabled:opacity-45">
+              className="flex min-h-12 w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-[#173552] px-3 text-sm font-bold text-white disabled:opacity-45">
               <Check className="h-4 w-4" aria-hidden="true" />기상 기준 저장
             </button>
           </form>
@@ -315,5 +385,5 @@ export function WeatherThresholdSettings({
         <div hidden={screen !== 'sources'}><SettingsInformation screen="sources" focusSourceId={focusSourceId} /></div>
       </div>
     </dialog>
-  );
+  </>;
 }

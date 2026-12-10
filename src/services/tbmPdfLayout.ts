@@ -1,0 +1,32 @@
+import type { TbmPhoto, TbmRecord } from './tbmModel.ts';
+
+export const TBM_PDF_PHOTO = { width: 83.33, height: 62.85 } as const;
+export const TBM_PHOTO_CAPTIONS = ['작업 전 안전회의 실시', '위험요인 및 안전대책 공유'] as const;
+export const tbmPhotoCaption = (photo: TbmPhoto, index: number) => photo.caption.trim() ? photo.caption : TBM_PHOTO_CAPTIONS[index] ?? '';
+
+// Export from the saved snapshot only. Missing form fields are not inferred from the work or vessel.
+export function tbmPdfContents(record: TbmRecord) {
+  const pairs = (record.riskPairs ?? []).filter(p => p.risk.trim() || p.measure.trim()).map(p => ({
+    risk: (p.focus ? '★ ' : '') + p.risk,
+    measure: [p.measure, p.action === 'done' ? '[안전조치: 조치 완료]' : p.action === 'pending' ? '[안전조치: 조치 전]' : ''].filter(Boolean).join('\n'),
+  }));
+  if (record.risks || record.measures) pairs.push({ risk: record.risks, measure: record.measures });
+  const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
+  const used = new Set([record.risks, record.measures, record.notes, ...(record.riskPairs ?? []).flatMap(p => [p.risk, p.measure])].flatMap(text => [text, ...text.split('\n')]).map(normalize));
+  const references = record.confirmed ?? record.preset?.items.map(i => i.text) ?? [];
+  const extra = references.filter(text => {
+    const key = normalize(text); if (!key || used.has(key)) return false; used.add(key); return true;
+  });
+  const confirmed = extra.length ? (record.confirmed === undefined ? '참고사항\n' : '협의사항\n') + extra.map(item => '· ' + item).join('\n') : '';
+  return {
+    fields: [
+      ['TBM 일시', record.date.replace('T', ' ')],
+      ['작업명', record.task],
+      ['작업내용', record.work],
+      ['TBM 장소', record.place ?? ''],
+      ['위험성평가 실시여부', record.assessment === true ? '■ 실시   □ 미실시' : record.assessment === false ? '□ 실시   ■ 미실시' : '□ 실시   □ 미실시'],
+    ],
+    pairs,
+    discussion: [record.notes, confirmed].filter(Boolean).join('\n'),
+  };
+}

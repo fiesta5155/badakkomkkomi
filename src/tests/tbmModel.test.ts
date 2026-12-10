@@ -5,9 +5,10 @@ test('TBM record keeps its own preset snapshot when defaults are modified', () =
   const presets = defaultTbmPresets();
   assert.equal(presets.length, 7);
   const record = { ...newTbmRecord('103'), work: '갑판 점검', task: presets[0].title, preset: structuredClone(presets[0]) };
+  const originalSource = presets[0].items[0].source;
   presets[0].items[0].text = '새 안전사항';
   assert.notEqual(record.preset.items[0].text, presets[0].items[0].text);
-  assert.equal(record.preset.items[0].source, 'example');
+  assert.equal(record.preset.items[0].source, originalSource);
   assert.equal(validTbmRecord(record), true);
 });
 test('TBM restore validation rejects incomplete records and malformed photos-related record data', () => {

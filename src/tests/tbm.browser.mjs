@@ -39,7 +39,7 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const heading = (name) => page.getByRole('heading', { name, exact: true });
   await heading('꼬미의 조타실').waitFor();
-  assert.ok(await page.getByRole('button', { name: /선박관리/ }).isDisabled());
+  assert.ok(await page.getByRole('button', { name: /선박관리/ }).isEnabled());
   await button('앱 내려받기').click();
   await page.locator('#settings-install-guide li').first().waitFor();
   await button('앱 내려받기').click();

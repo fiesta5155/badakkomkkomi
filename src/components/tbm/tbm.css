@@ -1,0 +1,73 @@
+.tbm-input, .tbm-primary, .tbm-secondary, .tbm-icon {
+  min-height: 44px;
+  border-radius: 8px;
+}
+.tbm-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #d7dee6;
+  background: #fff;
+  padding-inline: 10px;
+  color: #28384a;
+  font-size: 16px;
+  font-weight: 400;
+}
+textarea.tbm-input { resize: none; overflow: hidden; }
+.tbm-label {
+  display: block;
+  min-width: 0;
+  color: #173552;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tbm-label > .tbm-input { margin-top: 4px; }
+.tbm-primary, .tbm-secondary, .tbm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding-inline: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+.tbm-primary { background: #173552; color: white; }
+.tbm-secondary { border: 1px solid #d7dee6; background: #fff; }
+.tbm-secondary[aria-pressed='true'] { border-color: #173552; background: #f4f6f9; }
+.tbm-icon { width: 44px; flex-shrink: 0; padding: 0; }
+.tbm-primary:disabled, .tbm-secondary:disabled, .tbm-icon:disabled { opacity: .45; }
+.tbm-primary:active:not(:disabled) { background: #10273d; }
+.tbm-secondary:active:not(:disabled), .tbm-icon:active:not(:disabled) { background: #e8edf3; }
+@media (hover: hover) and (pointer: fine) {
+  .tbm-primary:hover:not(:disabled) { background: #234665; }
+  .tbm-secondary:hover:not(:disabled), .tbm-icon:hover:not(:disabled) { background: #f4f6f9; }
+}
+.tbm-input:focus-visible, .tbm-primary:focus-visible, .tbm-secondary:focus-visible, .tbm-icon:focus-visible {
+  outline: 2px solid #397ca8;
+  outline-offset: 1px;
+}
+.tbm-signature-dialog {
+  inset: 0;
+  margin: auto;
+  width: min(calc(100% - 24px), 480px);
+  max-height: 90dvh;
+  overflow: auto;
+  border: 1px solid #d7dee6;
+  border-radius: 12px;
+  background: white;
+  color: #173552;
+}
+.tbm-signature-dialog::backdrop { background: rgb(23 53 82 / 30%); }
+@media (prefers-reduced-motion: no-preference) {
+  .tbm-step { animation: tbm-step-enter 130ms ease-out; }
+}
+@keyframes tbm-step-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.tbm-two-column, .tbm-photo-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.tbm-two-column > *, .tbm-photo-columns > * { min-width:0; }
+@media (max-width:359px) { .tbm-two-column, .tbm-photo-columns { grid-template-columns:minmax(0,1fr); } }

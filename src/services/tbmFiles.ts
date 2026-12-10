@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { TBM_PHOTO_LIMIT, validTbmCaption, validTbmRecord, type TbmPhoto } from './tbmModel';
-import { readTbmBackup, restoreTbmRecords } from './tbmStorage';
+import type { TbmStorage } from './tbmStorage';
 
 const BACKUP_LIMIT = 128 * 1024 * 1024;
 export async function prepareTbmPhoto(file: File): Promise<Blob> {
@@ -36,8 +36,8 @@ export function downloadTbmFile(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export async function backupTbm() {
-  const rows = await readTbmBackup();
+export async function backupTbm(storage: TbmStorage) {
+  const rows = await storage.readTbmBackup();
   let size = 0;
   const files: Record<string, Uint8Array> = {};
   const records = [];
@@ -58,7 +58,7 @@ export async function backupTbm() {
   downloadTbmFile(new Blob([new Uint8Array(bytes)], { type: 'application/zip' }), 'TBM_백업.zip');
 }
 
-export async function restoreTbm(file: File) {
+export async function restoreTbm(file: File, storage: TbmStorage) {
   if (file.size > BACKUP_LIMIT + 1024 * 1024) throw Error('백업 파일이 너무 큽니다.');
   let expanded = 0;
   const seen = new Set<string>();
@@ -83,5 +83,5 @@ export async function restoreTbm(file: File) {
     });
     return { record: row.record, photos };
   });
-  return restoreTbmRecords(rows);
+  return storage.restoreTbmRecords(rows);
 }

@@ -21,3 +21,11 @@
     text-overflow: ellipsis;
   }
 }
+.bada-notice-bar {
+  padding-inline: .75rem;
+  border: 2px solid white;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 95%);
+  color: #003360;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 10%), 0 2px 4px -2px rgb(0 0 0 / 10%);
+}

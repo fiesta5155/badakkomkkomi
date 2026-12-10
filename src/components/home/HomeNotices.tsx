@@ -75,9 +75,9 @@ function NoticeBoard({ uid }: { uid: string }) {
     setActiveId(nextAnnouncementId(published, active.id));
   };
   return <>
-    {notices.error && <p role="status" className="mt-2 rounded-xl bg-white/90 p-2 text-xs text-rose-800">{notices.error}
+    {notices.error && <p role="status" className="rounded-xl bg-white/90 p-2 text-xs text-rose-800">{notices.error}
       <button type="button" onClick={notices.retry} className="ml-2 min-h-9 underline">다시 확인</button></p>}
-    {active && <section aria-label="공지사항" className="bada-notice-bar mt-2.5 flex min-h-12 items-center gap-2 rounded-2xl border-2 border-white bg-white/95 px-3 text-[#003360] shadow-md">
+    {active && <section aria-label="공지사항" className="bada-notice-bar flex min-h-12 items-center gap-2">
       <span className="shrink-0 text-xl" aria-hidden="true">📢</span>
       <button type="button" onClick={() => setDetailId(active.id)} aria-label={`공지: ${active.title}. 전체 내용 보기`}
         className="min-h-11 min-w-0 flex-1 overflow-hidden text-left text-sm font-bold">
@@ -85,7 +85,7 @@ function NoticeBoard({ uid }: { uid: string }) {
       </button>
       {notices.isAdmin && <button type="button" onClick={() => setManaging(true)} aria-label="공지사항 관리" className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg"><Settings className="h-5 w-5" /></button>}
     </section>}
-    {!active && notices.isAdmin && <button type="button" onClick={() => setManaging(true)} className={`${buttonStyle} mt-2 self-end bg-white/95`}><Settings className="mr-1 inline h-4 w-4" />공지사항 관리</button>}
+    {!active && notices.isAdmin && <button type="button" onClick={() => setManaging(true)} className={`${buttonStyle} self-end bg-white/95`}><Settings className="mr-1 inline h-4 w-4" />공지사항 관리</button>}
     {detail && <NoticeModal title={detail.title} onClose={() => setDetailId(null)}>
       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{detail.body}</p>
       {published.length > 1 && <div className="mt-4 flex flex-wrap gap-2">{published.map((notice, index) => <button key={notice.id} type="button" onClick={() => setDetailId(notice.id)} aria-pressed={detail.id === notice.id} className={buttonStyle}>공지 {index + 1}</button>)}</div>}

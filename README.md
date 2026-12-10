@@ -156,6 +156,7 @@ bada-kkomkkomi/
 │   │   ├── useFirebaseAuth.ts         # Google 로그인·본인 실명 프로필 상태 및 계정 동작
 │   │   ├── useSharedCalendar.ts       # 선박·월·계정별 Firestore 구독 및 정리
 │   │   ├── useCalendarWeather.ts      # 캐시 우선 날씨 표시·한국 날짜/3시간 갱신·재진입 구독
+│   │   ├── useVesselExpiry.ts         # 계정별 선박관리 로컬 저장 및 알림 갱신
 │   │   ├── useAnnouncements.ts        # UID별 공지 관리자 확인·게시 공지 실시간 수신
 │   │   ├── useAppRoute.ts             # URL Query 딥링크, Depth-Aware 히스토리 라우터(navigateHome), 프리셋 관리
 │   │   ├── useAppConfig.ts            # app_config.json + IndexedDB 레이어 통합 로더 및 즉시 운영 반영
@@ -182,6 +183,8 @@ bada-kkomkkomi/
 │   │   ├── announcementModel.ts       # 공지 형식·정렬·순환·단일 관리자 UID 판별
 │   │   ├── announcementService.ts     # 게시 조건 쿼리·공지 실시간 조회·관리자 쓰기 트랜잭션
 │   │   ├── sharedCalendarModel.ts     # 공유 형식·한국 날짜·충돌 검사·로컬 백업 읽기
+│   │   ├── vesselExpiry.ts            # 선박·선원 항목, 명부, 프리셋과 만료 판정
+│   │   ├── vesselExpiryBackup.ts      # 선박·선원 ZIP 백업과 이전 선박 전용 ZIP 읽기
 │   │   ├── routeIslandLabels.ts       # 실제 항구·해안선 데이터의 섬 이름을 경로 순서대로 표시
 │   │   ├── straightRouteService.ts     # 클릭 좌표 보존·순서 번호·마지막 점 제거
 │   │   ├── kakaoMapLoader.ts          # KAKAO_MAP_API_KEY 기반 SDK 동적 로더, 줌 레벨 변환기, 도메인 검증 진단기
@@ -504,4 +507,4 @@ A→B→C→D는 기존 시계방향 순서를 따른다. 임의 정렬·좌표 
 
 전국 VTS: [vtsLayer.ts](src/services/vtsLayer.ts)는 표시 범위·축척·라벨 충돌을 판단하고, [vtsData.ts](src/services/vtsData.ts)는 활성화 후 정적 자료를 지연 로드하며, [vtsMapRenderer.ts](src/services/vtsMapRenderer.ts)는 두 지도 어댑터의 표시 수명주기를 관리합니다. 변환·출처·검증은 [VTS_LAYER.md](docs/VTS_LAYER.md)에 기록합니다.
 
-TBM은 [tbmModel.ts](src/services/tbmModel.ts), [tbmStorage.ts](src/services/tbmStorage.ts), [tbmFiles.ts](src/services/tbmFiles.ts), [tbmPdf.ts](src/services/tbmPdf.ts)로 모델·기기 저장·이전·PDF를 구성합니다. [자료 근거](docs/TBM_SOURCES.md)
+TBM은 [tbmModel.ts](src/services/tbmModel.ts), [tbmStorage.ts](src/services/tbmStorage.ts), [tbmFiles.ts](src/services/tbmFiles.ts), [tbmPdf.ts](src/services/tbmPdf.ts)로 모델·기기 저장·이전·PDF를 구성합니다. [tbmDefaults.ts](src/services/tbmDefaults.ts)는 기본 문구, [tbmPdfLayout.ts](src/services/tbmPdfLayout.ts)는 공란·위험쌍·부제, [tbmPdfImages.ts](src/services/tbmPdfImages.ts)는 원본을 보존하는 PDF 사진 크롭·방향 및 서명 여백 처리를 관리합니다. 4단계 작성과 장소·성명/직책 재사용은 기존 로컬 저장소를 이용합니다. [자료 근거](docs/TBM_SOURCES.md)

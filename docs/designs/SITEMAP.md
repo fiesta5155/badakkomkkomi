@@ -203,6 +203,8 @@ React 컴포넌트에 라우팅, 공간레이어 설정, 실시간 해상기상,
 
 [`src/hooks/useAnnouncements.ts`](../../src/hooks/useAnnouncements.ts)는 현재 UID의 서버 확인된 공지 관리 권한과 공지를 실시간 구독하고 계정·권한·화면 변경 시 정리합니다. [`HomeNotices.tsx`](../../src/components/home/HomeNotices.tsx)는 메인 메뉴 아래 공지 바·전체 내용·모바일 관리 창을 제공하며, 빈 게시 목록에는 바를 숨깁니다. 설정·규칙 백업·적용 절차는 [인수인계](../../HANDOVER.md)에 기록합니다.
 
+[`vesselExpiry.ts`](../../src/services/vesselExpiry.ts)는 선박별 기록, 선원 명부와 선원별 기록, 프리셋, 갱신 이력과 한국 날짜 기준 만료 판정을 관리합니다. [`useVesselExpiry.ts`](../../src/hooks/useVesselExpiry.ts)는 계정별 로컬 저장을 조타실과 메인 알림에 연결합니다. [`vesselExpiryBackup.ts`](../../src/services/vesselExpiryBackup.ts)는 같은 형식의 로컬 ZIP 백업과 이전 버전 복원을 처리합니다.
+
 
 ### 갯바위 접안정보
 
@@ -402,4 +404,4 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 
 전국 VTS: [vtsLayer.ts](../../src/services/vtsLayer.ts)는 표시 범위·축척·라벨 충돌을 판단하고, [vtsData.ts](../../src/services/vtsData.ts)는 활성화 후 정적 자료를 지연 로드하며, [vtsMapRenderer.ts](../../src/services/vtsMapRenderer.ts)는 두 지도 어댑터의 표시 수명주기를 관리합니다. 변환·출처·검증은 [VTS_LAYER.md](../VTS_LAYER.md)에 기록합니다.
 
-TBM은 [tbmModel.ts](../../src/services/tbmModel.ts), [tbmStorage.ts](../../src/services/tbmStorage.ts), [tbmFiles.ts](../../src/services/tbmFiles.ts), [tbmPdf.ts](../../src/services/tbmPdf.ts)로 모델·기기 저장·이전·PDF를 구성한다. [자료 근거](../TBM_SOURCES.md)
+TBM은 [tbmModel.ts](../../src/services/tbmModel.ts), [tbmStorage.ts](../../src/services/tbmStorage.ts), [tbmFiles.ts](../../src/services/tbmFiles.ts), [tbmPdf.ts](../../src/services/tbmPdf.ts)로 모델·기기 저장·이전·PDF를 구성한다. [tbmDefaults.ts](../../src/services/tbmDefaults.ts)는 기본 문구, [tbmPdfLayout.ts](../../src/services/tbmPdfLayout.ts)는 저장값·공란·위험쌍·부제, [tbmPdfImages.ts](../../src/services/tbmPdfImages.ts)는 PDF 출력 전용 크롭·회전·서명 여백을 관리한다. 4단계 초안과 재사용 정보는 기존 IndexedDB에 저장하며 원본 사진·서명은 보존한다. [자료 근거](../TBM_SOURCES.md)

@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode, Ref } from 'react';
 import type { NavPanelType } from '../../hooks/useAppRoute';
 import { HomeNotices } from './HomeNotices';
+import { VesselNotice } from './VesselNotice';
+import type { ExpiryTarget } from '../../services/vesselExpiry';
 import './homeMenuCards.css';
 import './homeHero.css';
 
@@ -33,6 +35,7 @@ export interface HomeScreenProps {
   onSelectNavigationPanel?: (panel: NavPanelType) => void;
   onSelectCalendar?: () => void;
   onOpenSettings?: (section?: 'thresholds' | 'guide' | 'sources') => void;
+  onOpenVessel?: (target?: ExpiryTarget) => void;
   isCustomThresholds?: boolean;
   hasActiveWorkspace?: boolean;
   activeWorkspaceSummary?: string;
@@ -56,6 +59,7 @@ export function HomeScreen({
   onSelectNavigationPanel,
   onSelectCalendar,
   onOpenSettings,
+  onOpenVessel,
 }: HomeScreenProps) {
   const notebookBtnRef = useRef<HTMLButtonElement | null>(null);
   const navigationBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -92,9 +96,10 @@ export function HomeScreen({
       style={{
         paddingTop: 'var(--safe-top)',
         paddingBottom: 'var(--safe-bottom)',
+        paddingInline: 'max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))',
       }}
     >
-      <main className="home-screen__main relative z-10 mx-auto my-auto flex w-full min-w-0 max-w-lg flex-none flex-col px-3 py-2 sm:px-5 sm:py-3">
+      <main className="home-screen__main relative z-10 mx-auto my-auto flex w-full min-w-0 max-w-lg flex-none flex-col gap-2.5 px-3 py-2 sm:px-5 sm:py-3">
         <div className="home-launchpad overflow-hidden rounded-[2rem] border-4 border-white bg-white shadow-lg">
         {/* 승인된 최종 배너 원본을 그대로 표시하고 제목은 접근 가능한 텍스트로 유지 */}
         <section
@@ -144,6 +149,7 @@ export function HomeScreen({
         </div>
 
         <HomeNotices />
+        <VesselNotice onOpen={onOpenVessel} />
 
       </main>
     </div>
