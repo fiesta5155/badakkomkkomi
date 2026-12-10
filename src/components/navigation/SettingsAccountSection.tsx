@@ -28,7 +28,7 @@ export function SettingsInstallMenuItem({ isStandalone, canInstall, onInstall }:
       aria-expanded={!isStandalone && (!canInstall || showGuide) ? showGuide : undefined}
       aria-controls={!isStandalone ? 'settings-install-guide' : undefined}
       className="flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-xl px-2 py-2 text-start hover:bg-sky-50 active:bg-sky-50 disabled:cursor-default">
-      <Download className="h-5 w-5 shrink-0 text-[#00846c]" aria-hidden="true" />
+      <Download className="h-5 w-5 shrink-0 text-[#173552]" aria-hidden="true" />
       <span className="min-w-0 flex-1"><span className="block text-sm font-bold">앱 내려받기</span>
         {installing && <span role="status" className="sr-only">설치 창 여는 중…</span>}</span>
       {!isStandalone && <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />}

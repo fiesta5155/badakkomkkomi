@@ -268,7 +268,7 @@ export function WeatherThresholdSettings({
                 </span>
               </button>
               <button className="home-menu-card" data-theme="calendar" type="button" onClick={() => navigate('vessel')}>
-                <span className="home-menu-card__icon" aria-hidden="true"><Ship /></span>
+                <span className="home-menu-card__icon" aria-hidden="true"><Ship className="text-[#173552]" /></span>
                 <span className="home-menu-card__text">
                   <strong className="home-menu-card__title">선박관리</strong>
                   <span className="home-menu-card__description">정비 메모 · 유효기간 관리</span>
