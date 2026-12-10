@@ -5,6 +5,7 @@ import { helmEntry, helmLaunchPages, isHelmGuidePage, vesselPageTitles } from '.
 test('조타실 전체 화면 범위와 직접 진입 시 이전 단계', () => {
   assert.deepEqual(helmLaunchPages({ section: 'main' }), ['main']);
   assert.deepEqual(helmLaunchPages({ section: 'vessel', target: { crewId: 'crew-1', id: 'item-1' } }), ['main', 'vessel', 'vesselExpiry']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', target: { engineId: 'engine-250-0' } }), ['main', 'vessel', 'vesselMaintenance', 'engineMaintenance']);
   assert.deepEqual(helmLaunchPages({ section: 'thresholds' }), ['main', 'thresholds']);
   assert.deepEqual(helmLaunchPages({ section: 'guide' }), ['main', 'guide']);
   assert.deepEqual(helmLaunchPages({ section: 'sources', source: 'ports_docking' }), ['main', 'sources']);

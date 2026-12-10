@@ -184,7 +184,10 @@ bada-kkomkkomi/
 │   │   ├── announcementService.ts     # 게시 조건 쿼리·공지 실시간 조회·관리자 쓰기 트랜잭션
 │   │   ├── sharedCalendarModel.ts     # 공유 형식·한국 날짜·충돌 검사·로컬 백업 읽기
 │   │   ├── vesselExpiry.ts            # 선박·선원 항목, 명부, 프리셋과 만료 판정
+│   │   ├── engineMaintenance.ts      # 101호 주기관 정비주기·사용시간·정비 이력 계산
 │   │   ├── vesselExpiryBackup.ts      # 선박·선원 ZIP 백업과 이전 선박 전용 ZIP 읽기
+│   │   ├── vesselMemo.ts              # 선박별 메모·조치 이력과 목록 필터
+│   │   ├── vesselMemoStorage.ts       # 계정별 정비·관리 메모 및 사진 IndexedDB
 │   │   ├── routeIslandLabels.ts       # 실제 항구·해안선 데이터의 섬 이름을 경로 순서대로 표시
 │   │   ├── straightRouteService.ts     # 클릭 좌표 보존·순서 번호·마지막 점 제거
 │   │   ├── kakaoMapLoader.ts          # KAKAO_MAP_API_KEY 기반 SDK 동적 로더, 줌 레벨 변환기, 도메인 검증 진단기

@@ -140,7 +140,7 @@ export function HomeScreen({
               icon={<img src={base + 'images/brand/icon_calendar_boat_final.png'} alt="" />}
             />
             <HomeMenuCard
-              title="꼬미의 조타실" description="환경설정 · 이용안내" theme="settings"
+              title="꼬미의 조타실" description="선박관리 · 환경설정" theme="settings"
               onClick={() => onOpenSettings?.('thresholds')}
               icon={<img src={base + 'images/brand/icon_settings_helm_final.png'} alt="" />}
             />

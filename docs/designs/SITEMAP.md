@@ -205,6 +205,10 @@ React 컴포넌트에 라우팅, 공간레이어 설정, 실시간 해상기상,
 
 [`vesselExpiry.ts`](../../src/services/vesselExpiry.ts)는 선박별 기록, 선원 명부와 선원별 기록, 프리셋, 갱신 이력과 한국 날짜 기준 만료 판정을 관리합니다. [`useVesselExpiry.ts`](../../src/hooks/useVesselExpiry.ts)는 계정별 로컬 저장을 조타실과 메인 알림에 연결합니다. [`vesselExpiryBackup.ts`](../../src/services/vesselExpiryBackup.ts)는 같은 형식의 로컬 ZIP 백업과 이전 버전 복원을 처리합니다.
 
+[`engineMaintenance.ts`](../../src/services/engineMaintenance.ts)는 101호 정비주기별 프리셋과 항목별 사용시간 반영·수정·정비 이력을 계산합니다. 기존 선박관리 계정 저장소와 ZIP을 재사용합니다.
+
+[`vesselMemo.ts`](../../src/services/vesselMemo.ts)는 선박별 메모·조치 결과 및 상태별 목록을 처리합니다. [`vesselMemoStorage.ts`](../../src/services/vesselMemoStorage.ts)는 계정별 IndexedDB에 기록과 사진을 저장하며 선박관리 ZIP으로 백업합니다.
+
 
 ### 갯바위 접안정보
 

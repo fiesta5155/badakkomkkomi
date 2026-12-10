@@ -1,4 +1,5 @@
 import { koreaToday, validCalendarDate } from './sharedCalendarModel.ts';
+import { emptyEngineData, engineGroups, isPristineEngine, validEngineData, type EngineData, type EngineTarget } from './engineMaintenance.ts';
 
 export const vessels = ['101', '103'] as const;
 export const categories = ['항해', '기관', '공통'] as const;
@@ -9,7 +10,7 @@ export type VesselTarget = VesselSelection & { id: string };
 export const crewCategories = ['교육', '건강진단', '면허·자격'] as const;
 export type CrewCategory = typeof crewCategories[number];
 export type CrewTarget = { crewId: string; id: string };
-export type ExpiryTarget = VesselTarget | CrewTarget;
+export type ExpiryTarget = VesselTarget | CrewTarget | EngineTarget;
 export type Preset<Group extends string = Category> = { id: string; name: string; category: Group };
 export type Renewal = { previousDue: string; previousServiced?: string; due: string; serviced: string; note: string; createdAt: string };
 export type ExpiryFields = Omit<Preset, 'id'> & { due: string; serviced: string; quantity: string; note: string };
@@ -19,7 +20,7 @@ export type CrewFields = Omit<ExpiryFields, 'category' | 'quantity'> & { categor
 export type CrewItem = CrewFields & { id: string; crewId: string; history: Renewal[] };
 export type CrewData = { members: CrewMember[]; presets: Preset<CrewCategory>[]; items: CrewItem[] };
 type ShipData = { selection: VesselSelection; presets: Preset[]; items: ExpiryItem[] };
-export type VesselData = ShipData & { version: 2; crew: CrewData };
+export type VesselData = ShipData & { version: 3; crew: CrewData; engine: EngineData };
 
 const names: Record<Category, string[]> = {
   항해: ['로켓낙하산신호', '신호홍염', '발연부신호', '구명부환 자기점화등', '구명부환 자기발연신호', 'EPIRB 배터리', 'EPIRB 자동이탈장치', 'SART 배터리', '비상용 휴대 VHF 배터리', '구명줄발사기', '수밀전기등', '구급약품', '해도 및 수로서지'],
@@ -39,7 +40,8 @@ export const defaultCrewPresets = (): Preset<CrewCategory>[] => crewCategories.f
   crewNames[category].map((name, index) => ({ id: `crew-default-${group}-${index}`, name, category })));
 const emptyCrewData = (): CrewData => ({ members: [], presets: defaultCrewPresets(), items: [] });
 export const emptyVesselData = (): VesselData => ({
-  version: 2, selection: { vessel: '101', category: '항해' }, presets: defaultVesselPresets(), items: [], crew: emptyCrewData(),
+  version: 3, selection: { vessel: '101', category: '항해' }, presets: defaultVesselPresets(), items: [], crew: emptyCrewData(),
+  engine: emptyEngineData(),
 });
 export const emptyExpiryFields = (category: Category): ExpiryFields => ({
   name: '', category, due: '', serviced: '', quantity: '', note: '',
@@ -83,11 +85,34 @@ export function activeCrewItems(crew: CrewData, crewId = '') {
 }
 
 export function managementAlerts(data: VesselData, today: string) {
-  const items = [
+  type NoticeItem = DatedItem & { prefix: string; target: ExpiryTarget; more?: number };
+  const items: NoticeItem[] = [
     ...data.items.map(({ id, name, due, vessel, category }) => ({ id: `vessel-${id}`, name, due, prefix: `${vessel}호`, target: { id, vessel, category } })),
     ...activeCrewItems(data.crew).map(({ id, name, due, crewId }) => ({ id: `crew-${id}`, name, due, prefix: '선원', target: { id, crewId } })),
   ];
-  return { ...vesselAlerts(items, today), itemCount: items.length };
+  const counts = expiryOverview(items, today);
+  const dates = sortExpiry(items).flatMap((item, index) => {
+    const status = expiryStatus(item.due, today);
+    if (status.kind !== 'expired' && status.kind !== 'soon') return [];
+    const urgency = status.kind === 'expired' ? 0 : item.due === today ? 1 : status.tone === 'red' ? 2 : 3;
+    return [{ item, status, urgency, index }];
+  });
+  const groups = engineGroups(data.engine);
+  const engines = groups.flatMap(({ alerts }) => {
+    const first = alerts[0];
+    return first ? [{ first, more: alerts.length - 1 }] : [];
+  }).sort((a, b) => a.first.status.remaining! - b.first.status.remaining!).map(({ first, more }, index) => {
+    const urgency = first.status.remaining! < 0 ? 0 : first.status.kind === 'due' ? 1 : 3;
+    if (urgency < 2) counts.expired++;
+    else counts.soon++;
+    const item: NoticeItem = { id: `engine:${first.id}`, name: first.name, due: '', prefix: '101호', target: { engineId: first.id }, more };
+    return { item, status: first.status, urgency, index };
+  });
+  const alerts = [...dates, ...engines].sort((a, b) => a.urgency - b.urgency || a.index - b.index);
+  const engineItems = groups.flatMap(group => group.items).filter(item => item.hours !== null || item.needsReview);
+  counts.normal += engineItems.filter(item => item.status.kind === 'normal').length;
+  return { entries: alerts.slice(0, 2), total: alerts.length, counts, itemCount: items.length + engineItems.length,
+    engineNeedsReview: engineItems.filter(item => item.needsReview).length };
 }
 
 export function resolveVesselTarget(data: VesselData, target: VesselTarget | null) {
@@ -124,15 +149,15 @@ function validCrew(crew: CrewData) {
 }
 
 export function parseVesselData(raw: unknown): VesselData {
-  const data = raw as VesselData | (ShipData & { version: 1 });
-  if ((data?.version !== 1 && data?.version !== 2) || !data.selection || !vessels.includes(data.selection.vessel) ||
+  const data = raw as VesselData | (ShipData & { version: 1 }) | (ShipData & { version: 2; crew: CrewData });
+  if (![1, 2, 3].includes(data?.version) || !data?.selection || !vessels.includes(data.selection.vessel) ||
     !categories.includes(data.selection.category) || !Array.isArray(data.presets) || !data.presets.every(p => isPreset(p, categories)) ||
     !uniqueIds(data.presets) || !Array.isArray(data.items) || !data.items.every(item => isPreset(item, categories) &&
       vessels.includes(item.vessel) && stringWithin(item.quantity, 40) && validHistory(item)) || !uniqueIds(data.items) ||
-    (data.version === 2 && !validCrew(data.crew))) {
+    (data.version !== 1 && !validCrew(data.crew)) || (data.version === 3 && !validEngineData(data.engine))) {
     throw Error('선박관리 데이터 형식을 확인해 주세요.');
   }
-  return data.version === 2 ? data : { ...data, version: 2, crew: emptyCrewData() };
+  return data.version === 3 ? data : { ...data, version: 3, crew: data.version === 1 ? emptyCrewData() : data.crew, engine: emptyEngineData() };
 }
 
 export function renewExpiry<T extends ExpiryItem | CrewItem>(item: T, due: string, serviced: string, note: string, now = new Date()): T {
@@ -152,10 +177,13 @@ function mergeById<T extends { id: string }>(current: T[], restored: T[]) {
   return [...current, ...restored.filter(item => !ids.has(item.id))];
 }
 
-export function mergeVesselBackup(current: VesselData, raw: unknown): VesselData {
+export function mergeVesselBackup(current: VesselData, raw: unknown, replaceEngine: boolean | ((current: EngineData) => boolean) = false): VesselData {
   const restored = parseVesselData(raw);
   const version = (raw as { version: number }).version;
-  return { ...restored, items: mergeById(current.items, restored.items), crew: version === 1 ? current.crew : {
+  const engine = version === 3 && !isPristineEngine(restored.engine) && JSON.stringify(current.engine) !== JSON.stringify(restored.engine) && (
+    isPristineEngine(current.engine) || (typeof replaceEngine === 'function' ? replaceEngine(current.engine) : replaceEngine)
+  ) ? restored.engine : current.engine;
+  return { ...restored, engine, items: mergeById(current.items, restored.items), crew: version === 1 ? current.crew : {
     presets: restored.crew.presets,
     members: mergeById(current.crew.members, restored.crew.members),
     items: mergeById(current.crew.items, restored.crew.items),

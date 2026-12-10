@@ -3,15 +3,18 @@ import { Archive, ChevronDown } from 'lucide-react';
 import { useVesselExpiry, useVesselToday } from '../../hooks/useVesselExpiry';
 import {
   addExpiryPresets, categories, defaultVesselPresets, emptyExpiryFields, expiryColors, expiryDateLabel as dateLabel, expiryOverview, expiryStatus,
-  formatExpiryPresets, renewExpiry, replaceItem, resolveVesselTarget, saveExpiryPresets, sortExpiry, vessels,
-  type ExpiryFields, type ExpiryItem, type ExpiryTarget, type VesselData, type VesselSelection, type VesselTarget,
+  formatExpiryPresets, mergeVesselBackup, renewExpiry, replaceItem, resolveVesselTarget, saveExpiryPresets, sortExpiry, vessels,
+  type ExpiryFields, type ExpiryItem, type ExpiryTarget, type Vessel, type VesselData, type VesselSelection, type VesselTarget,
 } from '../../services/vesselExpiry';
-import { encodeExpiryBackup, expiryBackupSizeLimit, restoreExpiryBackup } from '../../services/vesselExpiryBackup';
+import { decodeVesselBackup, encodeVesselBackup, expiryBackupSizeLimit } from '../../services/vesselExpiryBackup';
+import { readVesselMemos, restoreVesselMemos } from '../../services/vesselMemoStorage';
 
 import { CategoryInput, ExpiryCard, ExpiryToolbar, input, PresetChoices, primary, RenewalForm, RenewalHistory, secondary, selectedTab } from './ExpiryControls';
 import { ExpiryPresetEditor } from './ExpiryPresetEditor';
 import { CrewExpiryWorkspace } from './CrewExpiryWorkspace';
-import type { VesselPage } from './helmNavigation';
+import { EngineMaintenancePanel } from './EngineMaintenancePanel';
+import { VesselMemoPanel } from './VesselMemoPanel';
+import { isMemoSubpage, type VesselPage } from './helmNavigation';
 
 type Write = (update: (current: VesselData) => VesselData) => void;
 type Editor = { mode: 'add' } | { mode: 'edit' | 'renew'; item: ExpiryItem };
@@ -55,8 +58,7 @@ function ExpiryAdd({ data, selection, onDirect, onPresets, onCancel }: {
   </div>;
 }
 
-function downloadBackup(data: VesselData) {
-  const bytes = encodeExpiryBackup(data);
+function downloadBackup(bytes: Uint8Array) {
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/zip' }));
   const link = document.createElement('a');
   link.href = url;
@@ -71,51 +73,99 @@ export function VesselExpiryPanel({ uid, target, ...navigation }: { uid: string 
   const { data, write } = useVesselExpiry(uid);
   const today = useVesselToday();
   if (!data) return <p role="alert" className="text-sm text-red-700">이 기기의 선박관리 데이터를 읽을 수 없습니다.</p>;
-  return <ExpiryManager data={data} write={write} today={today} target={target} {...navigation} />;
+  return <ExpiryManager uid={uid} data={data} write={write} today={today} target={target} {...navigation} />;
 }
 
-function ExpiryManager({ data, write, today, target, page, onNavigate, onBack }: {
-  data: VesselData; write: Write; today: string; target: ExpiryTarget | null;
+function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBack }: {
+  uid: string | null; data: VesselData; write: Write; today: string; target: ExpiryTarget | null;
 } & VesselNavigation) {
   const [scope, setScope] = useState<'vessel' | 'crew'>(target && 'crewId' in target ? 'crew' : 'vessel');
   const [activeTarget, setActiveTarget] = useState(target);
   const [message, setMessage] = useState('');
-  const [restoring, setRestoring] = useState(false);
+  const [backupTask, setBackupTask] = useState<'backup' | 'restore' | null>(null);
   const [revision, setRevision] = useState(0);
   const mounted = useRef(false);
   const listPage = page === 'vessel' || page === 'vesselExpiry';
-  const memo = page === 'vesselMemo';
+  const maintenance = page === 'vesselMaintenance' || page === 'engineMaintenance' || page === 'vesselMemo';
+  const [maintenanceVessel, setMaintenanceVessel] = useState<Vessel>(() => target && 'engineId' in target ? '101' : data.selection.vessel);
+  const vesselForMaintenance = page === 'engineMaintenance' ? '101' : maintenanceVessel;
+  const engineView = page === 'engineMaintenance' || (page === 'vesselMaintenance' && vesselForMaintenance === '101');
+  const memoView = page === 'vesselMemo' || (page === 'vesselMaintenance' && vesselForMaintenance === '103');
+  const memoSubpage = isMemoSubpage(page);
+  const engineTarget = activeTarget && 'engineId' in activeTarget ? activeTarget.engineId : undefined;
   const crewPage = page === 'crewPresets' || page === 'crewRoster';
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  async function restore(file: File) {
-    if (!window.confirm('백업에 포함된 프리셋과 선택 설정을 적용합니다. 기존 명부·관리항목·갱신 이력을 유지하고 새 기록만 가져올까요?')) return;
-    setRestoring(true);
+  function openMaintenance() { setMaintenanceVessel(data.selection.vessel); onNavigate('vesselMaintenance'); }
+
+  async function backup() {
+    setBackupTask('backup');
     setMessage('');
     try {
-      if (file.size > expiryBackupSizeLimit) throw Error('백업 파일이 너무 큽니다.');
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (!mounted.current) return;
-      write(current => restoreExpiryBackup(current, bytes));
-      setActiveTarget(null);
-      setRevision(value => value + 1);
-      setMessage('백업을 복원했습니다.');
+      const bytes = await encodeVesselBackup(data, await readVesselMemos(uid));
+      if (mounted.current) downloadBackup(bytes);
     } catch (error) {
-      if (mounted.current) setMessage(error instanceof Error ? error.message : '백업을 복원하지 못했습니다.');
+      if (mounted.current) setMessage(error instanceof Error ? error.message : '백업을 만들지 못했습니다.');
     } finally {
-      if (mounted.current) setRestoring(false);
+      if (mounted.current) setBackupTask(null);
     }
   }
 
-  return <fieldset disabled={restoring} className="grid min-w-0 gap-2.5">
+  async function restore(file: File) {
+    if (!window.confirm('백업에 포함된 프리셋과 선택 설정을 적용합니다. 기존 명부·관리항목·갱신 이력·메모를 유지하고 새 기록만 가져올까요?')) return;
+    setBackupTask('restore');
+    setMessage('');
+    try {
+      if (file.size > expiryBackupSizeLimit) throw Error('백업 파일이 너무 큽니다.');
+      const archive = decodeVesselBackup(new Uint8Array(await file.arrayBuffer()));
+      if (!mounted.current) return;
+      write(current => mergeVesselBackup(current, archive.expiryData, () => window.confirm(
+        '현재 기기의 주기관 정비 이력을 ZIP 내용으로 교체할까요? 취소하면 현재 주기관 기록을 보존합니다.',
+      )));
+      setActiveTarget(null);
+      setRevision(value => value + 1);
+      try {
+        const count = await restoreVesselMemos(uid, archive.memos);
+        if (!mounted.current) return;
+        if (count) setRevision(value => value + 1);
+        setMessage(archive.memos.length ? `백업을 복원했습니다. 새 메모 ${count}건을 가져왔습니다.` : '백업을 복원했습니다.');
+      } catch {
+        if (mounted.current) setMessage('선박관리 자료는 복원했으나 메모와 사진을 저장하지 못했습니다. 저장공간을 확인한 후 같은 ZIP으로 다시 시도해 주세요.');
+      }
+    } catch (error) {
+      if (mounted.current) setMessage(error instanceof Error ? error.message : '백업을 복원하지 못했습니다.');
+    } finally {
+      if (mounted.current) setBackupTask(null);
+    }
+  }
+
+  return <fieldset disabled={backupTask !== null} className="grid min-w-0 gap-2.5">
     <legend className="sr-only">선박관리</legend>
-    {(memo || listPage) && <div role="group" aria-label="선박관리 메뉴" className="helm-management-menu">
-      <button type="button" className={memo ? selectedTab : secondary} aria-pressed={memo}
-        onClick={() => onNavigate('vesselMemo')}>정비·관리 메모</button>
-      <button type="button" className={!memo ? selectedTab : secondary} aria-pressed={!memo}
+    {(maintenance || listPage) && <div role="group" aria-label="선박관리 메뉴" className="helm-management-menu">
+      <button type="button" className={maintenance ? selectedTab : secondary} aria-pressed={maintenance}
+        onClick={() => { if (!maintenance) openMaintenance(); }}>정비관리</button>
+      <button type="button" className={!maintenance ? selectedTab : secondary} aria-pressed={!maintenance}
         onClick={() => onNavigate('vesselExpiry')}>유효기간 관리</button>
     </div>}
-    {memo && <p className="helm-empty">정비·관리 메모는 준비 중입니다.</p>}
+    {maintenance && <>
+      <VesselPicker vessel={vesselForMaintenance} onSelect={vessel => {
+        if (vessel === vesselForMaintenance) return;
+        setMaintenanceVessel(vessel);
+        setActiveTarget(null);
+        if (page === 'engineMaintenance') onNavigate('vesselMaintenance');
+      }} />
+      <div role="group" aria-label="정비관리 메뉴" className="helm-segment"
+        style={vesselForMaintenance === '103' ? { gridTemplateColumns: '1fr' } : undefined}>
+        {vesselForMaintenance === '101' && <button type="button" aria-pressed={engineView}
+          onClick={() => { if (!engineView) onNavigate('engineMaintenance'); }}>주기관 정비</button>}
+        <button type="button" aria-pressed={memoView} onClick={() => { if (!memoView) onNavigate('vesselMemo'); }}>정비·관리 메모</button>
+      </div>
+      {engineView && <EngineMaintenancePanel key={revision}
+        data={data.engine} today={today} target={engineTarget}
+        write={update => write(current => ({ ...current, engine: update(current.engine) }))} />}
+    </>}
+    {(memoView || memoSubpage) && <VesselMemoPanel key={revision} uid={uid} vessel={vesselForMaintenance} today={today}
+      page={page} onNavigate={onNavigate} onBack={onBack} />}
     {listPage && <div role="group" aria-label="유효기간 관리 대상" className="helm-segment">
       {(['vessel', 'crew'] as const).map(value => <button type="button" key={value}
         aria-pressed={scope === value} onClick={() => setScope(value)}>{value === 'vessel' ? '선박' : '선원'}</button>)}
@@ -133,13 +183,10 @@ function ExpiryManager({ data, write, today, target, page, onNavigate, onBack }:
           write={update => write(current => ({ ...current, crew: update(current.crew) }))} />
       </div>
     </div>
-    {listPage && <details className="helm-backup">
+    {(listPage || maintenance) && <details className="helm-backup">
         <summary><Archive size={15} aria-hidden="true" />백업·복원<ChevronDown size={15} aria-hidden="true" /></summary>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={secondary} onClick={() => {
-            try { downloadBackup(data); setMessage(''); }
-            catch (error) { setMessage(error instanceof Error ? error.message : '백업을 만들지 못했습니다.'); }
-          }}>ZIP 백업</button>
+          <button type="button" className={secondary} onClick={() => void backup()}>ZIP 백업</button>
           <label className={secondary + ' inline-flex items-center focus-within:outline'}>ZIP 복원
             <input type="file" accept=".zip,application/zip" aria-label="ZIP 복원" className="sr-only" onChange={event => {
               const file = event.currentTarget.files?.[0];
@@ -148,7 +195,9 @@ function ExpiryManager({ data, write, today, target, page, onNavigate, onBack }:
             }} />
           </label>
         </div>
-        {(restoring || message) && <p role="status" className="mt-2 break-words text-sm">{restoring ? '복원 중…' : message}</p>}
+        {(backupTask || message) && <p role="status" className="mt-2 break-words text-sm">
+          {backupTask === 'restore' ? '복원 중…' : backupTask === 'backup' ? '백업 준비 중…' : message}
+        </p>}
       </details>}
   </fieldset>;
 }
@@ -221,13 +270,7 @@ function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack 
       }} />
   </>;
   return <>
-      <div aria-label="관리 선박" role="group" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="text-sm font-semibold">관리 선박</span>
-        <div className="ml-auto flex gap-1.5">
-          {vessels.map(vessel => <button type="button" key={vessel} className={selection.vessel === vessel ? selectedTab : secondary}
-            aria-pressed={selection.vessel === vessel} onClick={() => choose({ ...selection, vessel })}>{vessel}호</button>)}
-        </div>
-      </div>
+      <VesselPicker vessel={selection.vessel} onSelect={vessel => choose({ ...selection, vessel })} />
       <div aria-label="관리 분류" role="group" className="grid grid-cols-3 border-b border-slate-200">
         {categories.map(category => <button key={category} className={'min-h-11 border-b-2 text-sm font-semibold ' + (selection.category === category ? 'border-[#173552]' : 'border-transparent')} aria-pressed={selection.category === category} onClick={() => choose({ ...selection, category })}>{category}</button>)}
       </div>
@@ -271,4 +314,14 @@ function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack 
         })}
       </div>}
   </>;
+}
+
+function VesselPicker({ vessel, onSelect }: { vessel: Vessel; onSelect: (vessel: Vessel) => void }) {
+  return <div aria-label="관리 선박" role="group" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+    <span className="text-sm font-semibold">관리 선박</span>
+    <div className="ml-auto flex gap-1.5">
+      {vessels.map(value => <button type="button" key={value} className={vessel === value ? selectedTab : secondary}
+        aria-pressed={vessel === value} onClick={() => onSelect(value)}>{value}호</button>)}
+    </div>
+  </div>;
 }

@@ -157,13 +157,13 @@ test('프리셋 목록 복사에는 모든 분류가 순서대로 나오며 빈 
   assert.equal(saved.crew.members[0].name, member.name);
 });
 
-test('ZIP v1 마이그레이션과 v2 왕복은 기존 명부·기록·빈 설정을 보존한다', () => {
+test('ZIP v1 마이그레이션과 최신 형식 왕복은 기존 명부·기록·빈 설정을 보존한다', () => {
   const data = emptyVesselData();
   const crew = saveCrewItems({ ...data.crew, members: [member], presets: [] }, member.id, [field]);
   crew.items[0] = renewExpiry(crew.items[0], '2027-12-25', today, '완료');
   const legacy = { version: 1, selection: data.selection, items: [item('old', today)], presets: [] };
   const migrated = parseVesselData(legacy);
-  assert.equal(migrated.version, 2);
+  assert.equal(migrated.version, 3);
   assert.deepEqual(migrated.presets, []);
   assert.equal(migrated.crew.presets.length, 10);
   const v1 = zipSync({ 'bada-vessel-expiry.json': strToU8(JSON.stringify(legacy)) });

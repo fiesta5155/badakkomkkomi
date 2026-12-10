@@ -7,7 +7,7 @@ import { SAFE_DEFAULT_THRESHOLDS } from '../../services/ecmwfWeatherService';
 import type { SourceCategoryKey } from '../../config/dataSources';
 import { useFirebaseAuth } from '../../hooks/useFirebaseAuth';
 import type { ExpiryTarget } from '../../services/vesselExpiry';
-import { isHelmGuidePage, isVesselPage, vesselPageTitles, type HelmPage, type SettingsInitialSection } from './helmNavigation';
+import { isHelmGuidePage, isMemoSubpage, isVesselPage, vesselPageTitles, type HelmPage, type SettingsInitialSection } from './helmNavigation';
 import '../home/homeMenuCards.css';
 import './helmMenu.css';
 import { primary, secondary, selectedTab } from './ExpiryControls';
@@ -217,7 +217,9 @@ export function WeatherThresholdSettings({
     if (screen === 'tbm' && tbmNavigationRef.current?.backToRecords()) return;
     if (navigation) { navigation.back(); return; }
     if (screen === 'main') { onClose(); return; }
-    if (screen === 'vesselExpiry' || screen === 'vesselMemo') navigate('vessel');
+    if (screen === 'vesselExpiry' || screen === 'vesselMaintenance') navigate('vessel');
+    else if (isMemoSubpage(screen)) navigate('vesselMemo');
+    else if (screen === 'vesselMemo' || screen === 'engineMaintenance') navigate('vesselMaintenance');
     else if (screen === 'vesselPresets' || screen === 'crewPresets' || screen === 'crewRoster') navigate('vesselExpiry');
     else navigate('main');
   };
