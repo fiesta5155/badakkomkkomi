@@ -24,10 +24,12 @@ function NoticeTicker({id,title,onAdvance}:{id:string;title:string;onAdvance:()=
     const update=()=>{
       const viewport=parent.getBoundingClientRect().width,distance=span.getBoundingClientRect().width;
       if(!viewport||!distance)return;
-      // Preserve the first notice's previous pace as the reference, then apply
-      // the 25% increase and additional 15% increase using real travel distance.
-      if(!baseline.current)baseline.current={title,textWidth:Math.max(0,distance-viewport),duration:Math.max(18,Math.min(60,title.length/3+12))/1.3};
-      if(baseline.current.title===title)baseline.current.textWidth=Math.max(0,distance-viewport);
+      const fontScale = Number(getComputedStyle(span).getPropertyValue('--notice-font-scale')) || 1;
+      const originalTextWidth = Math.max(0, distance - viewport) / fontScale;
+      // Keep the first notice's pace at its original font size and use the
+      // actual travel distance for the larger text.
+      if(!baseline.current)baseline.current={title,textWidth:originalTextWidth,duration:Math.max(18,Math.min(60,title.length/3+12))/1.3};
+      if(baseline.current.title===title)baseline.current.textWidth=originalTextWidth;
       const reference=baseline.current;
       span.style.setProperty('--notice-duration',`${reference.duration*.8/1.15*distance/(reference.textWidth+viewport)}s`);
     };
@@ -80,7 +82,7 @@ function NoticeBoard({ uid }: { uid: string }) {
     {active && <section aria-label="공지사항" className="bada-notice-bar flex min-h-12 items-center gap-2">
       <span className="shrink-0 text-xl" aria-hidden="true">📢</span>
       <button type="button" onClick={() => setDetailId(active.id)} aria-label={`공지: ${active.title}. 전체 내용 보기`}
-        className="min-h-11 min-w-0 flex-1 overflow-hidden text-left text-sm font-bold">
+        className="flex min-h-11 min-w-0 flex-1 items-center overflow-hidden text-left text-sm font-bold">
         <NoticeTicker id={active.id} title={active.title} onAdvance={advance}/>
       </button>
       {notices.isAdmin && <button type="button" onClick={() => setManaging(true)} aria-label="공지사항 관리" className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg"><Settings className="h-5 w-5" /></button>}

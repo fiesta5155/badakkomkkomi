@@ -367,8 +367,8 @@ dialog.bada-modal-dialog::backdrop {
 .workspace-navigation > .workspace-nav-button:first-child::after { content:""; position:absolute; inset-inline-start:0; top:50%; transform:translateY(-50%); width:25%; min-width:48px; height:48px; }
 .workspace-nav-button { display:flex; min-width:0; align-items:center; justify-content:center; gap:3px; border:1px solid transparent; border-radius:9px; font-size:12px; font-weight:800; white-space:nowrap; }
 .workspace-page-title { display:flex; min-width:0; align-items:center; justify-content:center; gap:3px; }
-.workspace-page-title img { width:20px; height:20px; object-fit:contain; }
-.workspace-page-title h1 { margin:0; font-size:11px; font-weight:800; white-space:nowrap; }
+.workspace-page-title img { flex:none; width:23px; height:23px; object-fit:contain; }
+.workspace-page-title h1 { min-width:0; margin:0; font-size:12.5px; line-height:1.2; font-weight:800; text-align:center; word-break:keep-all; overflow-wrap:anywhere; }
 .workspace-switch-button { --nav-accent:var(--knps-blue-primary); --nav-hover:#e0f2fe; border-color:#1674B8; color:var(--nav-accent); font-size:11px; }
 .workspace-switch-button[data-target="notebook"] { --nav-accent:var(--npip-emerald); --nav-hover:#ecfdf5; border-color:#008B7D; background:transparent; box-shadow:none; }
 .notebook-tool-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) 52px; gap:4px; width:100%; }
@@ -434,8 +434,8 @@ dialog.bada-modal-dialog::backdrop {
 @media (hover:hover) and (pointer:fine) {
  .search-history-library [data-history-toolbar] button:enabled:hover { background:#e0f2fe; }
 }
-@media (min-width:375px) { .workspace-page-title h1 {font-size:12px;} }
-@media (min-width:640px) { .workspace-navigation {grid-template-columns:52px minmax(0,1fr) 128px;} .workspace-page-title h1 {font-size:16px;} .workspace-page-title img {width:28px;height:28px;} .workspace-switch-button {font-size:12px;} }
+@media (min-width:375px) { .workspace-page-title h1 {font-size:13.5px;} }
+@media (min-width:640px) { .workspace-navigation {grid-template-columns:52px minmax(0,1fr) 128px;} .workspace-page-title h1 {font-size:18px;} .workspace-page-title img {width:32px;height:32px;} .workspace-switch-button {font-size:12px;} }
 
 .search-history-library .search-record-action { border:1px solid #B5C5CF; border-radius:8px; background:white; }
 .search-history-library [popover] .search-record-action { border:0; }

@@ -3,8 +3,11 @@
   to { transform: translateX(-100%); }
 }
 .bada-notice-copy {
-  display: inline-block;
+  --notice-font-scale: 1.125;
+  display: block;
+  flex: none;
   width: max-content;
+  font-size: calc(1em * var(--notice-font-scale));
   min-width: 100%;
   padding-inline-start: 100%;
   white-space: nowrap;
@@ -14,8 +17,7 @@
   .bada-notice-copy {
     animation: none;
     transform: none;
-    display: block;
-    width: auto;
+    width: 100%;
     padding-inline-start: 0;
     overflow: hidden;
     text-overflow: ellipsis;
