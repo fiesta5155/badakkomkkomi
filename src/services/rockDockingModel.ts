@@ -1,4 +1,4 @@
-import { ROCK_DOCKING_BOUNDARY_CM, ROCK_DOCKING_TIDE_REFERENCE } from '../config/rockDocking.ts';
+import { ROCK_DOCKING_BOUNDARY_CM, ROCK_DOCKING_TIDE_REFERENCE, rockPhotoMime } from '../config/rockDocking.ts';
 import { validCalendarDate, type EntryTimestamp } from './sharedCalendarModel.ts';
 import { tideFreshness, type TideSnapshot } from './khoaTideSchema.ts';
 
@@ -45,7 +45,8 @@ export function validateRock(input: RockInput, pointId?: string, authorUid?: str
   for (const p of input.photos) {
     if (!/^[0-9a-f-]{36}$/.test(p.id) || !['wide', 'close', 'extra'].includes(p.role) || !Number.isInteger(p.size) || p.size < 1 || p.size > 512000
       || !Number.isInteger(p.width) || !Number.isInteger(p.height) || Math.min(p.width, p.height) < 1 || Math.max(p.width, p.height) > 1600
-      || (pointId && authorUid && p.path !== `rockDocking/${pointId}/${authorUid}/${p.id}.webp`)) throw Error('사진 정보를 확인해 주세요.');
+      || (pointId && authorUid && (typeof p.path !== 'string' || !p.path.startsWith(`rockDocking/${pointId}/${authorUid}/`) ||
+        !rockPhotoMime(p.id, p.path.slice(`rockDocking/${pointId}/${authorUid}/`.length))))) throw Error('사진 정보를 확인해 주세요.');
   }
 }
 export function validateRockNote(text: string) { if (!text.trim() || text.trim().length > 4000) throw Error('메모를 4,000자 이내로 입력해 주세요.'); }

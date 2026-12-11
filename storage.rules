@@ -11,15 +11,16 @@ service firebase.storage {
     }
     match /rockDocking/{pointId}/{ownerUid}/{fileName} {
       function point() { return firestore.get(/databases/(default)/documents/rockDockingPoints/$(pointId)).data; }
-      // photo-1..photo-4 use UUID-compatible fixed IDs so deployed Firestore rules stay unchanged.
+      // The four fixed UUIDs each support WebP and JPEG. Only linked files are shared.
       function fixedSlot() {
         return fileName in [
           '00000000-0000-4000-8000-000000000001.webp',
           '00000000-0000-4000-8000-000000000002.webp',
           '00000000-0000-4000-8000-000000000003.webp',
           '00000000-0000-4000-8000-000000000004.webp'
-        ];
+        ] || fileName.matches('^00000000-0000-4000-8000-00000000000[1-4]\\.jpg$');
       }
+      function knownFile() { return fixedSlot() || fileName.matches('^[0-9a-f-]{36}\\.webp$'); }
       function linked(p) {
         let path = 'rockDocking/' + pointId + '/' + ownerUid + '/' + fileName;
         return (p.photos.size() > 0 && p.photos[0].path == path)
@@ -37,18 +38,18 @@ service firebase.storage {
       }
       function validFile() {
         return fixedSlot() && request.resource.size > 0 && request.resource.size <= 512000
-          && request.resource.contentType == 'image/webp'
           && request.resource.metadata.keys().hasOnly(['pointId','ownerUid','photoId'])
           && request.resource.metadata.pointId == pointId && request.resource.metadata.ownerUid == ownerUid
-          && fileName == request.resource.metadata.photoId + '.webp';
+          && ((request.resource.contentType == 'image/webp' && fileName == request.resource.metadata.photoId + '.webp')
+            || (request.resource.contentType == 'image/jpeg' && fileName == request.resource.metadata.photoId + '.jpg'));
       }
       // At most two Firestore documents per evaluation: profile + point, or profile + admin.
-      allow get: if member() && fileName.matches('^[0-9a-f-]{36}\\.webp$') && readable();
+      allow get: if member() && knownFile() && readable();
       allow list: if false;
       allow create, update: if member() && writable() && validFile();
       // Legacy UUID names may be read/cleaned up, but never uploaded again.
       // Cleanup remains possible after unlinking metadata or tombstoning the point.
-      allow delete: if member() && fileName.matches('^[0-9a-f-]{36}\\.webp$') && (request.auth.uid == ownerUid || admin());
+      allow delete: if member() && knownFile() && (request.auth.uid == ownerUid || admin());
     }
     match /{path=**} { allow read, write: if false; }
   }

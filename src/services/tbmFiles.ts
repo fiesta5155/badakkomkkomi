@@ -1,28 +1,15 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { TBM_PHOTO_LIMIT, validTbmCaption, validTbmRecord, type TbmPhoto } from './tbmModel';
+import { compressBrowserPhoto, isHeifPhoto } from './photoImage';
 import type { TbmStorage } from './tbmStorage';
 
 const BACKUP_LIMIT = 128 * 1024 * 1024;
 export async function prepareTbmPhoto(file: File): Promise<Blob> {
-  if (!file.type.startsWith('image/') || file.size > 25 * 1024 * 1024) throw Error('25MB 이하의 사진을 선택해 주세요.');
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw Error('사진을 변환하지 못했습니다.');
-    ctx.fillStyle = 'white';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .83));
-    if (!blob || blob.type !== 'image/jpeg' || blob.size > TBM_PHOTO_LIMIT) throw Error('사진을 저장할 수 없습니다.');
-    return blob;
-  } finally { URL.revokeObjectURL(url); }
+  if ((!file.type.startsWith('image/') && !isHeifPhoto(file)) || file.size > 25 * 1024 * 1024) throw Error('25MB 이하의 사진을 선택해 주세요.');
+  const { blob } = await compressBrowserPhoto(file, {
+    types: ['image/jpeg'], sizes: [1600], qualities: [.83], maxBytes: TBM_PHOTO_LIMIT,
+  });
+  return blob;
 }
 
 export function downloadTbmFile(blob: Blob, name: string) {

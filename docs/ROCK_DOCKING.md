@@ -30,7 +30,7 @@
 ## 사진 저장
 
 - 버킷: badakkomkkomi-firebase.firebasestorage.app
-- WebP, 긴 변 최대 1600px, 1~512000byte, 전체 최대 4장(원경 1, 근경 1, 추가 2).
+- WebP 우선, 미지원·인코딩 실패 시 JPEG, 긴 변 최대 1600px, 1~512000byte, 전체 최대 4장(원경 1, 근경 1, 추가 2).
 - Firestore에는 경로/역할/용량/치수 메타데이터만 저장한다. 실제 사진, Base64, 공개 다운로드 토큰 URL은 Git/Firestore에 저장하지 않는다.
 - 논리 photo-1..photo-4는 기존 Firestore UUID 검증과 호환되는 아래 고정 파일을 사용한다.
 
@@ -41,7 +41,9 @@
 | photo-3 | 00000000-0000-4000-8000-000000000003 |
 | photo-4 | 00000000-0000-4000-8000-000000000004 |
 
-경로는 rockDocking/{pointId}/{authorUid}/{고정UUID}.webp이다. Storage 규칙은 지점 소유자 폴더의 네 파일만 생성/교체하도록 제한한다. 임의 이름, 다섯 번째 파일, 다른 작성자의 교체/삭제, 비회원, 잘못된 프로필, MIME/용량 불일치는 거부한다. 기존 관리자 삭제 정리만 허용한다. 사용자별 객체 목록 조회는 허용하지 않는다. 서버 규칙은 이미지 바이너리/픽셀을 디코딩하지 않으며 브라우저가 실제 WebP 변환과 치수 제한을 수행한다.
+경로는 `rockDocking/{pointId}/{authorUid}/{고정UUID}.webp` 또는 `.jpg`다. 실제 반환 Blob의 MIME으로 확장자를 정한다. Storage는 네 슬롯의 두 인코딩 이름만 생성·교체할 수 있고 Firestore는 같은 슬롯 ID의 중복과 다섯 번째 사진을 거부한다. 공유 조회는 연결된 경로로 제한한다. 기존 소유자·회원·관리자 권한과 MIME·용량 제한은 유지한다. 서버 규칙은 사진 바이너리와 픽셀을 디코딩하지 않으며 변환과 치수 제한은 브라우저에서 적용한다.
+
+사진첩·카메라 파일은 브라우저 디코더로 열며, ImageBitmap이 실패하면 이미지 요소로 한 번 더 시도한다. HEIC·HEIF는 기기의 디코더가 지원하는 경우에 열 수 있다. 디코딩할 수 없으면 JPEG 선택을 안내하고 저장 전 입력과 기존 사진을 보존한다.
 
 사진은 선택한 지점에서만 인증 다운로드한다. 브라우저에서 480px 미리보기를 만들고 확대 시 동일 Blob의 전체 크기 URL을 생성한다. 별도 서버 썸네일은 없으므로 최초 전송량은 압축 사진 크기와 같다. 확대/스와이프는 추가 요청하지 않으며 URL은 닫기/패널 전환 시 해제한다. 사진은 PWA 사전 캐시에 포함하지 않고 Storage 요청은 NetworkOnly를 사용한다.
 
@@ -59,7 +61,7 @@ Firestore/Storage 규칙 및 승인된 Storage→Firestore 문서 읽기 서비�
 
 사진 CORS 문제는 정상 media GET의 200/Range 206 응답에 Access-Control-Allow-Origin이 없던 것으로 재현했다. 기존 OPTIONS/403에는 헤더가 있어 사전 요청만으로 발견되지 않았다. 승인된 두 로컬 origin(http://localhost:5174, http://127.0.0.1:5174)에 GET, Content-Type/Content-Range 노출, maxAgeSeconds 600을 적용한 뒤 정상 응답 헤더를 확인했다. Authorization은 Firebase 인증, Range는 SDK 다운로드 제한을 위한 정상 헤더다.
 
-**현재 Pages origin https://fiesta5155.github.io는 CORS 허용 목록에 없다.** 따라서 Pages의 사진 조회와 기존 사진 백업/교체는 운영 origin 허용 전까지 제한된다. Pages 프런트엔드 배포와 사진 CORS 준비 상태를 구분해야 한다. 이번 릴리스에서는 요청에 따라 CORS/IAM/운영 규칙을 변경하지 않는다. 추후 별도 승인 후 CORS를 보완해야 하며 origin에 /badakkomkkomi/ 경로를 넣지 않는다.
+2026-12-11 운영 버킷에서 Pages origin `https://fiesta5155.github.io`가 기존 두 로컬 origin과 함께 GET CORS 허용 목록에 있음을 확인했다. JPEG 전환 배포에는 앱과 Firestore·Storage 규칙 반영이 모두 필요하다. 기존 IAM과 CORS 설정을 사용한다.
 
 GitHub Actions의 VITE_FIREBASE_STORAGE_BUCKET 변수가 위 버킷과 일치함을 읽기 전용으로 확인했다. 기존 배포 워크플로는 Storage를 포함한 Firebase 웹 설정을 빌드에 전달한다. 비공개 자격증명은 VITE_ 변수에 넣지 않는다.
 

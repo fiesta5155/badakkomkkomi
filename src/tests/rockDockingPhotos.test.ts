@@ -76,3 +76,19 @@ it('metadata denial is distinguishable from upload failure and restores original
  await assert.rejects(applyRockPhotoPlan(plan,m.store,()=>rockSaveStep('사진 메타데이터 저장','rockDockingPoints/p',async()=>{throw Object.assign(Error('denied'),{code:'permission-denied'});})),e=>rockSaveDiagnostic(e).stage==='사진 메타데이터 저장'&&rockSaveDiagnostic(e).code==='permission-denied');
  assert.equal(await m.files.get(a.path).text(),'old');
 });
+
+it('JPEG uses the same photo ID and a MIME-specific path, and a failed swap restores the prior WebP',async()=>{
+ const a=photo(),old=data('old-webp').blob,m=memory([[a,old]]);
+ const jpeg={...data(),blob:new Blob(['jpeg'],{type:'image/jpeg'})};
+ const plan=planRockPhotos('p','owner',[{role:'wide',photo:a,data:jpeg}],[a]),next=plan.photos[0];
+ assert.equal(next.id,a.id);assert.equal(next.path,a.path.replace('.webp','.jpg'));
+ assert.deepEqual(plan.removals,[a]);
+ await assert.rejects(applyRockPhotoPlan(plan,m.store,async()=>{throw Error('commit denied');}),RockPhotoSaveError);
+ assert.equal(m.files.get(a.path),old);assert.equal(m.files.has(next.path),false);
+ await applyRockPhotoPlan(plan,m.store,async()=>{});
+ assert.equal(m.files.get(next.path)?.type,'image/jpeg');assert.equal(m.files.has(a.path),false);
+ const reverse=planRockPhotos('p','owner',[{role:'wide',photo:next,data:data()}],[next]);
+ assert.equal(reverse.photos[0].path,a.path);
+ await applyRockPhotoPlan(reverse,m.store,async()=>{});
+ assert.equal(m.files.get(a.path)?.type,'image/webp');assert.equal(m.files.has(next.path),false);
+});

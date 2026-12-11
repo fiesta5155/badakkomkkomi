@@ -8,6 +8,7 @@ import { ROCK_STATES, rockComparison, rockIslandId, validateRock, type RockInput
 import { ROCK_TRIAL_NOTICE } from '../../services/rockDockingTrialTides';
 import { compressRockPhoto, loadRockPhoto, removeRockPhoto, rockStorageReady, rockPhotoStore } from '../../services/rockDockingPhotos';
 import { applyRockPhotoPlan, planRockPhotos, sameRockPhotos, RockPhotoCommitUncertain, RockPhotoSaveError, rockSaveStep, rockSaveDiagnostic } from '../../services/rockDockingPhotoPlan';
+import { decodePhotoImage, encodePhotoCanvas, photoCanvas, PHOTO_INPUT_ACCEPT } from '../../services/photoImage';
 import { koreaToday } from '../../services/sharedCalendarModel';
 
 const button = 'min-h-11 rounded-xl border border-sky-200 bg-white px-3 text-sm font-bold text-[#003360] disabled:opacity-50';
@@ -38,16 +39,19 @@ function RockDialog({ open = true, title, children, onClose, back }: { open?: bo
     </div>
   </dialog>;
 }
-const photoLabel = (photo: RockPhoto) => photo.role === 'wide' ? '원경' : photo.role === 'close' ? '근경' : '추가 사진';
+const photoLabel = (photo: Pick<RockPhoto, 'role'>) => photo.role === 'wide' ? '원경' : photo.role === 'close' ? '근경' : '추가 사진';
 async function photoThumbnail(blob: Blob) {
-  const bitmap = await createImageBitmap(blob);
   try {
-    const scale = Math.min(1,480 / Math.max(bitmap.width,bitmap.height));
-    const canvas = document.createElement('canvas'); canvas.width = Math.max(1,Math.round(bitmap.width*scale)); canvas.height = Math.max(1,Math.round(bitmap.height*scale));
-    const context = canvas.getContext('2d'); if (!context) return blob;
-    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    return await new Promise<Blob>(resolve => canvas.toBlob(value => resolve(value ?? blob),'image/webp',.75));
-  } finally { bitmap.close(); }
+    const image = await decodePhotoImage(blob);
+    try {
+      const canvas = photoCanvas(image, 480, true);
+      try {
+        return await encodePhotoCanvas(canvas, 'image/webp', .75)
+          ?? await encodePhotoCanvas(canvas, 'image/jpeg', .75)
+          ?? blob;
+      } finally { canvas.width = canvas.height = 0; }
+    } finally { image.release(); }
+  } catch { return blob; }
 }
 function Gallery({ photos }: { photos: RockPhoto[] }) {
   const ordered = [...photos].sort((a,b) => ['wide','close','extra'].indexOf(a.role)-['wide','close','extra'].indexOf(b.role));
@@ -199,7 +203,12 @@ function RockForm({ workspace, point, picked, onPick, onSaved }: { workspace: Ro
     <label className="block text-sm font-bold">접안 지점명<input className={input} value={name} onChange={e => setName(e.target.value)} required maxLength={80} /></label>
     <div><button type="button" className={button} disabled={busy || recoveryRequired} onClick={onPick}>지도에서 위치 선택</button>{coords && <p className="mt-1 text-xs text-slate-600">{coords.lat.toFixed(5)}°N, {coords.lng.toFixed(5)}°E</p>}</div>
     <div className="grid grid-cols-2 gap-2">{slots.map((s, i) => <div key={i} className="min-w-0 rounded-xl border border-sky-200 p-2">
-      <label className="block text-xs font-bold">{s.role === 'wide' ? '원경' : s.role === 'close' ? '근경' : '추가 사진'}<input className="mt-2 w-full text-xs" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || recoveryRequired || !rockStorageReady()} onChange={e => { void updateSlot(i, e.target.files?.[0]); e.target.value = ''; }} /></label>
+      <label className="block text-xs font-bold">{s.role === 'wide' ? '원경' : s.role === 'close' ? '근경' : '추가 사진'}<input className="mt-2 w-full text-xs" type="file" accept={PHOTO_INPUT_ACCEPT} disabled={busy || recoveryRequired || !rockStorageReady()} onChange={e => { void updateSlot(i, e.target.files?.[0]); e.target.value = ''; }} /></label>
+      <label className="relative inline-flex min-h-11 items-center text-xs font-bold text-[#003360] focus-within:underline">
+        카메라<input type="file" accept="image/*" capture="environment" aria-label={photoLabel(s) + ' 카메라 ' + (i + 1)}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0" disabled={busy || recoveryRequired || !rockStorageReady()}
+          onChange={e => { void updateSlot(i, e.target.files?.[0]); e.target.value = ''; }} />
+      </label>
       {s.preview ? <img src={s.preview} alt="선택한 사진" className="mt-2 h-20 w-full rounded-lg object-cover" /> : s.photo && <p className="mt-1 text-xs">등록된 사진</p>}
       <div className="mt-1 flex flex-wrap gap-1"><button type="button" className={button} disabled={busy || recoveryRequired || i === 0} aria-label={`사진 ${i + 1} 앞으로`} onClick={() => setSlots(items => { const next = [...items]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; return next; })}>↑</button><button type="button" className={button} disabled={busy || recoveryRequired || i === slots.length - 1} aria-label={`사진 ${i + 1} 뒤로`} onClick={() => setSlots(items => { const next = [...items]; [next[i], next[i + 1]] = [next[i + 1], next[i]]; return next; })}>↓</button>
         <button type="button" className={button} disabled={busy || recoveryRequired} aria-label={`사진 ${i + 1} 삭제`} onClick={() => setSlots(items => s.role === 'extra' ? items.filter((_, n) => n !== i) : items.map((item, n) => n === i ? { role: item.role } : item))}>삭제</button></div>

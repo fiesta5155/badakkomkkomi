@@ -141,3 +141,35 @@ it('missing new slot reads as absent while denied backup and upload retain SDK c
  await assert.rejects(other.read(photo),e=>e.stage==='사진 백업'&&e.path===photo.path&&e.cause.code==='storage/unauthorized');
  await assert.rejects(other.write(photo,payload('RIFF')),e=>e.stage==='사진 업로드'&&e.path===photo.path&&e.cause.code==='storage/unauthorized');
 });
+
+it('JPEG and WebP share the authorized lifecycle and reject swapped MIME types',async()=>{
+ const p=await create(),db=dbFor('owner'),storage=context('owner').storage();
+ const initial=planRockPhotos(p.id,'owner',[{role:'wide',data:payload('RIFF')}],[]);
+ let current=p;
+ const store=()=>createRockPhotoStore(storage,async()=> (await getRockPoint(db,p.id,true)).revision===current.revision);
+ const commit=photos=>saveRockPoint(db,owner,{...input(),photos},current);
+ await applyRockPhotoPlan(initial,store(),commit);current=await getRockPoint(db,p.id,true);
+ const old=current.photos[0],jpeg={blob:new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}),width:800,height:400};
+ const update=planRockPhotos(p.id,'owner',[{role:'wide',photo:old,data:jpeg},{role:'close',data:jpeg},{role:'extra',data:jpeg},{role:'extra',data:jpeg}],current.photos);
+ const next=update.photos[0];
+ await assertFails(uploadRaw(storage,next.path,next.id,p.id,'owner',new Uint8Array(4),'image/webp'));
+ await assertFails(uploadRaw(storage,old.path,old.id,p.id,'owner',new Uint8Array(4),'image/jpeg'));
+ await assertFails(uploadRaw(context('other').storage(),next.path,next.id,p.id,'owner',new Uint8Array(4),'image/jpeg'));
+ await assertFails(uploadRaw(storage,next.path.replace('001.jpg','005.jpg'),'00000000-0000-4000-8000-000000000005',p.id,'owner',new Uint8Array(4),'image/jpeg'));
+ await assertFails(uploadRaw(storage,next.path,next.id,p.id,'owner',new Uint8Array(512001),'image/jpeg'));
+ await assert.rejects(applyRockPhotoPlan(update,store(),async()=>{throw Error('failed metadata');}),RockPhotoSaveError);
+ assert.equal((await store().read(old)).type,'image/webp');
+ assert.equal(await store().read(next),null);
+ await applyRockPhotoPlan(update,store(),commit);current=await getRockPoint(db,p.id,true);
+ assert.equal(current.photos.length,4);
+ assert.deepEqual(current.photos.map(photo=>photo.path),update.photos.map(photo=>photo.path));
+ assert.equal((await store().read(next)).type,'image/jpeg');
+ const reader=context('other').storage();
+ assert.deepEqual([...new Uint8Array(await assertSucceeds(getBytes(ref(reader,next.path))))],[255,216,255,217]);
+ await assertFails(deleteObject(ref(reader,next.path)));
+ assert.equal(await store().read(old),null);
+ const remove=planRockPhotos(p.id,'owner',[],current.photos);
+ await applyRockPhotoPlan(remove,store(),commit);
+ assert.deepEqual((await getRockPoint(db,p.id,true)).photos,[]);
+ assert.equal(await store().read(next),null);
+});

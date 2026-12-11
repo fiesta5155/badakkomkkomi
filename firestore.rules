@@ -216,24 +216,26 @@ service cloud.firestore {
       return r == null || (r is map && r.keys().hasAll(['min','max']) && r.keys().hasOnly(['min','max'])
         && r.min is number && r.max is number && r.min >= -2000 && r.max <= 2000 && r.min <= r.max);
     }
-    function rockPhoto(index, id, owner) {
-      let p = request.resource.data.photos[index];
+    function rockPhoto(p, directory) {
+      let file = directory + p.id;
       return p is map && p.keys().hasOnly(['id','path','role','size','width','height'])
-        && p.id is string && p.id.matches('^[0-9a-f-]{36}$') && p.path == 'rockDocking/' + id + '/' + owner + '/' + p.id + '.webp'
+        && p.id is string && (p.path == file + '.webp' ? p.id.matches('^[0-9a-f-]{36}$')
+          : p.path == file + '.jpg' && p.id.matches('^00000000-0000-4000-8000-00000000000[1-4]$'))
         && p.role in ['wide','close','extra'] && p.size is int && p.size > 0 && p.size <= 512000
         && p.width is int && p.width > 0 && p.width <= 1600 && p.height is int && p.height > 0 && p.height <= 1600;
     }
     function rockPhotos(id, owner) {
       let p = request.resource.data.photos;
       let n = p.size();
+      let directory = 'rockDocking/' + id + '/' + owner + '/';
       let ids = [n > 0 ? p[0].id : '', n > 1 ? p[1].id : '', n > 2 ? p[2].id : '', n > 3 ? p[3].id : ''];
       let roles = [n > 0 ? p[0].role : '', n > 1 ? p[1].role : '', n > 2 ? p[2].role : '', n > 3 ? p[3].role : ''];
       let primary = roles.removeAll(['extra','']);
       return p is list && n <= 4
         && ids.toSet().size() == n + (n < 4 ? 1 : 0)
         && primary.toSet().size() == primary.size() && roles.removeAll(['wide','close','']).size() <= 2
-        && (n < 1 || rockPhoto(0, id, owner)) && (n < 2 || rockPhoto(1, id, owner))
-        && (n < 3 || rockPhoto(2, id, owner)) && (n < 4 || rockPhoto(3, id, owner));
+        && (n < 1 || rockPhoto(p[0], directory)) && (n < 2 || rockPhoto(p[1], directory))
+        && (n < 3 || rockPhoto(p[2], directory)) && (n < 4 || rockPhoto(p[3], directory));
     }
     function rockPoint(id) {
       let d = request.resource.data;

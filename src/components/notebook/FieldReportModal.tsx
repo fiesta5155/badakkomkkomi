@@ -1,3 +1,4 @@
+import { compressBrowserPhoto, PHOTO_INPUT_ACCEPT } from '../../services/photoImage';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Mail,
@@ -43,6 +44,7 @@ export function FieldReportModal({
   const setPhotos=(update:(previous:string[])=>string[])=>updateDraft(previous=>({...previous,photos:update(previous.photos)}));
   const [reporterName, setReporterName] = useState(defaultReporterName);
   const [isSending, setIsSending] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false), [photoError, setPhotoError] = useState('');
   const [feedback,setFeedback]=useState(''),[fallback,setFallback]=useState(false),[copyFailed,setCopyFailed]=useState(false);
   const reportData=():FieldReportData=>({pointId,pointName,lat:initialLat,lng:initialLng,reporterName,memo,photos,createdAt:new Date().toISOString()});
   const fallbackBody=()=>{const payload=buildEmailReportPayload(reportData());return payload.subject+'\n\n'+payload.body;};
@@ -61,41 +63,28 @@ export function FieldReportModal({
 
   if (!isOpen) return null;
 
-  // 사진 업로드 및 Canvas 압축 (최대 1200px)
-  const handlePhotoUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    Array.from(files).forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const maxDim = 1200;
-
-          if (width > height && width > maxDim) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else if (height > maxDim) {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx?.drawImage(img, 0, 0, width, height);
-
-          const compressed = canvas.toDataURL('image/jpeg', 0.82);
-          setPhotos((prev) => [...prev, compressed].slice(0, 4));
-        };
-        img.src = event.target?.result as string;
-      };
-      reader.readAsDataURL(file);
-    });
+  const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).slice(0, 4 - photos.length);
+    e.target.value = '';
+    if (!files.length || photoBusy) return;
+    setPhotoBusy(true);
+    setPhotoError('');
+    try {
+      for (const file of files) {
+        const { blob } = await compressBrowserPhoto(file, {
+          types: ['image/jpeg'], sizes: [1200], qualities: [.82], maxBytes: Infinity,
+        });
+        const photo = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(Error('사진을 읽지 못했습니다.'));
+          reader.readAsDataURL(blob);
+        });
+        setPhotos(previous => [...previous, photo].slice(0, 4));
+      }
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : '사진을 첨부하지 못했습니다.');
+    } finally { setPhotoBusy(false); }
   };
 
   const removePhoto = (index: number) => {
@@ -104,7 +93,7 @@ export function FieldReportModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if(isSending)return;
+    if(isSending || photoBusy)return;
     if (!memo.trim()) {
       alert('현장 메모 내용을 입력해주세요.');
       return;
@@ -228,7 +217,8 @@ export function FieldReportModal({
                   <span className="mt-1 text-[10px] font-bold">사진 추가</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept={PHOTO_INPUT_ACCEPT}
+                    disabled={photoBusy}
                     multiple
                     capture="environment"
                     onChange={handlePhotoUpload}
@@ -238,6 +228,7 @@ export function FieldReportModal({
                 </label>
               )}
             </div>
+            {photoError && <p role="alert" className="mt-1 text-xs text-rose-700">{photoError}</p>}
           </div>
 
 
@@ -249,7 +240,7 @@ export function FieldReportModal({
           {/* 제출 버튼 */}
           <button
             type="submit"
-            disabled={isSending}
+            disabled={isSending || photoBusy}
             className="flex h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#00846c] text-sm font-bold text-white transition enabled:active:scale-[0.96] disabled:opacity-50"
           >
             <Share2 className="h-4 w-4" />
