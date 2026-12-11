@@ -28,7 +28,8 @@ jobs:
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
-        (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
+        (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch' ||
+         github.event.workflow_run.event == 'push')))
     permissions:
       contents: read
       actions: read
@@ -182,7 +183,7 @@ jobs:
           script: |
             const workflowPath = '.github/workflows/collect-navigational-warnings.yml';
             const allowed = run => run.path === workflowPath && run.head_branch === 'main' &&
-              run.status === 'completed' && ['schedule', 'workflow_dispatch'].includes(run.event);
+              run.status === 'completed' && ['schedule', 'workflow_dispatch', 'push'].includes(run.event);
             const output = (artifact, run, attempt) => {
               core.setOutput('id', String(artifact.id));
               core.setOutput('run', String(run.id));

@@ -1,10 +1,10 @@
 # 항행경보 4단계: 단일 Pages 배포 연결
 
-로컬 구현·검증 문서다. 이번 작업에서는 commit, push, Actions 원격 실행, 실제 Pages 배포를 하지 않는다. 수집기·인증 방식·`KHOA_NAV_WARNING_SERVICE_KEY`·매시간 23분 수집 일정과 목록/상세 디자인은 유지한다.
+수집·게시의 운영 구조와 마지막 정상 자료 보존 정책을 기록한다.
 
 ## 기존 구조와 선택
 
-- `.github/workflows/collect-navigational-warnings.yml`: UTC/KST 매시 23분, 순차 수집·재시도 후 v1 JSON 아티팩트 저장. 실패 실행도 이전 정상 자료와 실패 상태를 보관할 수 있다. 배포 권한은 없다.
+- `.github/workflows/collect-navigational-warnings.yml`: UTC/KST 매시 23분, 수동 실행, main의 수집기 파일 변경 시 순차 수집·재시도 후 v1 JSON 아티팩트 저장. 일반 앱 변경의 push에서는 수집을 추가 실행하지 않는다. 실패 실행도 이전 정상 자료와 실패 상태를 보관할 수 있다. 배포 권한은 없다.
 - `.github/workflows/deploy-pages.yml`: push/main·수동·일일 일정의 단일 전체 앱 배포. 조석은 성공 배포 아티팩트/Pages를 복구하고 필요할 때만 API로 32일 묶음을 갱신한다. `pages` concurrency 그룹을 사용한다.
 - 앱은 항행경보 패널을 열 때 정적 JSON을 읽는다. Pages 빌드의 `VITE_BASE_PATH`는 `configure-pages`가 확인한 `base_path`에서 정하므로 실제 Pages 하위 경로와 일치한다. 로컬 빌드는 기존 저장소 이름/명시적 환경변수 규칙을 유지한다.
 
@@ -12,7 +12,7 @@
 
 ```mermaid
 flowchart LR
-  A[매시간 23분 수집] --> B[수집 JSON 아티팩트]
+  A[일정·수동·수집기 변경 시 수집] --> B[수집 JSON 아티팩트]
   B --> C[기존 Pages workflow_run]
   P[현재 게시 JSON] --> D[검증·이전 정상 자료 보존]
   C --> D
@@ -26,7 +26,7 @@ flowchart LR
 
 ## 워크플로 보호
 
-기존 Pages 워크플로가 정확한 수집 워크플로 이름의 `workflow_run: completed`를 받는다. 같은 저장소/main의 schedule/manual 실행만 허용하고, API에서 path·branch·event·완료 상태·run attempt를 재검증한다. 다른 워크플로가 같은 이름을 붙인 아티팩트는 원래 workflow run ID와 맞지 않으면 거부한다. 만료·이전 attempt를 새 결과로 채택하지 않는다. 아티팩트는 runner 임시 폴더에 받고 JSON만 읽는다.
+기존 Pages 워크플로가 정확한 수집 워크플로 이름의 `workflow_run: completed`를 받는다. 같은 저장소/main의 일정·수동·수집기 변경 push 실행을 허용하고, API에서 path·branch·event·완료 상태·run attempt를 재검증한다. 다른 워크플로가 같은 이름을 붙인 아티팩트는 원래 workflow run ID와 맞지 않으면 거부한다. 만료·이전 attempt를 새 결과로 채택하지 않는다. 아티팩트는 runner 임시 폴더에 받고 JSON만 읽는다.
 
 배포는 기존 `concurrency: pages`, `cancel-in-progress:false` 및 단 하나의 `actions/deploy-pages`를 유지한다. checkout은 최신 main이며 실제 checkout SHA를 기록해 배포 직전 main과 다시 비교한다. `workflow_run`의 이벤트 SHA로 이전 앱을 덮지 않는다. 대기 실행이 합쳐지거나 늦게 도착해도 이미 게시한 최신 정상 자료/실패 상태를 더 과거 아티팩트로 되돌리지 않는다.
 

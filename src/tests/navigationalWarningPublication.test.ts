@@ -118,6 +118,10 @@ test('one Pages entry point serializes all events and never collects tides for w
   assert.match(workflow, /head_repository.full_name == github.repository/);
   assert.match(workflow, /eventRun.run_attempt/);
   assert.match(collector, /cron: '23 \* \* \* \*'/);
+  assert.match(collector, /push:\s*branches: \['main'\]\s*paths:/);
+  assert.match(collector, /'scripts\/lib\/navigational-warnings\.mjs'/);
+  assert.match(collector, /\['schedule', 'workflow_dispatch', 'push'\]\.includes\(run.event\)/);
+  assert.match(workflow, /github\.event\.workflow_run\.event == 'push'/);
   assert.match(collector, /secrets.KHOA_NAV_WARNING_SERVICE_KEY/);
   assert.ok(!collector.includes('actions/deploy-pages'));
 });
@@ -145,6 +149,10 @@ test('actual workflow selector rejects forks, PRs, expired attempts and spoofed 
   assert.equal((await invoke({ expired: true })).outputs.id, undefined);
   assert.equal((await invoke({ attempt: 1 })).rejected, true);
   assert.equal((await invoke({ push: true })).outputs.id, '2');
+  assert.equal((await invoke({ event: 'push' })).outputs.id, '2');
+  assert.equal((await invoke({ event: 'push', fork: true })).rejected, true);
+  assert.equal((await invoke({ event: 'push', push: true })).outputs.id, '2');
+  assert.equal((await invoke({ event: 'pull_request', push: true })).outputs.id, undefined);
 });
 
 function workflowGuard(file: string, step: string) {
