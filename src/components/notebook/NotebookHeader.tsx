@@ -5,7 +5,7 @@ import {SearchEmergencyControl} from './SearchEmergencyControl';
 export function WorkspaceNavigation({active,onHome,onSwitch,headingRef}:{active:'notebook'|'navigation';onHome:()=>void;onSwitch:(screen:'notebook'|'navigation')=>void;headingRef:Ref<HTMLHeadingElement>}){
  return <div className="workspace-navigation pointer-events-auto mx-auto w-full max-w-3xl" aria-label="주요 화면">
   <button type="button" onClick={onHome} aria-label="홈" title="홈 화면으로 이동" className="workspace-nav-button"><Home size={18} aria-hidden="true"/><span>홈</span></button>
-  <div className="workspace-page-title"><img src={`${import.meta.env.BASE_URL}images/brand/${active==='notebook'?'icon_notebook_map_alpha.png':'icon_navigation_clock_alpha.png'}`} alt="" aria-hidden="true"/><h1 ref={headingRef} tabIndex={-1}>{active==='notebook'?'꼬미의 바다수첩':'바닷길 콕콕'}</h1></div>
+  <div className="workspace-page-title"><img src={`${import.meta.env.BASE_URL}images/brand/${active==='notebook'?'icon_notebook_map_alpha.png':'icon_navigation_clock_final.png'}`} alt="" aria-hidden="true"/><h1 ref={headingRef} tabIndex={-1}>{active==='notebook'?'꼬미의 바다수첩':'바닷길 콕콕'}</h1></div>
   <button type="button" onClick={()=>onSwitch(active==='notebook'?'navigation':'notebook')} className="workspace-nav-button workspace-switch-button" data-target={active==='notebook'?'navigation':'notebook'}><ArrowLeftRight size={14} aria-hidden="true"/><span>{active==='notebook'?'바닷길 콕콕':'바다수첩'}</span></button>
  </div>;
 }
