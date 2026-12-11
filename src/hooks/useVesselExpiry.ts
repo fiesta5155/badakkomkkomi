@@ -1,8 +1,24 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { emptyVesselData, koreaToday, parseVesselData, type VesselData } from '../services/vesselExpiry.ts';
+import { emptyVesselData, koreaToday, parseMaintenancePreference, parseVesselData, parseVesselManagementView, type MaintenanceSelection, type VesselData, type VesselManagementView } from '../services/vesselExpiry.ts';
 
 const eventName = 'bada-vessel-expiry-change';
 export const vesselStorageKey = (uid: string | null) => 'bada_vessel_expiry_v1:' + (uid ? 'user:' + uid : 'local');
+export const vesselMaintenancePreferenceKey = (uid: string | null) => vesselStorageKey(uid) + ':maintenance-selection';
+
+export function useVesselManagementView(uid: string | null) {
+  const key = vesselStorageKey(uid) + ':management-view';
+  const [view, setView] = useState(() => {
+    try { return parseVesselManagementView(localStorage.getItem(key)); }
+    catch { return parseVesselManagementView(null); }
+  });
+  function remember(changes: Partial<VesselManagementView>) {
+    const next = { ...view, ...changes };
+    setView(next);
+    try { localStorage.setItem(key, JSON.stringify(next)); }
+    catch { /* Keep the selection in this session. */ }
+  }
+  return { view, remember };
+}
 
 function subscribe(key: string, notify: () => void) {
   const local = (event: Event) => { if ((event as CustomEvent<string>).detail === key) notify(); };
@@ -44,6 +60,23 @@ export function useVesselExpiry(uid: string | null) {
     catch { return null; }
   }, [raw]);
   return { data, write: source.write };
+}
+
+export function useVesselMaintenancePreference(uid: string | null) {
+  const key = vesselMaintenancePreferenceKey(uid);
+  const source = useMemo(() => ({
+    subscribe: (notify: () => void) => subscribe(key, notify),
+    read: () => {
+      try { return localStorage.getItem(key); }
+      catch { return null; }
+    },
+    save(selection: MaintenanceSelection) {
+      localStorage.setItem(key, JSON.stringify(selection));
+      window.dispatchEvent(new CustomEvent(eventName, { detail: key }));
+    },
+  }), [key]);
+  const raw = useSyncExternalStore(source.subscribe, source.read);
+  return { preference: parseMaintenancePreference(raw), save: source.save };
 }
 
 export function useVesselToday() {

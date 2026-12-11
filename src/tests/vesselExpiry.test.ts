@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import {
   activeCrewItems, addExpiryPresets, defaultCrewPresets, defaultVesselPresets, emptyExpiryFields, emptyVesselData,
-  expiryStatus, formatExpiryPresets, koreaToday, managementAlerts, mergeVesselBackup, parseVesselData, removeCrewMember,
+  expiryStatus, formatExpiryPresets, koreaToday, managementAlerts, mergeVesselBackup, parseMaintenancePreference, parseVesselData, parseVesselManagementView, removeCrewMember,
   removeExpiryPresets, renewExpiry, replaceItem, resolveCrewTarget, resolveMaintenanceSelection, resolveVesselTarget, saveCrewItems, saveExpiryPresets,
   sortExpiry, vesselAlerts,
   type CrewFields, type CrewMember, type ExpiryItem,
 } from '../services/vesselExpiry.ts';
 import { encodeExpiryBackup, restoreExpiryBackup } from '../services/vesselExpiryBackup.ts';
-import { vesselStorageKey } from '../hooks/useVesselExpiry.ts';
+import { vesselMaintenancePreferenceKey, vesselStorageKey } from '../hooks/useVesselExpiry.ts';
 
 const today = '2026-12-10';
 function item(id: string, due: string, vessel: ExpiryItem['vessel'] = '101'): ExpiryItem {
@@ -34,6 +34,27 @@ test('정비관리 설정은 로컬 JSON과 ZIP을 왕복하며 기존 백업에
   assert.deepEqual(restoreExpiryBackup(current, encodeExpiryBackup(emptyVesselData())).maintenanceSelection, preference);
   assert.equal(parseVesselData(emptyVesselData()).maintenanceSelection, undefined);
   assert.deepEqual(parseVesselData({ ...current, maintenanceSelection: { vessel: '999' } }).maintenanceSelection, { vessel: '101', tab: 'engine' });
+});
+
+test('정비관리 전용 로컬 설정은 기록 키와 분리하고 유효한 계정별 선택만 읽는다', () => {
+  assert.equal(vesselMaintenancePreferenceKey(null), vesselStorageKey(null) + ':maintenance-selection');
+  assert.notEqual(vesselMaintenancePreferenceKey('crew-a'), vesselMaintenancePreferenceKey(null));
+  assert.notEqual(vesselMaintenancePreferenceKey('crew-a'), vesselMaintenancePreferenceKey('crew-b'));
+  for (const selection of [{ vessel: '103', tab: 'memo' }, { vessel: '101', tab: 'engine' }, { vessel: '101', tab: 'memo' }]) {
+    assert.deepEqual(parseMaintenancePreference(JSON.stringify(selection)), selection);
+  }
+  for (const invalid of [null, 'bad JSON', 'null', '{"vessel":"103","tab":"engine"}', '{"vessel":"999","tab":"memo"}', '{"vessel":"101"}']) {
+    assert.equal(parseMaintenancePreference(invalid), null);
+  }
+});
+
+test('선박관리 화면은 저장한 내부 탭과 조회 상태를 복원하고 잘못된 값만 기본값으로 읽는다', () => {
+  const defaults = { tab: 'expiry', scope: 'vessel', vesselFilter: 'all', crewFilter: 'alert', crewId: '' };
+  assert.deepEqual(parseVesselManagementView(null), defaults);
+  assert.deepEqual(parseVesselManagementView('bad JSON'), defaults);
+  const remembered = { tab: 'maintenance', scope: 'crew', vesselFilter: 'alert', crewFilter: 'all', crewId: 'member-1' };
+  assert.deepEqual(parseVesselManagementView(JSON.stringify(remembered)), remembered);
+  assert.deepEqual(parseVesselManagementView('{"scope":"crew","crewFilter":null,"crewId":3}'), { ...defaults, scope: 'crew' });
 });
 
 test('한국 자정과 만료 임박 구간의 경계', () => {

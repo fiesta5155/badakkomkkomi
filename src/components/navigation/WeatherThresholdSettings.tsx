@@ -34,6 +34,7 @@ interface WeatherThresholdSettingsProps {
   focusSourceId?: SourceCategoryKey | null;
   vesselTarget?: ExpiryTarget | null;
   navigation?: { page: HelmPage; go: (page: HelmPage) => void; back: () => void; home: () => void };
+  fromManagementNotice?: boolean;
   onSave: (thresholds: WeatherThresholds) => boolean | void;
   onReset?: () => void;
   isStandalone: boolean;
@@ -50,6 +51,7 @@ export function WeatherThresholdSettings({
   initialSection = 'main',
   focusSourceId = null,
   vesselTarget = null,
+  fromManagementNotice = false,
   navigation,
   onSave,
   onReset,
@@ -217,10 +219,7 @@ export function WeatherThresholdSettings({
     if (screen === 'tbm' && tbmNavigationRef.current?.backToRecords()) return;
     if (navigation) { navigation.back(); return; }
     if (screen === 'main') { onClose(); return; }
-    if (screen === 'vesselExpiry' || screen === 'vesselMaintenance') navigate('vessel');
-    else if (isMemoSubpage(screen)) navigate('vesselMemo');
-    else if (screen === 'vesselMemo' || screen === 'engineMaintenance') navigate('vesselMaintenance');
-    else if (screen === 'vesselPresets' || screen === 'crewPresets' || screen === 'crewRoster') navigate('vesselExpiry');
+    if (isMemoSubpage(screen) || screen === 'vesselPresets' || screen === 'crewPresets' || screen === 'crewRoster') navigate('vessel');
     else navigate('main');
   };
   const openAccount = () => {
@@ -281,7 +280,7 @@ export function WeatherThresholdSettings({
         </nav>}
         {vesselScreen && <Suspense fallback={<p role="status">선박관리 불러오는 중…</p>}>
           {auth.status === 'loading' ? <p role="status">계정 확인 중…</p>
-            : <VesselExpiryPanel key={auth.user?.uid ?? 'local'} uid={auth.user?.uid ?? null} target={vesselTarget}
+            : <VesselExpiryPanel key={auth.user?.uid ?? 'local'} uid={auth.user?.uid ?? null} target={vesselTarget} fromManagementNotice={fromManagementNotice}
               page={screen} onNavigate={navigate} onBack={goBack} />}
         </Suspense>}
         {screen === 'tbm' && <Suspense fallback={<p role="status">TBM 불러오는 중…</p>}>

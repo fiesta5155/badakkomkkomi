@@ -4,8 +4,7 @@ import { helmEntry, helmLaunchPages, isHelmGuidePage, replacesHelmPage, vesselPa
 
 test('조타실 전체 화면 범위와 직접 진입 시 이전 단계', () => {
   assert.deepEqual(helmLaunchPages({ section: 'main' }), ['main']);
-  assert.deepEqual(helmLaunchPages({ section: 'vessel', target: { crewId: 'crew-1', id: 'item-1' } }), ['main', 'vessel', 'vesselExpiry']);
-  assert.deepEqual(helmLaunchPages({ section: 'vessel', target: { engineId: 'engine-250-0' } }), ['main', 'vessel', 'vesselMaintenance', 'engineMaintenance']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel' }), ['main', 'vessel']);
   assert.deepEqual(helmLaunchPages({ section: 'thresholds' }), ['main', 'thresholds']);
   assert.deepEqual(helmLaunchPages({ section: 'guide' }), ['main', 'guide']);
   assert.deepEqual(helmLaunchPages({ section: 'sources', source: 'ports_docking' }), ['main', 'sources']);
@@ -28,20 +27,17 @@ test('조타실 히스토리는 현재 세션의 올바른 화면만 복구한�
   assert.equal(helmEntry({ badaHelm: { ...entry, page: 'preferences' } }, 'current'), null);
 });
 
-test('관리알림은 유효기간 또는 주기관 화면 하나만 이력에 추가한다', () => {
-  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true }), ['vesselExpiry']);
-  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { vessel: '103', category: '공통', id: 'ship-1' } }), ['vesselExpiry']);
-  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { crewId: 'crew-1', id: 'item-1' } }), ['vesselExpiry']);
-  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { engineId: 'engine-250-0' } }), ['engineMaintenance']);
+test('관리알림은 대상에 관계없이 선박관리 화면 하나만 이력에 추가한다', () => {
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true }), ['vessel']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { vessel: '103', category: '공통', id: 'ship-1' } }), ['vessel']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { crewId: 'crew-1', id: 'item-1' } }), ['vessel']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { engineId: 'engine-250-0' } }), ['vessel']);
+  assert.equal(vesselPageTitles.vessel, '선박관리');
+  assert.equal(helmEntry({ badaHelm: { session: 'current', page: 'vesselExpiry', depth: 1 } }, 'current'), null);
 });
 
-test('선박관리의 탭은 이력을 교체하고 하위 화면과 일반 진입 단계는 이력을 남긴다', () => {
-  assert.equal(replacesHelmPage('vesselExpiry', 'vesselMaintenance'), true);
-  assert.equal(replacesHelmPage('engineMaintenance', 'vesselMemo'), true);
-  assert.equal(replacesHelmPage('vesselMemo', 'vesselMaintenance'), true);
-  assert.equal(replacesHelmPage('vessel', 'vesselExpiry'), false);
-  assert.equal(replacesHelmPage('vessel', 'vesselMaintenance'), false);
-  assert.equal(replacesHelmPage('vesselExpiry', 'crewPresets'), false);
-  assert.equal(replacesHelmPage('vesselMemo', 'vesselMemoDetail'), false);
+test('선박관리 하위 화면은 직전 화면의 이력을 보존한다', () => {
+  assert.equal(replacesHelmPage('vessel', 'crewPresets'), false);
+  assert.equal(replacesHelmPage('vessel', 'vesselMemoDetail'), false);
   assert.equal(replacesHelmPage('vesselMemoDetail', 'vesselMemoEdit'), false);
 });

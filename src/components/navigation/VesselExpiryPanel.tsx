@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Archive, ChevronDown } from 'lucide-react';
-import { useVesselExpiry, useVesselToday } from '../../hooks/useVesselExpiry';
+import { useVesselExpiry, useVesselMaintenancePreference, useVesselManagementView, useVesselToday } from '../../hooks/useVesselExpiry';
 import {
   addExpiryPresets, categories, defaultVesselPresets, emptyExpiryFields, expiryColors, expiryDateLabel as dateLabel, expiryOverview, expiryStatus,
   formatExpiryPresets, mergeVesselBackup, renewExpiry, replaceItem, resolveMaintenanceSelection, resolveVesselTarget, saveExpiryPresets, sortExpiry, vessels,
-  type ExpiryFields, type ExpiryItem, type ExpiryTarget, type MaintenanceSelection, type Vessel, type VesselData, type VesselSelection, type VesselTarget,
+  type ExpiryFields, type ExpiryFilter, type ExpiryItem, type ExpiryTarget, type MaintenanceSelection, type Vessel, type VesselData, type VesselManagementView, type VesselSelection, type VesselTarget,
 } from '../../services/vesselExpiry';
 import { decodeVesselBackup, encodeVesselBackup, expiryBackupSizeLimit } from '../../services/vesselExpiryBackup';
 import { readVesselMemos, restoreVesselMemos } from '../../services/vesselMemoStorage';
@@ -19,6 +19,7 @@ import { isMemoSubpage, type VesselPage } from './helmNavigation';
 type Write = (update: (current: VesselData) => VesselData) => void;
 type Editor = { mode: 'add' } | { mode: 'edit' | 'renew'; item: ExpiryItem };
 type VesselNavigation = { page: VesselPage; onNavigate: (page: VesselPage) => void; onBack: () => void };
+type VesselLaunch = { uid: string | null; target: ExpiryTarget | null; fromManagementNotice: boolean };
 
 function ExpiryForm({ initial, onSave, onCancel }: { initial: ExpiryFields; onSave: (fields: ExpiryFields) => void; onCancel: () => void }) {
   const [fields, setFields] = useState(initial);
@@ -69,26 +70,34 @@ function downloadBackup(bytes: Uint8Array) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export function VesselExpiryPanel({ uid, target, ...navigation }: { uid: string | null; target: ExpiryTarget | null } & VesselNavigation) {
+export function VesselExpiryPanel({ uid, target, fromManagementNotice, ...navigation }: VesselLaunch & VesselNavigation) {
   const { data, write } = useVesselExpiry(uid);
   const today = useVesselToday();
   if (!data) return <p role="alert" className="text-sm text-red-700">이 기기의 선박관리 데이터를 읽을 수 없습니다.</p>;
-  return <ExpiryManager uid={uid} data={data} write={write} today={today} target={target} {...navigation} />;
+  return <ExpiryManager uid={uid} data={data} write={write} today={today} target={target} fromManagementNotice={fromManagementNotice} {...navigation} />;
 }
 
-function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBack }: {
-  uid: string | null; data: VesselData; write: Write; today: string; target: ExpiryTarget | null;
-} & VesselNavigation) {
-  const [scope, setScope] = useState<'vessel' | 'crew'>(target && 'crewId' in target ? 'crew' : 'vessel');
+function ExpiryManager({ uid, data, write, today, target, fromManagementNotice, page, onNavigate, onBack }: {
+  data: VesselData; write: Write; today: string;
+} & VesselLaunch & VesselNavigation) {
+  const { view, remember } = useVesselManagementView(uid);
+  const [tab, setTab] = useState<VesselManagementView['tab']>(() => fromManagementNotice
+    ? target && 'engineId' in target ? 'maintenance' : 'expiry'
+    : view.tab);
+  const [scope, setScope] = useState<VesselManagementView['scope']>(() => fromManagementNotice
+    ? target && 'crewId' in target ? 'crew' : 'vessel'
+    : view.scope);
   const [activeTarget, setActiveTarget] = useState(target);
   const [message, setMessage] = useState('');
   const [backupTask, setBackupTask] = useState<'backup' | 'restore' | null>(null);
   const [revision, setRevision] = useState(0);
   const mounted = useRef(false);
-  const listPage = page === 'vessel' || page === 'vesselExpiry';
-  const maintenance = page === 'vesselMaintenance' || page === 'engineMaintenance' || page === 'vesselMemo';
-  const [maintenanceSelection, setMaintenanceSelection] = useState(() =>
-    resolveMaintenanceSelection(data.maintenanceSelection, data.selection.vessel, page === 'engineMaintenance' ? target : null));
+  const listPage = page === 'vessel' && tab === 'expiry';
+  const maintenance = page === 'vessel' && tab === 'maintenance';
+  const { preference, save: savePreference } = useVesselMaintenancePreference(uid);
+  const [unsavedPreference, setUnsavedPreference] = useState<MaintenanceSelection | null>(null);
+  const rememberedPreference = preference ?? data.maintenanceSelection;
+  const maintenanceSelection = unsavedPreference ?? resolveMaintenanceSelection(rememberedPreference, data.selection.vessel, activeTarget);
   const vesselForMaintenance = maintenanceSelection.vessel;
   const engineView = maintenance && maintenanceSelection.tab === 'engine';
   const memoView = maintenance && maintenanceSelection.tab === 'memo';
@@ -97,25 +106,33 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
   const crewPage = page === 'crewPresets' || page === 'crewRoster';
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  function openMaintenance() {
-    const selection = resolveMaintenanceSelection(data.maintenanceSelection, data.selection.vessel);
-    selectMaintenance(selection, !data.maintenanceSelection);
-    onNavigate('vesselMaintenance');
+  function selectTab(next: VesselManagementView['tab']) {
+    if (next === tab) return;
+    setActiveTarget(null);
+    setTab(next);
+    remember({ tab: next });
+    if (next === 'maintenance' && !preference) {
+      rememberMaintenance(resolveMaintenanceSelection(unsavedPreference ?? rememberedPreference, data.selection.vessel));
+    }
   }
 
-  function selectMaintenance(next: MaintenanceSelection, remember = true) {
+  function rememberMaintenance(next: MaintenanceSelection) {
+    try {
+      savePreference(next);
+      setUnsavedPreference(null);
+    } catch { setUnsavedPreference(next); }
+  }
+
+  function selectMaintenance(next: MaintenanceSelection) {
     setActiveTarget(null);
-    setMaintenanceSelection(next);
-    if (!remember) return;
-    try { write(current => ({ ...current, maintenanceSelection: next })); }
-    catch { /* Keep the current selection available if the preference cannot be saved. */ }
+    rememberMaintenance(next);
   }
 
   async function backup() {
     setBackupTask('backup');
     setMessage('');
     try {
-      const bytes = await encodeVesselBackup(data, await readVesselMemos(uid));
+      const bytes = await encodeVesselBackup({ ...data, maintenanceSelection: rememberedPreference }, await readVesselMemos(uid));
       if (mounted.current) downloadBackup(bytes);
     } catch (error) {
       if (mounted.current) setMessage(error instanceof Error ? error.message : '백업을 만들지 못했습니다.');
@@ -132,10 +149,16 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
       if (file.size > expiryBackupSizeLimit) throw Error('백업 파일이 너무 큽니다.');
       const archive = decodeVesselBackup(new Uint8Array(await file.arrayBuffer()));
       if (!mounted.current) return;
-      write(current => mergeVesselBackup(current, archive.expiryData, () => window.confirm(
-        '현재 기기의 주기관 정비 이력을 ZIP 내용으로 교체할까요? 취소하면 현재 주기관 기록을 보존합니다.',
-      )));
+      let restoredPreference: MaintenanceSelection | undefined;
+      write(current => {
+        const updated = mergeVesselBackup(current, archive.expiryData, () => window.confirm(
+          '현재 기기의 주기관 정비 이력을 ZIP 내용으로 교체할까요? 취소하면 현재 주기관 기록을 보존합니다.',
+        ));
+        if ((archive.expiryData as Partial<VesselData>)?.maintenanceSelection !== undefined) restoredPreference = updated.maintenanceSelection;
+        return updated;
+      });
       setActiveTarget(null);
+      if (restoredPreference) rememberMaintenance(restoredPreference);
       setRevision(value => value + 1);
       try {
         const count = await restoreVesselMemos(uid, archive.memos);
@@ -156,15 +179,14 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
     <legend className="sr-only">선박관리</legend>
     {(maintenance || listPage) && <div role="group" aria-label="선박관리 메뉴" className="helm-management-menu">
       <button type="button" className={maintenance ? selectedTab : secondary} aria-pressed={maintenance}
-        onClick={() => { if (!maintenance) openMaintenance(); }}>정비관리</button>
+        onClick={() => selectTab('maintenance')}>정비관리</button>
       <button type="button" className={!maintenance ? selectedTab : secondary} aria-pressed={!maintenance}
-        onClick={() => onNavigate('vesselExpiry')}>유효기간 관리</button>
+        onClick={() => selectTab('expiry')}>유효기간 관리</button>
     </div>}
     {maintenance && <>
       <VesselPicker vessel={vesselForMaintenance} onSelect={vessel => {
         if (vessel === vesselForMaintenance) return;
         selectMaintenance(resolveMaintenanceSelection({ ...maintenanceSelection, vessel }, vessel));
-        if (page === 'engineMaintenance') onNavigate('vesselMaintenance');
       }} />
       <div role="group" aria-label="정비관리 메뉴" className="helm-segment"
         style={vesselForMaintenance === '103' ? { gridTemplateColumns: '1fr' } : undefined}>
@@ -172,14 +194,13 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
           onClick={() => {
             if (engineView) return;
             selectMaintenance({ vessel: '101', tab: 'engine' });
-            onNavigate('engineMaintenance');
           }}>주기관 정비</button>}
         <button type="button" aria-pressed={memoView} onClick={() => {
           if (memoView) return;
           selectMaintenance({ vessel: vesselForMaintenance, tab: 'memo' });
-          onNavigate('vesselMemo');
         }}>정비·관리 메모</button>
       </div>
+      {unsavedPreference && <p role="alert" className="text-sm text-red-700">정비관리 선택을 이 기기에 저장하지 못했습니다.</p>}
       {engineView && <EngineMaintenancePanel key={revision}
         data={data.engine} today={today} target={engineTarget}
         write={update => write(current => ({ ...current, engine: update(current.engine) }))} />}
@@ -188,18 +209,20 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
       page={page} onNavigate={onNavigate} onBack={onBack} />}
     {listPage && <div role="group" aria-label="유효기간 관리 대상" className="helm-segment">
       {(['vessel', 'crew'] as const).map(value => <button type="button" key={value}
-        aria-pressed={scope === value} onClick={() => setScope(value)}>{value === 'vessel' ? '선박' : '선원'}</button>)}
+        aria-pressed={scope === value} onClick={() => { setScope(value); remember({ scope: value }); }}>{value === 'vessel' ? '선박' : '선원'}</button>)}
     </div>}
     <div hidden={!(listPage && scope === 'vessel') && page !== 'vesselPresets'}>
       <div className="grid gap-2.5">
         <ExpiryWorkspace key={revision} data={data} write={write} today={today}
-          target={activeTarget && 'vessel' in activeTarget ? activeTarget : null} page={page} onNavigate={onNavigate} onBack={onBack} />
+          target={activeTarget && 'vessel' in activeTarget ? activeTarget : null} page={page} onNavigate={onNavigate} onBack={onBack}
+          initialFilter={view.vesselFilter} onFilterChange={value => remember({ vesselFilter: value })} />
       </div>
     </div>
     <div hidden={!(listPage && scope === 'crew') && !crewPage}>
       <div className="grid gap-2.5">
         <CrewExpiryWorkspace key={revision} crew={data.crew} vesselPresets={data.presets} today={today}
           target={activeTarget && 'crewId' in activeTarget ? activeTarget : null} page={page} onNavigate={onNavigate} onBack={onBack}
+          initialFilter={view.crewFilter} initialCrewId={view.crewId} onSelectionChange={remember}
           write={update => write(current => ({ ...current, crew: update(current.crew) }))} />
       </div>
     </div>
@@ -222,13 +245,14 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
   </fieldset>;
 }
 
-function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack }: {
+function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack, initialFilter, onFilterChange }: {
   data: VesselData; write: Write; today: string; target: VesselTarget | null;
+  initialFilter: ExpiryFilter; onFilterChange: (filter: ExpiryFilter) => void;
 } & VesselNavigation) {
   const [initial] = useState(() => resolveVesselTarget(data, target));
   const [selection, setSelection] = useState(initial.selection);
   const [openId, setOpenId] = useState(initial.id);
-  const [filter, setFilter] = useState<'all' | 'alert'>('all');
+  const [filter, setFilter] = useState<ExpiryFilter>(() => target ? 'all' : initialFilter);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [message, setMessage] = useState('');
   const [presetError, setPresetError] = useState('');
@@ -237,9 +261,7 @@ function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack 
     if (!target) return;
     focusedItem.current?.scrollIntoView({ block: 'nearest' });
     focusedItem.current?.focus({ preventScroll: true });
-    try { write(current => ({ ...current, selection: initial.selection })); }
-    catch { /* The item remains accessible even if the preference cannot be saved. */ }
-  }, [target, write, initial]);
+  }, [target]);
   const matching = data.items.filter(row => row.vessel === selection.vessel && row.category === selection.category);
   const counts = expiryOverview(matching, today);
   const visible = sortExpiry(matching).filter(row => filter === 'all' || ['expired', 'soon'].includes(expiryStatus(row.due, today).kind));
@@ -260,7 +282,8 @@ function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack 
       return false;
     }
   }
-  function choose(next: VesselSelection) { if (commit(current => current, next)) setFilter('all'); }
+  function changeFilter(next: ExpiryFilter) { setFilter(next); onFilterChange(next); }
+  function choose(next: VesselSelection) { if (commit(current => current, next)) changeFilter('all'); }
   const duplicates = (fields: ExpiryFields, id?: string) => data.items.some(item =>
     item.id !== id && item.vessel === selection.vessel && item.category === fields.category && item.name === fields.name && item.due === fields.due);
   function saveFields(fields: ExpiryFields, existing?: ExpiryItem) {
@@ -268,12 +291,12 @@ function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack 
     if (duplicates(fields, existing?.id) && !window.confirm('같은 이름과 관리기한의 항목이 있습니다. 별도로 저장할까요?')) return;
     const item = { ...fields, id: existing?.id ?? crypto.randomUUID(), vessel: selection.vessel, history: existing?.history ?? [] };
     if (commit(current => ({ ...current, items: existing ? replaceItem(current.items, existing, item) : [...current.items, item] }),
-      { vessel: selection.vessel, category: item.category }, item.id)) setFilter('all');
+      { vessel: selection.vessel, category: item.category }, item.id)) changeFilter('all');
   }
   function registerPresets(ids: Set<string>) {
     const repeated = data.presets.some(p => ids.has(p.id) && duplicates({ ...emptyExpiryFields(p.category), name: p.name }));
     if (repeated && !window.confirm('기한이 미설정된 같은 이름의 항목이 있습니다. 별도로 등록할까요?')) return;
-    if (commit(current => addExpiryPresets(current, ids, selection.vessel, selection.category))) setFilter('all');
+    if (commit(current => addExpiryPresets(current, ids, selection.vessel, selection.category))) changeFilter('all');
   }
   const cancel = () => { setEditor(null); setMessage(''); };
   if (page === 'vesselPresets') return <>
@@ -300,7 +323,7 @@ function ExpiryWorkspace({ data, write, today, target, page, onNavigate, onBack 
         <span className={expiryColors.green}>정상 <strong className="text-[#173552]">{counts.normal}</strong></span>
         {counts.unset > 0 && <span className={expiryColors.muted}>미설정 <strong className="text-[#173552]">{counts.unset}</strong></span>}
       </p>
-      <ExpiryToolbar filter={filter} onFilter={setFilter} onPresets={() => { setPresetError(''); onNavigate('vesselPresets'); }}
+      <ExpiryToolbar filter={filter} onFilter={changeFilter} onPresets={() => { setPresetError(''); onNavigate('vesselPresets'); }}
         onAdd={() => { setEditor({ mode: 'add' }); setMessage(''); }} />
       {message && <p role="alert" className="break-words text-sm text-red-700">{message}</p>}
       {editor ? <div className="min-w-0 rounded-xl border border-slate-200 p-3">

@@ -9,6 +9,7 @@ import {
 } from './ExpiryControls';
 import { ExpiryPresetEditor } from './ExpiryPresetEditor';
 import type { VesselPage } from './helmNavigation';
+import type { ExpiryFilter, VesselManagementView } from '../../services/vesselExpiry';
 
 const dateTitles: Record<CrewCategory, string> = { 교육: '이수일', 건강진단: '검진일', '면허·자격': '발급일' };
 type WriteCrew = (update: (crew: CrewData) => CrewData) => void;
@@ -141,14 +142,16 @@ function CrewItemForm({ members, presets, initialCrewId, item, onSave, onCancel 
   </form>;
 }
 
-export function CrewExpiryWorkspace({ crew, vesselPresets, write, today, target, page, onNavigate, onBack }: {
+export function CrewExpiryWorkspace({ crew, vesselPresets, write, today, target, page, onNavigate, onBack,
+  initialFilter, initialCrewId, onSelectionChange }: {
   crew: CrewData; vesselPresets: Preset[]; write: WriteCrew; today: string; target: CrewTarget | null;
   page: VesselPage; onNavigate: (page: VesselPage) => void; onBack: () => void;
+  initialFilter: ExpiryFilter; initialCrewId: string; onSelectionChange: (changes: Pick<Partial<VesselManagementView>, 'crewId' | 'crewFilter'>) => void;
 }) {
   const [initial] = useState(() => resolveCrewTarget(crew, target));
-  const [selection, setSelection] = useState(initial.crewId);
+  const [selection, setSelection] = useState(target ? initial.crewId : initialCrewId);
   const [openId, setOpenId] = useState(initial.id);
-  const [filter, setFilter] = useState<'all' | 'alert'>(initial.id ? 'all' : 'alert');
+  const [filter, setFilter] = useState<ExpiryFilter>(initial.id ? 'all' : initialFilter);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [message, setMessage] = useState('');
   const focusedItem = useRef<HTMLButtonElement>(null);
@@ -190,6 +193,7 @@ export function CrewExpiryWorkspace({ crew, vesselPresets, write, today, target,
     show(null);
     setSelection(owner);
     setFilter('all');
+    onSelectionChange({ crewId: owner, crewFilter: 'all' });
     setOpenId(nextId);
   }
 
@@ -207,10 +211,10 @@ export function CrewExpiryWorkspace({ crew, vesselPresets, write, today, target,
   </>;
   return <>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-      <MemberSelect members={members} value={crewId} all onChange={id => { setSelection(id); setOpenId(''); show(null); }} />
+      <MemberSelect members={members} value={crewId} all onChange={id => { setSelection(id); setOpenId(''); show(null); onSelectionChange({ crewId: id }); }} />
       <button type="button" className={secondary} onClick={() => { setMessage(''); onNavigate('crewRoster'); }}>선원 관리</button>
     </div>
-    <ExpiryToolbar filter={filter} onFilter={value => { setFilter(value); setOpenId(''); }}
+    <ExpiryToolbar filter={filter} onFilter={value => { setFilter(value); setOpenId(''); onSelectionChange({ crewFilter: value }); }}
       onPresets={() => { setMessage(''); onNavigate('crewPresets'); }}
       onAdd={() => show({ mode: 'add' })} addDisabled={!members.length} />
     {message && <p role="alert" className="break-words text-sm text-red-700">{message}</p>}
@@ -225,7 +229,7 @@ export function CrewExpiryWorkspace({ crew, vesselPresets, write, today, target,
           if (commit(current => {
             if (!current.members.some(member => member.id === editor.item.crewId && !member.archived)) throw Error('보관된 선원의 항목은 갱신할 수 없습니다.');
             return { ...current, items: replaceItem(current.items, editor.item, renewExpiry(editor.item, due, serviced, note)) };
-          })) { show(null); setFilter('all'); setOpenId(editor.item.id); }
+          })) { show(null); setFilter('all'); setOpenId(editor.item.id); onSelectionChange({ crewFilter: 'all' }); }
         }} />}
     </div> : <div className="space-y-2">
       {!visible.length && <p className="helm-empty">{emptyMessage}</p>}

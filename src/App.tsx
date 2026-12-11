@@ -2247,6 +2247,7 @@ export function App() {
             initialSection={helm.launch.section}
             focusSourceId={helm.launch.source}
             vesselTarget={helm.launch.target}
+            fromManagementNotice={helm.launch.fromManagementNotice}
             navigation={{ page: helm.entry.page, go: navigateHelm, back: () => leaveHelm('back'), home: () => leaveHelm('home') }}
             isStandalone={isStandalone}
             canInstall={Boolean(deferredPrompt)}

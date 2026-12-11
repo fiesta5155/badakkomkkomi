@@ -12,6 +12,14 @@ export type CrewCategory = typeof crewCategories[number];
 export type CrewTarget = { crewId: string; id: string };
 export type ExpiryTarget = VesselTarget | CrewTarget | EngineTarget;
 export type MaintenanceSelection = { vessel: Vessel; tab: 'engine' | 'memo' };
+export type ExpiryFilter = 'all' | 'alert';
+export type VesselManagementView = {
+  tab: 'expiry' | 'maintenance';
+  scope: 'vessel' | 'crew';
+  vesselFilter: ExpiryFilter;
+  crewFilter: ExpiryFilter;
+  crewId: string;
+};
 export type Preset<Group extends string = Category> = { id: string; name: string; category: Group };
 export type Renewal = { previousDue: string; previousServiced?: string; due: string; serviced: string; note: string; createdAt: string };
 export type ExpiryFields = Omit<Preset, 'id'> & { due: string; serviced: string; quantity: string; note: string };
@@ -22,6 +30,31 @@ export type CrewItem = CrewFields & { id: string; crewId: string; history: Renew
 export type CrewData = { members: CrewMember[]; presets: Preset<CrewCategory>[]; items: CrewItem[] };
 type ShipData = { selection: VesselSelection; presets: Preset[]; items: ExpiryItem[] };
 export type VesselData = ShipData & { version: 3; crew: CrewData; engine: EngineData; maintenanceSelection?: MaintenanceSelection };
+
+export function parseVesselManagementView(raw: string | null): VesselManagementView {
+  let value: Partial<VesselManagementView> | null = null;
+  try { if (raw !== null) value = JSON.parse(raw); }
+  catch { /* Use the first-visit selections for invalid preferences. */ }
+  return {
+    tab: value?.tab === 'maintenance' ? 'maintenance' : 'expiry',
+    scope: value?.scope === 'crew' ? 'crew' : 'vessel',
+    vesselFilter: value?.vesselFilter === 'alert' ? 'alert' : 'all',
+    crewFilter: value?.crewFilter === 'all' ? 'all' : 'alert',
+    crewId: typeof value?.crewId === 'string' ? value.crewId : '',
+  };
+}
+
+export function parseMaintenancePreference(raw: string | null): MaintenanceSelection | null {
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<MaintenanceSelection> | null;
+    if (value?.vessel === '101' && (value.tab === 'engine' || value.tab === 'memo')) {
+      return { vessel: value.vessel, tab: value.tab };
+    }
+    if (value?.vessel === '103' && value.tab === 'memo') return { vessel: '103', tab: 'memo' };
+    return null;
+  } catch { return null; }
+}
 
 export function resolveMaintenanceSelection(saved: unknown, defaultVessel: Vessel, target?: ExpiryTarget | null): MaintenanceSelection {
   if (target && 'engineId' in target) return { vessel: '101', tab: 'engine' };
