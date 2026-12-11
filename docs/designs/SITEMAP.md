@@ -234,6 +234,7 @@ React 컴포넌트에 라우팅, 공간레이어 설정, 실시간 해상기상,
 - [src/tests/rockDockingTrialTides.test.ts](../../src/tests/rockDockingTrialTides.test.ts): 시험 보간·날짜 경계·선박별 범위·실패 안전 검증
 
 - [src/services/gpsPositionRequest.ts](../../src/services/gpsPositionRequest.ts): 기존 GPS·MOB 공통 위치 요청과 응답 취소
+- [src/services/foregroundGps.ts](../../src/services/foregroundGps.ts): 앱 활성 화면의 일반 GPS 수명, 마커 갱신 및 수색·MOB 감시와의 전환
 - [src/services/mobSupport.ts](../../src/services/mobSupport.ts): MOB 준비·활성·종료 상태 및 요청 수명
 - [src/hooks/useMobSupport.ts](../../src/hooks/useMobSupport.ts): 바다수첩 MOB 상태 구독과 화면 이탈 처리
 - [src/tests/mobSupport.test.ts](../../src/tests/mobSupport.test.ts): MOB 타이머·GPS 실패·늦은 응답 단위 검증

@@ -2,9 +2,12 @@ import {loadMobRecords,saveMobRecord,removeMobRecord,type MobRecord} from '../se
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createMobSupport } from '../services/mobSupport.ts';
 import { MOB_GPS_OPTIONS, requestGpsPosition, watchGpsPosition, type GpsFix } from '../services/gpsPositionRequest.ts';
+import type { ForegroundGps } from '../services/foregroundGps.ts';
 
-export function useMobSupport(options: { latestFix?:GpsFix|null;accountId?:string|null;inNotebook: boolean; beforeRequest: () => void; onLocation: (fix: GpsFix, center: boolean) => void }) {
-  const [controller] = useState(() => createMobSupport({ requestGps: (success, failure) => {
+export function useMobSupport(options: { locationSource?: ForegroundGps; accountId?:string|null;inNotebook: boolean; beforeRequest: () => void; onLocation: (fix: GpsFix, center: boolean) => void }) {
+  const [controller] = useState(() => createMobSupport({
+    latestFix: () => options.locationSource?.getFreshFix() ?? null,
+    requestGps: (success, failure) => {
     options.beforeRequest();
     return requestGpsPosition({ geolocation: typeof navigator === 'undefined' ? undefined : navigator.geolocation,
       positionOptions: MOB_GPS_OPTIONS, success, failure });
@@ -12,9 +15,15 @@ export function useMobSupport(options: { latestFix?:GpsFix|null;accountId?:strin
     geolocation: typeof navigator === 'undefined' ? undefined : navigator.geolocation, success, failure,
   }) }));
   useLayoutEffect(() => {
-    controller.setOnLocation(options.onLocation);controller.setLatestFix(options.latestFix??null);
+    controller.setOnLocation(options.onLocation);
     if (!options.inNotebook) controller.leaveNotebook();
-  }, [controller, options.inNotebook, options.onLocation,options.latestFix]);
+  }, [controller, options.inNotebook, options.onLocation]);
+  const source = options.locationSource;
+  useLayoutEffect(() => {
+    const sync = () => source?.setBlocked('mob', controller.getSnapshot().phase === 'active');
+    sync();
+    return controller.subscribe(sync);
+  }, [controller, source]);
   useEffect(() => () => controller.end(), [controller]);
   const uid=options.accountId??null;
   const [history,setHistory]=useState<MobRecord[]>([]),[storageError,setStorageError]=useState('');

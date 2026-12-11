@@ -16,6 +16,7 @@ export function gpsFixFromPosition(position: GeolocationPosition): GpsFix | null
 export function watchGpsPosition(options: {
   geolocation: Pick<Geolocation, 'watchPosition' | 'clearWatch'> | undefined;
   success: (fix: GpsFix) => void; failure: (reason: GpsFailure) => void;
+  positionOptions?: PositionOptions;
 }) {
   let live = true, id: number | undefined;
   const geo = options.geolocation;
@@ -26,7 +27,7 @@ export function watchGpsPosition(options: {
       if (!live) return;
       const fix = gpsFixFromPosition(position);
       if (fix) options.success(fix); else options.failure('unavailable');
-    }, error => { if (live) options.failure(error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable'); }, MOB_GPS_OPTIONS);
+    }, error => { if (live) options.failure(error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable'); }, options.positionOptions ?? MOB_GPS_OPTIONS);
     if (!live && id !== undefined) { geo.clearWatch(id); id = undefined; }
   } catch { if (live) options.failure('unavailable'); }
   return cancel;

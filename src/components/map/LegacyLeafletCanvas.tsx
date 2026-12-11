@@ -24,7 +24,8 @@ import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../../services/rockDocking
 import type { WarningMapFocus } from '../../services/navigationalWarningMap';
 import { buildReferencePointSpec } from './mapMarkerTemplates';
 import { EMPTY_REFERENCE_POINTS, referenceLabelIds, type ReferenceMapPoint } from '../notebook/mapInformationData';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { ForegroundGps } from '../../services/foregroundGps';
 import { isEditableMapFeature, type SelectMapFeature } from '../../services/spatialFeatureEditing';
 import type { SpatialFeatureCollection } from '../../types/spatialLayer';
 import L from 'leaflet';
@@ -139,6 +140,7 @@ export interface LegacyLeafletCanvasProps {
     accuracy?: number;
     isSimulated?: boolean;
   } | null;
+  foregroundGps?: ForegroundGps;
   viewport: { lat: number; lng: number; zoom: number };
   onViewportChange: (lat: number, lng: number, zoom: number) => void;
   flyTarget: { lat: number; lng: number; zoom: number; nonce: number } | null;
@@ -534,7 +536,7 @@ export function LegacyLeafletCanvas({
   weatherCoords,
   weatherGrade,
   onUpdateWeatherCoords,
-  userLocation,
+  userLocation, foregroundGps,
   viewport,
   onViewportChange,
   flyTarget,
@@ -547,7 +549,6 @@ export function LegacyLeafletCanvas({
   const featureClick = useRef(onSelectMapFeature);
   useLayoutEffect(() => { featureClick.current = onSelectMapFeature; }, [onSelectMapFeature]);
   const mobIcons = useMemo(() => [false,true].map(temporary => { const spec=buildMobMarkerSpec(temporary);return L.divIcon({className:'mob-map-marker',html:spec.html,iconSize:[spec.width,spec.height],iconAnchor:[spec.anchorX,spec.anchorY]}); }), []);
-  const gpsPulseIcon = useMemo(() => getGpsPulseIcon(), []);
   const [selectedReference, setSelectedReference] = useState<string | null>(null);
   const [currentZoom, setCurrentZoom] = useState<number>(viewport.zoom || DEFAULT_ZOOM);
   const referenceLabels = useMemo(() => referenceLabelIds(portNamePoints, currentZoom), [portNamePoints, currentZoom]);
@@ -877,26 +878,22 @@ export function LegacyLeafletCanvas({
         />
       )}
 
-      {/* 6. GPS 현재 위치 펄스 마커 */}
-      {userLocation && (
-        <>
-          <Circle
-            center={[userLocation.lat, userLocation.lng]}
-            radius={userLocation.accuracy ?? 120}
-            pathOptions={{
-              color: '#38bdf8',
-              fillColor: '#0ea5e9',
-              fillOpacity: 0.14,
-              weight: 1.5,
-            }}
-          />
-          <Marker
-            position={[userLocation.lat, userLocation.lng]}
-            icon={gpsPulseIcon}
-            zIndexOffset={1000}
-          />
-        </>
-      )}
+      {foregroundGps ? <LeafletForegroundGps gps={foregroundGps} /> : <GpsMarker location={userLocation} />}
     </MapContainer>
   );
+}
+
+function LeafletForegroundGps({ gps }: { gps: ForegroundGps }) {
+  return <GpsMarker location={useSyncExternalStore(gps.subscribe, gps.getSnapshot)} />;
+}
+
+const gpsCircleStyle = { color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 0.14, weight: 1.5 };
+function GpsMarker({ location }: { location: LegacyLeafletCanvasProps['userLocation'] }) {
+  const gpsPulseIcon = useMemo(() => getGpsPulseIcon(), []);
+  if (!location) return null;
+  const position: [number, number] = [location.lat, location.lng];
+  return <>
+    <Circle center={position} radius={location.accuracy ?? 120} pathOptions={gpsCircleStyle} />
+    <Marker position={position} icon={gpsPulseIcon} zIndexOffset={1000} />
+  </>;
 }

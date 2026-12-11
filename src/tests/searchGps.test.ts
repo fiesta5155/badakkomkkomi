@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createSearchGpsRecorder} from '../services/searchGpsRecorder.ts';
+import {createForegroundGps} from '../services/foregroundGps.ts';
 import {gpsDistance,requireGpsSession,SEARCH_GPS_LIMITS,type SearchGpsSession} from '../services/searchGpsModel.ts';
 import {searchActualTracks,searchPlansZip} from '../services/searchPlanExport.ts';
 import {makeSearchRecord} from '../services/searchPlanRecord.ts';import {createSearchPlan} from '../services/searchAreaGeometry.ts';import {generateSearchTrack} from '../services/searchTracks.ts';
@@ -27,6 +28,42 @@ test('30-second interruption and GPS errors separate segments without inventing 
 });
 test('MOB and background pause recording, never auto-resume, and permission denial stops watching',async()=>{
  const q=setup(),c=q.controller;await c.start(plan());q.fix();c.setMobActive(true);await flush();assert.equal(c.getSnapshot().session!.status,'paused');assert.equal(q.watches[0].live,false);c.setMobActive(false);assert.equal(q.watches.length,1);await c.resume();assert.equal(q.watches.length,2);c.background();await flush();assert.equal(c.getSnapshot().session!.status,'paused');await c.resume();q.watches.at(-1)!.fail('denied');await flush();assert.equal(c.getSnapshot().session!.status,'paused');assert.equal(q.watches.at(-1)!.live,false);assert.match(c.getSnapshot().gpsError,/권한/);await c.finish();c.dispose();
+});
+test('ordinary GPS yields to a recording session and resumes after the recording is saved', async () => {
+  const q = setup(), search = q.controller;
+  let generalWatches = 0, generalActive = false;
+  const gps = createForegroundGps({ now: q.time, watch() {
+    assert.ok(q.watches.every(watch => !watch.live));
+    generalWatches++;
+    generalActive = true;
+    return () => { generalActive = false; };
+  } });
+  const unsubscribe = search.subscribe(() => {
+    const record = search.getSnapshot().session;
+    gps.setBlocked('recording', !!record && record.status !== 'completed');
+  });
+  search.setOnFix(gps.acceptExternal);
+  gps.setSurface('map', 'notebook');
+  gps.setVisible(true);
+  assert.equal(generalActive, true);
+  await search.start(plan());
+  assert.equal(generalActive, false);
+  q.fix();
+  assert.equal(gps.getSnapshot()?.lat, 34.82);
+  search.pause();
+  await flush();
+  assert.equal(generalActive, false);
+  q.step(1000);
+  await search.resume();
+  q.fix(34.8201);
+  await search.finish();
+  assert.equal(generalActive, true);
+  assert.equal(generalWatches, 2);
+  assert.equal(search.getSnapshot().session?.samples.length, 2);
+  assert.equal([...q.rows.values()][0].status, 'completed');
+  unsubscribe();
+  gps.setVisible(false);
+  search.dispose();
 });
 test('periodic checkpoint, crash recovery and explicit resume never imply background GPS recording',async()=>{
  const q=setup(),c=q.controller;await c.start(plan());q.fix();q.advance(1000);q.fix(34.8201);q.advance(15_000);await flush();const saved=[...q.rows.values()][0];assert.equal(saved.samples.length,2);assert.equal(saved.status,'recording');c.dispose();await flush();const fresh=setup();fresh.step(20_000);fresh.rows.set(saved.id,saved);await fresh.controller.initialize();assert.equal(fresh.controller.getSnapshot().recovery!.id,saved.id);assert.equal(fresh.watches.length,0);await fresh.controller.recover();assert.equal(fresh.controller.getSnapshot().session!.status,'interrupted');assert.equal(fresh.watches.length,0);fresh.step(20_000);await fresh.controller.resume();assert.equal(fresh.watches.length,1);fresh.fix(34.83);fresh.step(1000);fresh.fix(34.8301);assert.equal(fresh.controller.getPaths().length,2);await fresh.controller.finish();fresh.controller.dispose();

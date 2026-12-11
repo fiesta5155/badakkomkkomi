@@ -1,3 +1,4 @@
+import type { ForegroundGps } from './foregroundGps.ts';
 export interface PorpoisePickState { active: boolean; pending: boolean }
 export const PORPOISE_GPS_TIMEOUT = 10000;
 type Point = { lat: number; lng: number };
@@ -7,12 +8,14 @@ type PickCallbacks = { onPick: (point: Point, source: 'gps' | 'map') => void; is
 // place that creates a record, so a GPS callback never saves an observation.
 export function createPorpoiseLocationPicker(options: PickCallbacks & {
   geolocation: () => Pick<Geolocation, 'getCurrentPosition'> | undefined;
+  requestGps?: ForegroundGps['request'];
   schedule?: (callback: () => void, milliseconds: number) => () => void;
 }) {
   let state: PorpoisePickState = { active: false, pending: false };
   let callbacks: PickCallbacks = options;
   let generation = 0;
   let stopTimer: (() => void) | undefined;
+  let stopRequest: (() => void) | undefined;
   const listeners = new Set<() => void>();
   const allowed = () => callbacks.isAllowed?.() ?? true;
   const schedule = options.schedule ?? ((callback, milliseconds) => {
@@ -23,7 +26,7 @@ export function createPorpoiseLocationPicker(options: PickCallbacks & {
     if (state.active === next.active && state.pending === next.pending) return;
     state = next; listeners.forEach(listener => listener());
   };
-  const invalidate = () => { generation++; stopTimer?.(); stopTimer = undefined; };
+  const invalidate = () => { generation++; stopTimer?.(); stopRequest?.(); stopTimer = stopRequest = undefined; };
   const valid = ({ lat, lng }: Point) => Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180;
   const setActive = (active: boolean) => {
     invalidate();
@@ -52,6 +55,11 @@ export function createPorpoiseLocationPicker(options: PickCallbacks & {
         invalidate();
         publish({ active: state.active && allowed(), pending: false });
       };
+      if (options.requestGps) {
+        const cancel = options.requestGps(fix => { if (current()) accept(fix, 'gps'); }, fail, PORPOISE_GPS_TIMEOUT, true);
+        if (current()) stopRequest = cancel; else cancel();
+        return;
+      }
       stopTimer = schedule(fail, PORPOISE_GPS_TIMEOUT);
       try {
         const geo = options.geolocation();

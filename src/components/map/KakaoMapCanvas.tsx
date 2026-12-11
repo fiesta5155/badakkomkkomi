@@ -10,6 +10,7 @@ import type {HistoryGpsTrack} from '../../hooks/usePerformedSearch';
 
 import {SEARCH_HISTORY_LAYER_ID,type SearchHistoryRenderable as SearchHistoryItem} from '../../services/searchHistory';
 import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
+import type { ForegroundGps } from '../../services/foregroundGps';
 import { calculateMobNavigation } from '../../services/mobNavigation';
 import type { SearchAreaController } from '../../services/searchAreaState';
 import { SearchAreaOverlay, type SearchAreaMapAdapter } from './SearchAreaOverlay';
@@ -132,6 +133,7 @@ export interface KakaoMapCanvasProps {
     accuracy?: number;
     isSimulated?: boolean;
   } | null;
+  foregroundGps?: ForegroundGps;
   viewport: { lat: number; lng: number; zoom: number };
   onViewportChange: (lat: number, lng: number, zoom: number) => void;
   flyTarget: { lat: number; lng: number; zoom: number; nonce: number } | null;
@@ -517,7 +519,7 @@ export function KakaoMapCanvas({
   weatherCoords,
   weatherGrade,
   onUpdateWeatherCoords,
-  userLocation,
+  userLocation, foregroundGps,
   viewport,
   onViewportChange,
   flyTarget,
@@ -1449,52 +1451,41 @@ export function KakaoMapCanvas({
   ]);
 
   // 11. GPS 현재 위치 정확도 반경 Circle & 펄스 마커
+  const legacyGps = foregroundGps ? null : userLocation;
   useEffect(() => {
     const map = mapRef.current;
-    if (gpsCircleRef.current) {
-      gpsCircleRef.current.setMap(null);
-      gpsCircleRef.current = null;
-    }
-    if (gpsOverlayRef.current) {
-      gpsOverlayRef.current.setMap(null);
-      gpsOverlayRef.current = null;
-    }
-    if (!map || !userLocation) return;
-
-    const pos = new kakaoMaps.LatLng(userLocation.lat, userLocation.lng);
-    const circle = new kakaoMaps.Circle({
-      map,
-      center: pos,
-      radius: userLocation.accuracy ?? 120,
-      strokeWeight: 1.5,
-      strokeColor: '#38bdf8',
-      strokeOpacity: 0.9,
-      strokeStyle: 'solid',
-      fillColor: '#0ea5e9',
-      fillOpacity: 0.14,
-      zIndex: 900,
-    });
-
-    const spec = buildGpsPulseSpec();
-    const el = createOverlayElement(kakaoMaps, spec);
-    const pulseOverlay = new kakaoMaps.CustomOverlay({
-      map,
-      position: pos,
-      content: el,
-      xAnchor: spec.xAnchorRatio,
-      yAnchor: spec.yAnchorRatio,
-      zIndex: 1000,
-      clickable: false,
-    });
-
-    gpsCircleRef.current = circle;
-    gpsOverlayRef.current = pulseOverlay;
+    if (!map) return;
+    const sync = () => {
+      const location = foregroundGps?.getSnapshot() ?? legacyGps;
+      if (!location) return;
+      const position = new kakaoMaps.LatLng(location.lat, location.lng);
+      const radius = location.accuracy ?? 120;
+      if (gpsCircleRef.current && gpsOverlayRef.current) {
+        gpsCircleRef.current.setPosition(position);
+        gpsCircleRef.current.setRadius(radius);
+        gpsOverlayRef.current.setPosition(position);
+        return;
+      }
+      gpsCircleRef.current = new kakaoMaps.Circle({
+        map, center: position, radius, strokeWeight: 1.5, strokeColor: '#38bdf8', strokeOpacity: 0.9,
+        strokeStyle: 'solid', fillColor: '#0ea5e9', fillOpacity: 0.14, zIndex: 900,
+      });
+      const spec = buildGpsPulseSpec();
+      gpsOverlayRef.current = new kakaoMaps.CustomOverlay({
+        map, position, content: createOverlayElement(kakaoMaps, spec),
+        xAnchor: spec.xAnchorRatio, yAnchor: spec.yAnchorRatio, zIndex: 1000, clickable: false,
+      });
+    };
+    sync();
+    const unsubscribe = foregroundGps?.subscribe(sync);
 
     return () => {
-      circle.setMap(null);
-      pulseOverlay.setMap(null);
+      unsubscribe?.();
+      gpsCircleRef.current?.setMap(null);
+      gpsOverlayRef.current?.setMap(null);
+      gpsCircleRef.current = gpsOverlayRef.current = null;
     };
-  }, [kakaoMaps, userLocation]);
+  }, [kakaoMaps, foregroundGps, legacyGps]);
 
   return (
     <div className="relative h-full w-full">

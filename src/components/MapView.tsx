@@ -5,6 +5,7 @@ import type {PerformedMapEditor} from './map/PerformedAreaOverlay';
 import type {HistoryGpsTrack} from '../hooks/usePerformedSearch';
 import {EMPTY_SEARCH_HISTORY,type SearchHistoryRenderable as SearchHistoryItem} from '../services/searchHistory';
 import type {SearchGpsRecorder} from '../services/searchGpsRecorder';
+import type { ForegroundGps } from '../services/foregroundGps';
 import { EMPTY_MOB_MAP, type MobMapState } from '../services/mobSupport';
 import type { SearchAreaController } from '../services/searchAreaState';
 import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../services/rockDockingModel';
@@ -152,6 +153,7 @@ export interface MapViewProps {
 
   // 공통
   userLocation: UserGpsLocation | null;
+  foregroundGps?: ForegroundGps;
   onRequestGps: () => void;
   onSimulateFieldGps: () => void;
   flyTarget: { lat: number; lng: number; zoom: number; nonce: number } | null;
@@ -214,6 +216,7 @@ export function MapView({
   weatherGrade,
   onUpdateWeatherCoords,
   userLocation,
+  foregroundGps,
   onRequestGps,
   onSimulateFieldGps,
   flyTarget,
@@ -471,6 +474,7 @@ export function MapView({
           weatherGrade={weatherGrade}
           onUpdateWeatherCoords={mapActions.onUpdateWeatherCoords}
           userLocation={userLocation}
+          foregroundGps={foregroundGps}
           viewport={viewport}
           onViewportChange={handleViewportChange}
 
@@ -541,6 +545,7 @@ export function MapView({
             weatherGrade={weatherGrade}
             onUpdateWeatherCoords={mapActions.onUpdateWeatherCoords}
             userLocation={userLocation}
+            foregroundGps={foregroundGps}
             viewport={viewport}
             onViewportChange={handleViewportChange}
 

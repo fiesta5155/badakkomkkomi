@@ -263,6 +263,7 @@ npm run dev
 - [src/tests/rockDockingTrialTides.test.ts](src/tests/rockDockingTrialTides.test.ts): 시험 보간·날짜 경계·선박별 범위·실패 안전 검증
 
 - [src/services/gpsPositionRequest.ts](src/services/gpsPositionRequest.ts): 기존 GPS·MOB 공통 위치 요청과 응답 취소
+- [src/services/foregroundGps.ts](src/services/foregroundGps.ts): 화면·가시성별 일반 위치 갱신과 현재 위치 마커 구독
 - [src/services/mobSupport.ts](src/services/mobSupport.ts): MOB 준비·활성·종료 상태 및 요청 수명
 - [src/hooks/useMobSupport.ts](src/hooks/useMobSupport.ts): 바다수첩 MOB 상태 구독과 화면 이탈 처리
 - [src/tests/mobSupport.test.ts](src/tests/mobSupport.test.ts): MOB 타이머·GPS 실패·늦은 응답 단위 검증

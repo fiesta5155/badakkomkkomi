@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createPorpoiseLocationPicker } from '../services/porpoiseLocationPicker.ts';
+import type { ForegroundGps } from '../services/foregroundGps.ts';
 
 export function usePorpoiseLocationPicker(options: {
   enabled: boolean;
+  requestGps?: ForegroundGps['request'];
   onPick: (lat: number, lng: number) => void;
   onGpsPick: (lat: number, lng: number) => void;
 }) {
   const [picker] = useState(() => createPorpoiseLocationPicker({
     geolocation: () => typeof navigator !== 'undefined' ? navigator.geolocation : undefined,
+    requestGps: options.requestGps,
     onPick: () => {},
   }));
   useLayoutEffect(() => {

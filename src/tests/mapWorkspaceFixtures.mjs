@@ -46,7 +46,7 @@ class Map{
  setDraggable(v){this.draggable=v;}getDraggable(){return this.draggable;}setZoomable(v){this.zoomable=v;}getZoomable(){return this.zoomable;}
  relayout(){}setMapTypeId(){}addOverlayMapTypeId(){}removeOverlayMapTypeId(){}
 }
-class Shape{constructor(o){this.options=o;this.map=o.map;window.qaShapes.push(this);}setMap(m){this.map=m;}setPath(path){this.options.path=path;this.qaPathUpdates=(this.qaPathUpdates??0)+1;}setOptions(o){Object.assign(this.options,o);}}
+class Shape{constructor(o){this.options=o;this.map=o.map;window.qaShapes.push(this);}setMap(m){this.map=m;}setPath(path){this.options.path=path;this.qaPathUpdates=(this.qaPathUpdates??0)+1;}setOptions(o){Object.assign(this.options,o);}setPosition(center){this.options.center=center;}setRadius(radius){this.options.radius=radius;}}
 class Overlay{constructor(o){this.options=o;this.map=o.map;window.qaOverlays.push(this);}setMap(m){this.map=m;}getPosition(){return this.options.position;}setPosition(p){this.options.position=p;}}
 const sdk={LatLng,LatLngBounds:Bounds,Map,Point:class{constructor(x,y){this.x=x;this.y=y;}},Polygon:Shape,Polyline:Shape,Circle:Shape,CustomOverlay:Overlay,MapTypeId:{ROADMAP:1,SKYVIEW:2,HYBRID:3},event:{addListener(target,name,fn){const events=(target.qaEventSets??={});(events[name]??=new Set()).add(fn);(target.qaListeners??={})[name]=(...args)=>events[name].forEach(listener=>listener(...args));},removeListener(target,name,fn){if(fn)target.qaEventSets?.[name]?.delete(fn);else{delete target.qaListeners?.[name];delete target.qaEventSets?.[name];}},preventMap(){}}};
 const viewport={lat:34.8195,lng:128.552,zoom:11},overlays=[];

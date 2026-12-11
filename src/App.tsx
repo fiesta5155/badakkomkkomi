@@ -33,7 +33,8 @@ import { SearchAreaPanel } from './components/notebook/SearchAreaPanel';
 import {useSearchModalOpen} from './components/notebook/SearchEmergencyControl';
 import type { SearchMethod } from './services/searchAreaGeometry';
 
-import { requestGpsPosition } from './services/gpsPositionRequest';
+import { watchGpsPosition } from './services/gpsPositionRequest';
+import { createForegroundGps, type DisplayGpsLocation } from './services/foregroundGps';
 import { rockComparison, type RockVessel, type RockMapPoint } from './services/rockDockingModel';
 import { useRockTrialTides } from './hooks/useRockTrialTides';
 import { trialRockHeight } from './services/rockDockingTrialTides';
@@ -157,14 +158,6 @@ import {
   moveStraightRoutePoint,
   removeStraightRoutePoint,
 } from './services/straightRouteService';
-
-interface UserGpsState {
-  lat: number;
-  lng: number;
-  accuracy?: number;
-  timestamp?: number;
-  isSimulated?: boolean;
-}
 
 const namePoints = portNamePointsFromGeoJson(JSON.parse(operationalPortNamesGeoJson));
 
@@ -403,11 +396,16 @@ export function App() {
   const [selectedPorpoise, setSelectedPorpoise] = useState<PorpoiseRecord | null>(null);
 
   const [isMapFocused, setIsMapFocused] = useState(false);
+  const [foregroundGps] = useState(() => createForegroundGps({
+    isVisible: () => document.visibilityState !== 'hidden',
+    watch: (success, failure, positionOptions) => watchGpsPosition({ geolocation: navigator.geolocation, success, failure, positionOptions }),
+  }));
   const {
     active: isPorpoiseAddMode, pending: isPorpoiseGpsPending,
     setActive: setIsPorpoiseAddMode, press: handlePorpoisePress, select: handleMapClickForPorpoise,
   } = usePorpoiseLocationPicker({
     enabled: route.screen === 'notebook' && !isMapFocused,
+    requestGps: foregroundGps.request,
     onPick: (lat, lng) => { setPorpoiseModalCoords({ lat, lng }); setSelectedPorpoise(null); },
     onGpsPick: (lat, lng) => { setFlyTarget({ lat, lng, zoom: 14, nonce: Date.now() }); },
   });
@@ -496,7 +494,11 @@ export function App() {
   }, [navigateHome, navSubTab, setIsPorpoiseAddMode]);
 
   // 4. GPS, 온라인 상태 및 PWA 설치 프롬프트
-  const [userLocation, setUserLocation] = useState<UserGpsState | null>(null);
+  const [userLocation, setUserLocation] = useState<DisplayGpsLocation | null>(null);
+  const currentLocation = useCallback(() => {
+    const marker = foregroundGps.getSnapshot();
+    return marker?.isSimulated ? marker : foregroundGps.getFreshFix();
+  }, [foregroundGps]);
   const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -509,15 +511,46 @@ export function App() {
   } | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const cancelManualGps = useRef<(() => void) | undefined>(undefined);
-  const searchGps=useSearchGpsRecorder(fix=>setUserLocation(fix),()=>cancelManualGps.current?.());
+  const searchGps = useSearchGpsRecorder(fix => { foregroundGps.acceptExternal(fix); setUserLocation(fix); },
+    () => foregroundGps.setBlocked('recording', true));
+  useLayoutEffect(() => {
+    const sync = () => {
+      const session = searchGps.getSnapshot().session;
+      foregroundGps.setBlocked('recording', !!session && session.status !== 'completed');
+    };
+    sync();
+    return searchGps.subscribe(sync);
+  }, [searchGps, foregroundGps]);
   const mob = useMobSupport({
-    accountId:performed.uid,latestFix:userLocation&&!userLocation.isSimulated&&Number.isFinite(userLocation.accuracy)&&Number.isFinite(userLocation.timestamp)?{lat:userLocation.lat,lng:userLocation.lng,accuracy:userLocation.accuracy!,timestamp:userLocation.timestamp!,isSimulated:false}:null,inNotebook: route.screen === 'notebook',
-    beforeRequest: () => {if(!mobCurrent.current.location||mobCurrent.current.selecting)searchGps.setMobActive(true);cancelManualGps.current?.();},
-    onLocation: (fix): void => {
-      setUserLocation(fix);
-
+    accountId:performed.uid, locationSource: foregroundGps, inNotebook: route.screen === 'notebook',
+    beforeRequest: () => {
+      if (!mobCurrent.current.location || mobCurrent.current.selecting) searchGps.setMobActive(true);
+      cancelManualGps.current?.();
     },
+    onLocation: fix => { foregroundGps.acceptExternal(fix); setUserLocation(fix); },
   });
+  const gpsHelmPage = helm?.entry.page;
+  useLayoutEffect(() => {
+    const map = !gpsHelmPage && (route.screen === 'notebook' || route.screen === 'navigation');
+    const surface = gpsHelmPage ? `helm:${gpsHelmPage}` : `${route.screen}:${route.panel}`;
+    foregroundGps.setSurface(map ? 'map' : 'general', surface);
+  }, [foregroundGps, gpsHelmPage, route.screen, route.panel]);
+  useEffect(() => {
+    const sync = () => foregroundGps.setVisible(document.visibilityState !== 'hidden');
+    const hide = () => foregroundGps.setVisible(false);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pageshow', sync);
+    window.addEventListener('pagehide', hide);
+    let mounted = true;
+    queueMicrotask(() => { if (mounted) sync(); });
+    return () => {
+      mounted = false;
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('pageshow', sync);
+      window.removeEventListener('pagehide', hide);
+      hide();
+    };
+  }, [foregroundGps]);
   const mobFocus=mob.phase==='active'&&(mob.selecting||!mob.location);
   useEffect(()=>searchGps.setMobActive(mobFocus),[searchGps,mobFocus]);
   const mobPrevious = mob.gpsStale || mob.gps !== 'success' || !!mob.trackingError || mob.background;
@@ -917,33 +950,32 @@ export function App() {
     }
     showToast('위성 GPS 신호 수신 중...');
     cancelManualGps.current?.();
-    cancelManualGps.current = requestGpsPosition({
-      geolocation: navigator.geolocation,
-      success: (nextLoc) => {
+    cancelManualGps.current = foregroundGps.request(
+      nextLoc => {
         setUserLocation(nextLoc);
         showToast('실제 GPS 위치 수신 완료');
         setFlyTarget({ lat: nextLoc.lat, lng: nextLoc.lng, zoom: 13, nonce: Date.now() });
       },
-      failure: (reason) => {
+      reason => {
         const diagnosis = classifyGpsError({ code: reason === 'denied' ? 1 : reason === 'timeout' ? 3 : 2 });
         showToast(diagnosis.message, 4200);
       },
-      positionOptions: { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 },
-    });
-  }, [showToast, mob.gps, mob.phase, refreshMobGps]);
+    );
+  }, [foregroundGps, showToast, mob.gps, mob.phase, refreshMobGps]);
 
   const handleSimulateFieldGps = useCallback(() => {
     if (mob.phase === 'active') { showToast('MOB 종료 후 시뮬레이션 위치를 사용할 수 있습니다.'); return; }
-    const simLoc: UserGpsState = {
+    const simLoc = {
       lat: 34.8125,
       lng: 128.5085,
       accuracy: 85,
-      isSimulated: true,
+      isSimulated: true as const,
     };
     setUserLocation(simLoc);
+    foregroundGps.simulate(simLoc);
     showToast('통영·거제 한산수도 조사선 GPS(시뮬레이션) 활성화');
     setFlyTarget({ lat: simLoc.lat, lng: simLoc.lng, zoom: 12, nonce: Date.now() });
-  }, [showToast, mob.phase]);
+  }, [foregroundGps, showToast, mob.phase]);
 
   const handleResetBounds = useCallback(() => {
     setFlyTarget({ lat: 34.8195, lng: 128.552, zoom: 11, nonce: Date.now() });
@@ -1209,14 +1241,20 @@ export function App() {
 
   // [RC-BERTH-03 해결] 항구 선택 모달에서 [내 선박 현재 GPS 위치로 설정 — 즉시 적용] 클릭 시 해당 슬롯에 선박 GPS 좌표 즉시 반영
   const handleSelectUserGpsForWaypoint = useCallback(() => {
-    const activeGps: UserGpsState = userLocation ?? {
+    const location = currentLocation();
+    if (!location && foregroundGps.getSnapshot() && !foregroundGps.getSnapshot()?.isSimulated) {
+      showToast('최근 GPS 위치가 없습니다. 현위치를 다시 확인해 주세요.');
+      return;
+    }
+    const activeGps = location ?? {
       lat: 34.8125,
       lng: 128.5085,
       accuracy: 85,
-      isSimulated: true,
+      isSimulated: true as const,
     };
-    if (!userLocation) {
+    if (!location) {
       setUserLocation(activeGps);
+      if (activeGps.isSimulated) foregroundGps.simulate(activeGps);
     }
 
     const targetSlot = portSelectorTarget?.waypointId ?? 'start';
@@ -1257,7 +1295,8 @@ export function App() {
       showToast(notice ?? `${portSelectorTarget?.label ?? '지점'} 설정: ${gpsCandidate.name}`);
     }
   }, [
-    userLocation,
+    currentLocation,
+    foregroundGps,
     portSelectorTarget,
     portsList,
     snapRadiusMeters,
@@ -1300,6 +1339,7 @@ export function App() {
         : resolveSmartWaypoint(lat, lng, portsList, p.name || '선택 접안지', snapRadiusMeters);
 
       // 빈 경로이고 현재 선박 GPS가 있는 경우: [내 선박 현재 위치(출발) ➔ 선택 접안지(도착)] 원터치 완성
+      const userLocation = currentLocation();
       if (routeWaypoints.length === 0 && userLocation) {
         const startResolved = resolveSmartWaypoint(
           userLocation.lat,
@@ -1358,7 +1398,7 @@ export function App() {
       portsList,
       snapRadiusMeters,
       routeWaypoints,
-      userLocation,
+      currentLocation,
       updateWeatherCoordinates,
       switchWorkspaceScreen,
       commitRouteWaypoints,
@@ -1476,12 +1516,13 @@ export function App() {
     totalDockingCount,
   ]);
 
+  const reportLocation = currentLocation();
   const reportLat = reportTargetFeature
     ? reportTargetFeature.geometry.coordinates[1]
-    : (customReportCoords?.lat ?? userLocation?.lat ?? 34.8195);
+    : (customReportCoords?.lat ?? reportLocation?.lat ?? 34.8195);
   const reportLng = reportTargetFeature
     ? reportTargetFeature.geometry.coordinates[0]
-    : (customReportCoords?.lng ?? userLocation?.lng ?? 128.552);
+    : (customReportCoords?.lng ?? reportLocation?.lng ?? 128.552);
 
   return (
     <SearchHistoryVisibilityContext.Provider value={historyDisplay}><div className="relative h-dvh w-full overflow-hidden bg-[#e0f2fe] text-[#003360]">
@@ -1712,6 +1753,7 @@ export function App() {
           weatherGrade={marineWeather.current?.grade || 'unknown'}
           onUpdateWeatherCoords={marineWeather.updateCoordinates}
           userLocation={userLocation}
+          foregroundGps={foregroundGps}
           onRequestGps={handleRequestGps}
           onSimulateFieldGps={handleSimulateFieldGps}
           flyTarget={flyTarget}
@@ -1797,7 +1839,7 @@ export function App() {
           <DockingDetailSheet
             key={selectedFeature.properties.id}
             feature={selectedFeature}
-            userLocation={userLocation}
+            userLocation={currentLocation()}
             onClose={() => setSelectedFeature(null)}
             onFlyToPoint={(lat, lng) => handleFlyToPoint(lat, lng, 15)}
             onRequestNavigateRoute={handleNavigateToDockingPoint}
@@ -2199,7 +2241,7 @@ export function App() {
             onClose={() => setPortSelectorTarget(null)}
             targetLabel={portSelectorTarget.label}
             ports={portsList}
-            userLocation={userLocation}
+            userLocation={currentLocation()}
             routeWaypoints={routeWaypoints}
             isWaypointMode={Boolean(
               portSelectorTarget.waypointId === 'new_waypoint' ||
