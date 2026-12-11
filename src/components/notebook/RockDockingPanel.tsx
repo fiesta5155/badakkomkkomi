@@ -1,3 +1,4 @@
+import {confirmSearchAction} from './searchConfirmation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { RockWorkspace } from '../../hooks/useRockDocking';
@@ -231,7 +232,7 @@ function RockNotes({ point, workspace }: { point: RockPoint; workspace: RockWork
     catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   const remove = async (note: RockNote) => {
-    const db = getFirebaseClient()?.db; if (!db || !window.confirm('이 메모를 삭제할까요?')) return;
+    const db = getFirebaseClient()?.db; if (!db || !await confirmSearchAction('이 메모를 삭제할까요?','메모 삭제')) return;
     setBusy(true); try { await deleteRockNote(db, point.id, note); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return <section aria-label="현장 메모" className="space-y-2">
@@ -265,7 +266,7 @@ export default function RockDockingPanel(props: Props) {
     <label className="text-xs font-bold">선박<select className={input} value={props.vessel} onChange={e => props.onVessel(e.target.value as RockVessel)}><option value="101">101호</option><option value="103">103호</option></select></label>
   </div>;
   const remove = async () => {
-    const db = getFirebaseClient()?.db; if (!point || !db || !workspace.profile || !window.confirm('이 접안 지점을 삭제할까요?')) return;
+    const db = getFirebaseClient()?.db; if (!point || !db || !workspace.profile || !await confirmSearchAction('이 접안 지점을 삭제할까요?','접안 지점 삭제')) return;
     setBusy(true); setError('');
     try { await deleteRockPoint(db, workspace.profile, point); const results = await Promise.allSettled(point.photos.map(removeRockPhoto));
       if (results.some(r => r.status === 'rejected')) { setError('지점은 삭제됐지만 일부 사진 정리에 실패했습니다.'); return; } props.onClose();

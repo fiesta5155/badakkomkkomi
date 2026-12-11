@@ -32,3 +32,17 @@ export function warningPanelStatus(data: WarningData | null, detail = false, now
   const updated = formatWarningTime(data.snapshot!.lastSuccessfulAt).slice(5).replace(/ KST$/, '');
   return [`${count === 0 && data.attempt?.status === 'success' ? '정상 수집 ' : ''}${count}건`, `최종 갱신 ${updated}`, ...flags].join(' · ');
 }
+
+export function warningLayerStatus(data: WarningData | null, now = Date.now()) {
+  if (!data) return '불러오는 중';
+  const state = warningDataState(data, now);
+  const failed = !!data.errors.length || data.attempt?.status === 'failed' || state.mismatch;
+  if (!data.snapshot?.lastSuccessfulAt) return failed || !data.snapshot ? '조회 실패' : '미수집';
+
+  const count = `${data.snapshot.documents.length}건`;
+  if (failed || data.attempt?.status === 'not_configured' || state.stale || state.publicationState === 'delayed') {
+    const updated = formatWarningTime(data.snapshot.lastSuccessfulAt).slice(5).replace(/ KST$/, '');
+    return `${count} · ${failed ? '갱신 실패' : '이전 자료'} · ${updated}`;
+  }
+  return count;
+}

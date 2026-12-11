@@ -88,10 +88,48 @@ test('collection deduplicates query observations, keeps all areas/raw fields and
   assert.equal(snapshot.documents[0].areas[1].coordinates.status, 'missing');
   assert.equal(snapshot.documents[0].issuedAt, null);
 });
-test('missing or mismatched area detail rejects the entire collection', async () => {
-  for (const details of [[detail('1')], [{ ...detail('1'), doc_num: 'wrong' }], [detail('1'), detail('2'), { ...detail('2'), position_nm: 'conflict' }]]) {
-    await assert.rejects(collectWarnings(async (op: string) => page(op === 'getNavigationalWarningInfo' ? [rawDoc] : details), ['20261121']));
+test('missing or inconsistent details preserve the document and exclude its geometry', async () => {
+  const cases = [
+    { details: [detail('1')], reason: 'missing_detail' },
+    { details: [{ ...detail('1'), doc_num: 'wrong' }], reason: 'area_mismatch' },
+    { details: [detail('1'), detail('2'), { ...detail('2'), position_nm: 'conflict' }], reason: 'conflicting_area' },
+  ];
+  for (const { details, reason } of cases) {
+    const result = await collectWarnings(async (op: string) => page(op === 'getNavigationalWarningInfo' ? [rawDoc] : details), ['20261121']);
+    assert.deepEqual(result.documents[0].areas, []);
+    assert.deepEqual(result.summary.excluded.documentsByReason, { [reason]: 1 });
   }
+  const noDetail = await collectWarnings(async (op: string) => {
+    if (op === 'getNavigationalWarningInfo') return page([rawDoc]);
+    throw new WarningError('api_error', { apiCode: '03' });
+  }, ['20261121']);
+  assert.deepEqual(noDetail.summary.excluded.documentsByReason, { missing_detail: 1 });
+  await assert.rejects(collectWarnings(async () => {
+    throw new WarningError('api_error', { apiCode: '03' });
+  }, ['20261121']), (error: unknown) => safeDiagnostic(error).apiCode === '03');
+});
+test('XML with 26-435 missing area keeps the warning in the list and continues the other document', async () => {
+  const missingArea = '<item><doc_num>26-435</doc_num><title>검증용 경보</title></item>';
+  const complete = '<item><doc_num>26-391</doc_num><title>정상 경보</title><area>1,2,3</area></item>';
+  const detailRows = ['1', '2', '3'].map((area, i) =>
+    `<item><doc_num>26-391</doc_num><area>${area}</area><position>${i < 2 ? '34-09-41N,128-00-00E' : ''}</position><position_desc>단일 위치</position_desc></item>`).join('');
+  const request = createRequester('fake-key', async (url: URL) => {
+    if (url.pathname.endsWith('getNavigationalWarningInfo')) return new Response(xml(missingArea + complete + '<item><title>번호 미제공</title></item>', '3'));
+    assert.equal(url.searchParams.get('doc_num'), '26-391');
+    return new Response(xml(detailRows, '3'));
+  }, fakeTime());
+  const result = await collectWarnings(request, ['20261210']);
+  assert.ok(isSnapshot(result));
+  assert.deepEqual(result.documents.map(d => d.docNum), ['26-435', '26-391']);
+  assert.deepEqual(result.documents[0].observations[0].raw, { doc_num: '26-435', title: '검증용 경보' });
+  assert.deepEqual(result.documents[0].areas, []);
+  assert.deepEqual(result.summary, { documents: 2, mappableDocuments: 1, mappableAreas: 2,
+    excluded: { rejectedListRows: 1, documentsByReason: { missing_area: 1 }, areasByReason: { missing_coordinates: 1 } } });
+  const listOnly = await collectWarnings(async () => parsePage(xml(missingArea, '1')), ['20261210']);
+  assert.equal(listOnly.summary.documents, 1);
+  assert.equal(listOnly.summary.mappableAreas, 0);
+  await assert.rejects(collectWarnings(async () => page([{ title: '번호 미제공' }]), ['20261210']),
+    (error: unknown) => safeDiagnostic(error).code === 'invalid_document');
 });
 test('failed or unconfigured attempts preserve latest bytes and never log external exceptions', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'bada-navigation-'));
@@ -115,6 +153,9 @@ test('successful empty query records success without asserting no active warning
   try {
     assert.equal(await runCollection({ directory, key: 'fake', dates: ['20261121'], now: new Date('2026-11-21T00:00:00Z'), clock: () => new Date('2026-11-21T00:00:00Z'), request: async () => page([]), log: () => {} }), 0);
     const snapshot = JSON.parse(await readFile(path.join(directory, 'latest.json'), 'utf8'));
+    const status = JSON.parse(await readFile(path.join(directory, 'status.json'), 'utf8'));
+    assert.equal(snapshot.summary.documents, 0);
+    assert.deepEqual(snapshot.summary, status.summary);
     const state = dataState(snapshot, { status: 'failed' }, new Date('2026-11-21T04:00:00Z'));
     assert.equal(state.availability, 'empty_query_result'); assert.equal(state.activeSetCompleteness, 'unverified');
     assert.equal(state.lastAttempt, 'failed'); assert.equal(state.stale, true);
@@ -198,13 +239,15 @@ test('request budget caps all retries and concurrent use is refused', async () =
   await assert.rejects(concurrent('getNavigationalWarningInfo', {}), e => safeDiagnostic(e).code === 'concurrent_request');
   release(new Response(xml())); await first;
 });
-test('duplicate documents/areas are removed while conflicting originals fail closed', async () => {
+test('identical duplicates are removed and conflicting documents remain list only', async () => {
   const snapshot = await collectWarnings(async (op: string) => page(op === 'getNavigationalWarningInfo'
     ? [rawDoc, { ...rawDoc }] : [detail('1'), detail('2'), detail('2')]), ['20261121']);
   assert.deepEqual(snapshot.duplicatesRemoved, { documents: 1, areas: 1 });
   assert.equal(snapshot.documents.length, 1); assert.equal(snapshot.documents[0].areas.length, 2);
   assert.equal(snapshot.documents[0].areas[0].id, JSON.stringify(['26-391', '1']));
-  await assert.rejects(collectWarnings(async () => page([rawDoc, { ...rawDoc, title: 'changed' }]), ['20261121']), e => safeDiagnostic(e).code === 'conflicting_document');
+  const conflict = await collectWarnings(async () => page([rawDoc, { ...rawDoc, title: 'changed' }]), ['20261121']);
+  assert.deepEqual(conflict.documents[0].areas, []);
+  assert.deepEqual(conflict.summary.excluded.documentsByReason, { conflicting_document: 1 });
 });
 test('a repeated page with superficially valid pagination cannot manufacture completeness', async () => {
   const items = Array.from({ length: 100 }, (_, i) => ({ doc_num: String(i) }));
@@ -225,14 +268,16 @@ test('failure after a valid list/detail prefix preserves good bytes and distingu
     const good = await collectWarnings(async (op: string) => page(op === 'getNavigationalWarningInfo' ? [rawDoc] : [detail('1'), detail('2')]), ['20261121'], '2026-11-21T00:00:00Z');
     await atomicJson(path.join(directory, 'latest.json'), good);
     const before = await readFile(path.join(directory, 'latest.json'), 'utf8');
-    const code = await runCollection({ directory, key: 'fake', dates: ['20261121'], log: () => {}, request: async (op: string) => {
-      if (op === 'getNavigationalWarningInfo') return page([rawDoc]);
-      throw new WarningError('http_error', { httpStatus: 503 });
-    } });
-    assert.equal(code, 1); assert.equal(await readFile(path.join(directory, 'latest.json'), 'utf8'), before);
-    const status = JSON.parse(await readFile(path.join(directory, 'status.json'), 'utf8'));
-    assert.equal(status.status, 'failed'); assert.deepEqual(status.error, { code: 'http_error', httpStatus: 503 });
-    assert.equal(dataState(good, status, new Date('2026-11-21T04:00:00Z')).availability, 'records');
+    for (const diagnostic of [{ code: 'http_error', httpStatus: 503 }, { code: 'api_error', apiCode: '30' }, { code: 'invalid_xml' }]) {
+      const code = await runCollection({ directory, key: 'fake', dates: ['20261121'], log: () => {}, request: async (op: string) => {
+        if (op === 'getNavigationalWarningInfo') return page([rawDoc]);
+        throw new WarningError(diagnostic.code, diagnostic);
+      } });
+      assert.equal(code, 1); assert.equal(await readFile(path.join(directory, 'latest.json'), 'utf8'), before);
+      const status = JSON.parse(await readFile(path.join(directory, 'status.json'), 'utf8'));
+      assert.equal(status.status, 'failed'); assert.deepEqual(status.error, diagnostic);
+      assert.equal(dataState(good, status, new Date('2026-11-21T04:00:00Z')).availability, 'records');
+    }
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 test('successful collection time and JSON generation time are separate from attempt start', async () => {

@@ -35,9 +35,9 @@ export async function runCollection({ key = process.env.KHOA_NAV_WARNING_SERVICE
     lastSuccessfulAt = snapshot.lastSuccessfulAt;
     const metrics = { ...(request.stats ?? {}), elapsedMs: Math.round(performance.now() - started) };
     await atomicJson(statusFile, { schemaVersion: 1, status: 'success', lastAttemptAt, lastSuccessfulAt,
-      generatedAt: clock().toISOString(), metrics });
+      generatedAt: clock().toISOString(), metrics, summary: snapshot.summary });
     log(`항행경보 수집 완료: 문서 ${snapshot.documents.length}건. 유효 경보 전체 및 좌표계 검증은 별도 필요합니다.`);
-    log(JSON.stringify({ metrics }));
+    log(JSON.stringify({ metrics, summary: snapshot.summary }));
     return 0;
   } catch (error) {
     // Fixed diagnostic only: external exceptions may contain credential-bearing URLs.

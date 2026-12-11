@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, List, Settings } from 'lucide-react';
 import type { MapLayerConfig } from '../../types/config';
 import type { PorpoiseRecord } from '../../types/porpoise';
 import { PorpoiseExportButton } from './PorpoiseExportButton';
+import type { WarningData } from '../../services/navigationalWarningService';
+import { warningLayerStatus } from './warningPresentation';
 import { DEFAULT_MAP_INFORMATION_ORDER, loadMapInformationOrder, MAP_INFORMATION_ORDER_KEY, moveMapInformationItem, type MapInformationId } from './mapInformationOrder';
 
 interface Props {
@@ -29,7 +31,7 @@ interface Props {
   onTogglePorpoiseLayer: () => void;
   porpoiseRecords: readonly PorpoiseRecord[];
   dockingCount: number;
-  hazardCount: number;
+  warningData: WarningData | null;
   protectedCount: number;
   dockingFilters: ReactNode;
   dockingFiltersOpen: boolean;
@@ -57,7 +59,7 @@ export function MapInformationCards(props: Props) {
     },
     vts: {name:'VTS 관제구역',count:'40구역',checked:props.layers.find(l=>l.id==='vts')?.visible??false,toggle:()=>props.onToggleLayer('vts'),disabled:!props.layers.some(l=>l.id==='vts')},
     search_history: {name:'수색기록',count:props.historyCount===undefined?'—':props.historyCount+'개 구역',checked:props.historyVisible??false,toggle:()=>props.onToggleHistory?.(),disabled:!props.onToggleHistory},
-    hazard: { name: '항행경보', count: props.hazardCount+'건', checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
+    hazard: { name: '항행경보', count: warningLayerStatus(props.warningData), checked: props.showHazardInformation, toggle: props.onToggleHazardInformation },
     port_names: { name: '항·포구 명칭', count: `${props.portNamesCount ?? 0}곳`, checked: props.portNamesVisible ?? false, toggle: () => props.onTogglePortNames?.(), disabled: !props.onTogglePortNames },
     permits: { name: '행위허가', count: `${props.permitCount}곳`, checked: props.permitVisible, toggle: () => props.onTogglePermits?.(), disabled: !props.onTogglePermits },
     porpoise: { name: '상괭이 관찰 기록', count: `${props.porpoiseRecords.length}건`, checked: props.showPorpoiseLayer, toggle: props.onTogglePorpoiseLayer },
@@ -90,7 +92,8 @@ export function MapInformationCards(props: Props) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block break-keep text-[13px] leading-4 font-black text-[#003360]">{item.name}</span>
-                <span className="block break-keep text-[11px] leading-4 font-semibold text-[#484843]">{item.count}</span>
+                <span aria-live={id === 'hazard' ? 'polite' : undefined}
+                  className="block break-keep text-[11px] leading-4 font-semibold text-[#484843]">{item.count}</span>
               </span>
             </label>{id==='search_history'&&props.historyControls&&<div className="map-information-filters flex min-w-0 flex-1 justify-center" inert={!item.checked} style={{visibility:item.checked?undefined:'hidden'}}>{props.historyControls}</div>}</div>
             {id === 'docking' && <div className="col-start-2 row-start-1 flex gap-1">{props.dockingCount > 0 && <button type="button" id="docking-filter-toggle" aria-label="등급·권역 필터" title="등급·권역 필터"

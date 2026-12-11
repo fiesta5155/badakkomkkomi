@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newTbmRecord, signatureStatus, type TbmPhoto } from '../services/tbmModel.ts';
-import { TBM_PDF_PHOTO, tbmPdfContents, tbmPhotoCaption } from '../services/tbmPdfLayout.ts';
+import {
+  TBM_PDF_PHOTO, TBM_PDF_WIDTH, TBM_SIGN_COLUMNS, tbmPdfAttendeeRows, tbmPdfContents, tbmPdfOverviewRows,
+  tbmPdfSignaturePlacement, tbmPhotoCaption,
+} from '../services/tbmPdfLayout.ts';
 
 test('minutes export keeps saved text, blank fields and unchecked assessment without inventing completed actions', () => {
   const r = { ...newTbmRecord('103'), task: '순찰 · 수거', work: '갑판 점검', risks: '추락', measures: '통로 확보', notes: '출항 전 재확인', confirmed: ['보호구 협의'] };
@@ -29,4 +32,31 @@ test('photo defaults are export fallbacks only and preserve custom captions and 
   assert.equal(tbmPhotoCaption({ ...empty, caption: '사용자 부제\n둘째 줄' }, 0), '사용자 부제\n둘째 줄');
   assert.equal(empty.caption, '');
   assert.deepEqual(TBM_PDF_PHOTO, { width: 83.33, height: 62.85 });
+});
+
+test('meeting place and risk assessment share the last overview row without changing stored choices', () => {
+  for (const [assessment, ticks] of [[true, '■ 실시   □ 미실시'], [false, '□ 실시   ■ 미실시'], [null, '□ 실시   □ 미실시']] as const) {
+    const data = tbmPdfContents({ ...newTbmRecord('101'), place: '선미 갑판', assessment });
+    const rows = tbmPdfOverviewRows(data.fields);
+    assert.deepEqual(rows.map(row => row.length), [2, 2, 2, 4]);
+    assert.deepEqual(rows[3].map(cell => cell.text), ['TBM 장소', '선미 갑판', '위험성평가\n실시여부', ticks]);
+    assert.deepEqual(rows[3].map(cell => Boolean(cell.bold)), [true, false, true, false]);
+    assert.ok(rows.every(row => Math.abs(row.reduce((width, cell) => width + cell.width, 0) - TBM_PDF_WIDTH) < 1e-8));
+  }
+});
+
+test('the two signature sets keep attendee order, blank odd slots and proportional images', () => {
+  assert.deepEqual(tbmPdfAttendeeRows([]), [[null, null]]);
+  assert.deepEqual(tbmPdfAttendeeRows(['A', 'B', 'C']), [['A', 'B'], ['C', null]]);
+  const [role, name, signature] = TBM_SIGN_COLUMNS;
+  assert.equal(role, name);
+  assert.equal(signature, role * 2);
+  assert.equal((role + name + signature) * 2, TBM_PDF_WIDTH);
+  for (const [w, h] of [[120, 16], [20, 80], [40, 40]]) {
+    const box = tbmPdfSignaturePlacement(w, h, 105, 90, signature, 12, 1.5);
+    assert.ok(box.width <= signature - 3 + 1e-8 && box.height <= 9 + 1e-8);
+    assert.ok(Math.abs(box.width / box.height - w / h) < 1e-8);
+    assert.ok(Math.abs(box.x + box.width / 2 - (105 + signature / 2)) < 1e-8);
+    assert.equal(box.y + box.height / 2, 96);
+  }
 });

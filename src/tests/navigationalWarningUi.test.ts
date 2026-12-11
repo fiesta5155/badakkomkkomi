@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fetchWarningData, parseWarningSnapshot, parseWarningAttempt, warningDataState, formatWarningTime } from '../services/navigationalWarningService.ts';
+import { warningLayerStatus } from '../components/notebook/warningPresentation.ts';
 
 const now = Date.parse('2026-11-23T03:00:00Z');
 const time = '2026-11-23T02:00:00Z';
@@ -49,6 +50,24 @@ test('stale policy is configurable and uses last success rather than status gene
   data.snapshot.freshness = { staleAfterSeconds: 60 };
   assert.equal(warningDataState(data, now).stale, true);
   assert.equal(warningDataState(data, Date.parse('2026-11-20T00:00:00Z')).stale, true);
+});
+test('layer shows warning documents, distinguishes loading and zero, and dates retained results', () => {
+  const multipleAreas = doc();
+  multipleAreas.areas.push({ raw: { ...multipleAreas.areas[0].raw, area: '2' } });
+  const listOnly = { ...doc('26-435'), areas: [] };
+  for (const [data, expected] of [
+    [null, '불러오는 중'],
+    [bundle([]), '0건'],
+    [bundle([multipleAreas]), '1건'],
+    [bundle([multipleAreas, listOnly]), '2건'],
+    [{ snapshot: parseWarningSnapshot(snapshot([], null)), attempt: parseWarningAttempt(attempt('not_collected', null)), errors: [] }, '미수집'],
+    [{ snapshot: parseWarningSnapshot(snapshot([], null)), attempt: parseWarningAttempt(attempt('failed', null)), errors: [] }, '조회 실패'],
+    [{ snapshot: null, attempt: null, errors: ['오류'] }, '조회 실패'],
+    [{ ...bundle(), attempt: parseWarningAttempt(attempt('failed')) }, '1건 · 갱신 실패 · 11.23. 11:00'],
+  ] as const) {
+    assert.equal(warningLayerStatus(data && { ...data, errors: [...data.errors] }, now), expected);
+  }
+  assert.equal(warningLayerStatus(bundle(), now + 4 * 3600000), '1건 · 이전 자료 · 11.23. 11:00');
 });
 test('mismatched snapshot/status generations cannot silently appear confirmed', () => {
   const data = bundle(); data.attempt.lastSuccessfulAt = '2026-11-23T01:00:00Z';

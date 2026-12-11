@@ -293,18 +293,20 @@ export function App() {
   const [hazardLoadError, setHazardLoadError] = useState<string | null>(null);
   const [isNavigationalWarningOpen, setIsNavigationalWarningOpen] = useState(false);
   const [warningData, setWarningData] = useState<WarningData | null>(null);
+  const [isLayerModalOpen, setIsLayerModalOpen] = useState(false);
   const [warningDocument, setWarningDocument] = useState<string | null>(null);
   const [warningFocus, setWarningFocus] = useState<WarningMapFocus | null>(null);
   const warningMap = useMemo(() => buildWarningMap(warningData?.snapshot ?? null), [warningData?.snapshot]);
   const warningFeatures = useMemo(() => warningMapFeatures(warningMap.areas), [warningMap]);
   useEffect(() => {
-    if (!showHazardInformation || route.screen !== 'notebook') { setWarningFocus(null); return; }
+    if (!showHazardInformation || route.screen !== 'notebook') setWarningFocus(null);
+    if (route.screen !== 'notebook' || (!showHazardInformation && !isLayerModalOpen)) return;
     const controller = new AbortController();
     const preview = import.meta.env.DEV && document.querySelector('meta[name="bada-nav-warning-preview"]')?.getAttribute('content') === '1';
     const base = preview ? import.meta.env.BASE_URL + '__dev/' : import.meta.env.BASE_URL;
     void fetchWarningData(base, controller.signal).then(data => { if (!controller.signal.aborted) setWarningData(data); });
     return () => controller.abort();
-  }, [showHazardInformation, route.screen]);
+  }, [showHazardInformation, isLayerModalOpen, route.screen]);
   useEffect(() => { if (route.screen !== 'notebook') { setIsNavigationalWarningOpen(false); setWarningDocument(null); } }, [route.screen]);
   const handleSelectWarning = useCallback((id: string) => {
     const area = warningMap.areas.find(item => item.id === id);
@@ -322,7 +324,6 @@ export function App() {
   const [selectedFeature, setSelectedFeature] = useState<DockingFeature | null>(null);
 
   // 3. 모달 및 지도 인터랙션 모드 상태
-  const [isLayerModalOpen, setIsLayerModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isContactsOpen,setIsContactsOpen]=useState(false);
   const contactBook=useContactDirectory(isContactsOpen);
@@ -1825,7 +1826,7 @@ export function App() {
             historyNotices={mapVisibility.search_history?<><PerformedSearchNotices history={performed}/>{legacyLocal.error&&<p role="alert" className="text-xs text-rose-700">{legacyLocal.error}</p>}{legacyShared.error&&<p role="alert" className="text-xs text-rose-700">{legacyShared.error}</p>}</>:null}
             rockDockingCount={rockWorkspace.points.length}
             dockingCount={totalDockingCount}
-            hazardCount={independentHazards.length}
+            warningData={warningData}
             portNamesCount={namePoints.length}
             portNamesVisible={mapVisibility.port_names}
             onTogglePortNames={() => setMapInformationVisible('port_names', !mapVisibility.port_names)}

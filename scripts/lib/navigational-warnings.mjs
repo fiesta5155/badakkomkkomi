@@ -1,4 +1,5 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { buildWarningMap } from '../../src/services/navigationalWarningMap.ts';
 
 export const API_BASE = 'https://apis.data.go.kr/1192136/NavigationalWarning/';
 export const SOURCE = 'https://www.data.go.kr/data/15057792/openapi.do';
@@ -159,7 +160,15 @@ export async function allPages(request, operation, parameters) {
   const rows = 100; const items = []; let expected;
   const pageSignatures = new Set();
   for (let pageNo = 1; pageNo <= 1000; pageNo++) {
-    const page = await request(operation, { ...parameters, pageNo: String(pageNo), numOfRows: String(rows) });
+    let page;
+    try {
+      page = await request(operation, { ...parameters, pageNo: String(pageNo), numOfRows: String(rows) });
+    } catch (error) {
+      // The first detail page may report that this document has no detail.
+      if (operation === 'getNavigationalWarningDetailInfo' && pageNo === 1
+        && error instanceof WarningError && error.code === 'api_error' && error.apiCode === '03') return [];
+      throw error;
+    }
     if (page.pageNo !== pageNo || page.numOfRows !== rows || (expected !== undefined && expected !== page.totalCount)) fail('pagination_changed');
     expected = page.totalCount;
     const pageSignature = JSON.stringify(page.items.map(signature));
@@ -176,48 +185,84 @@ export async function collectWarnings(request, dates, collectedAt = new Date().t
   dates = validateDates(dates);
   const documents = new Map();
   const duplicatesRemoved = { documents: 0, areas: 0 };
+  let rejectedListRows = 0;
   for (const date of dates) {
     const items = await allPages(request, 'getNavigationalWarningInfo', { date });
     const seen = new Map();
     for (const raw of items) {
-      if (!raw.doc_num?.trim() || !raw.area?.trim()) fail('invalid_document');
-      const rowSignature = signature(raw);
-      if (seen.has(raw.doc_num)) {
-        if (seen.get(raw.doc_num) !== rowSignature) fail('conflicting_document');
-        duplicatesRemoved.documents++; continue;
+      const hasArea = !!raw.area?.split(',').some(area => area.trim());
+      if (!raw.doc_num?.trim() || (!hasArea && !raw.title?.trim())) {
+        rejectedListRows++;
+        continue;
       }
-      seen.set(raw.doc_num, rowSignature);
+      const rowSignature = signature(raw);
       let doc = documents.get(raw.doc_num);
       if (!doc) { doc = { docNum: raw.doc_num, issuedAt: null, observations: [], areas: [] }; documents.set(raw.doc_num, doc); }
+      if (seen.has(raw.doc_num)) {
+        if (seen.get(raw.doc_num) !== rowSignature) doc.mapExclusionReason = 'conflicting_document';
+        else duplicatesRemoved.documents++;
+        continue;
+      }
+      seen.set(raw.doc_num, rowSignature);
       doc.observations.push({ queryDate: date, raw });
+      if (!hasArea) doc.mapExclusionReason ??= 'missing_area';
     }
   }
+  if (!documents.size && rejectedListRows) fail('invalid_document');
   // The live API returns numeric area IDs but rejects numeric area parameters.
   // Omit area and paginate ALL details per document; never guess letter/number mappings.
   for (const doc of documents.values()) {
+    if (doc.mapExclusionReason) continue;
     const areaIds = new Set(doc.observations.flatMap(o => o.raw.area.split(',').map(s => s.trim()).filter(Boolean)));
-    if (areaIds.size > 1000) fail('area_limit');
+    if (areaIds.size > 1000) {
+      doc.mapExclusionReason = 'area_limit';
+      continue;
+    }
     const details = await allPages(request, 'getNavigationalWarningDetailInfo', { doc_num: doc.docNum });
-    const received = new Set();
     const detailRows = new Map();
     for (const raw of details) {
-      if (raw.doc_num !== doc.docNum || !raw.area?.trim()) fail('area_mismatch');
-      const rowSignature = signature(raw);
+      if (raw.doc_num !== doc.docNum || !raw.area?.trim()) {
+        doc.mapExclusionReason = 'area_mismatch';
+        break;
+      }
       if (detailRows.has(raw.area)) {
-        if (detailRows.get(raw.area) !== rowSignature) fail('conflicting_area');
+        if (signature(detailRows.get(raw.area)) !== signature(raw)) {
+          doc.mapExclusionReason = 'conflicting_area';
+          break;
+        }
         duplicatesRemoved.areas++; continue;
       }
-      detailRows.set(raw.area, rowSignature);
-      received.add(raw.area);
-      doc.areas.push({ id: JSON.stringify([doc.docNum, raw.area]), raw, coordinates: inspectCoordinates(raw.position) });
+      detailRows.set(raw.area, raw);
     }
-    if ([...areaIds].some(area => !received.has(area))) fail('missing_area');
+    if (doc.mapExclusionReason) continue;
+    if ([...areaIds].some(area => !detailRows.has(area))) {
+      doc.mapExclusionReason = 'missing_detail';
+      continue;
+    }
+    doc.areas = [...detailRows.values()].map(raw => ({
+      id: JSON.stringify([doc.docNum, raw.area]), raw, coordinates: inspectCoordinates(raw.position),
+    }));
   }
+  const collected = [...documents.values()];
+  const map = buildWarningMap({ documents: collected });
+  const mappableDocuments = new Set(map.areas.map(area => area.docNum));
+  const reasons = values => Object.fromEntries([...new Set(values)].map(reason => [reason, values.filter(value => value === reason).length]));
+  const summary = {
+    documents: collected.length,
+    mappableDocuments: mappableDocuments.size,
+    mappableAreas: map.areas.length,
+    excluded: {
+      rejectedListRows,
+      documentsByReason: reasons(collected.filter(doc => !mappableDocuments.has(doc.docNum))
+        .map(doc => doc.mapExclusionReason ?? 'no_mappable_area')),
+      areasByReason: reasons(map.omitted.map(area => area.reason)),
+    },
+  };
   return { schemaVersion: 1, source: SOURCE, apiBase: API_BASE, lastSuccessfulAt: collectedAt, generatedAt: collectedAt,
     freshness: { staleAfterSeconds: 10800 }, duplicatesRemoved,
     coverage: { queryDates: dates, region: 'nationwide-unfiltered', activeSetCompleteness: 'unverified', dateSemantics: 'unverified', datum: null,
       limitations: ['query_dates_only', 'permanent_and_cancelled_coverage_unverified', 'schedule_timezone_unverified', 'datum_unverified'] },
-    documents: [...documents.values()] };
+    summary, documents: collected };
 }
 
 export function dataState(snapshot, attempt, now = new Date(), staleAfterMs = (snapshot?.freshness?.staleAfterSeconds ?? 10800) * 1000) {

@@ -45,6 +45,7 @@ import {
 import { resolveLayerProvenance } from '../../config/dataSources';
 import type { PorpoiseRecord } from '../../types/porpoise';
 import { MapInformationCards } from './MapInformationCards';
+import type { WarningData } from '../../services/navigationalWarningService';
 
 interface LayerControlModalProps {
   permitVisible?: boolean;
@@ -70,7 +71,7 @@ interface LayerControlModalProps {
   portNamesCount?: number;
   onTogglePortNames?: () => void;
   dockingCount: number;
-  hazardCount: number;
+  warningData: WarningData | null;
   onFitProtectedAreas: () => void;
   notebookDisplayControls: ReactNode;
   dockingFiltersOpen?: boolean;
@@ -181,7 +182,7 @@ export function LayerControlModal({
   portNamesCount,
   onTogglePortNames,
   dockingCount,
-  hazardCount,
+  warningData = null,
   onFitProtectedAreas,
   notebookDisplayControls,
   dockingFiltersOpen = false,
@@ -854,7 +855,7 @@ export function LayerControlModal({
             portNamesVisible={portNamesVisible} portNamesCount={portNamesCount} onTogglePortNames={onTogglePortNames}
             permitVisible={permitVisible} permitCount={permitCount} onTogglePermits={onTogglePermits}
             showPorpoiseLayer={showPorpoiseLayer} onTogglePorpoiseLayer={onTogglePorpoiseLayer}
-            porpoiseRecords={porpoiseRecords} dockingCount={dockingCount} hazardCount={hazardCount}
+            porpoiseRecords={porpoiseRecords} dockingCount={dockingCount} warningData={warningData}
             protectedCount={draftGeoJsonById.protected_area?.features.length ?? draftLayers.find(layer => layer.id === 'protected_area')?.featureCount ?? 0}
             dockingFilters={notebookDisplayControls}
             dockingFiltersOpen={dockingFiltersOpen} onToggleDockingFilters={onToggleDockingFilters} dockingCardRef={dockingCardRef}
