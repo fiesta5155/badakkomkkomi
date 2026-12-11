@@ -92,11 +92,15 @@ export function useSearchPlanLibrary(controller:SearchAreaController,enabled:boo
   const remove=(entry:SearchPlanSummary)=>removeLocal([{kind:'plan',id:entry.id,revision:entry.revision}]);
   const exportSelected=(_zip:boolean,ids:readonly string[]=[...selected])=>run(async()=>{
     const records=await Promise.all(ids.map(id=>searchPlanRepository.get(id)));
-    await downloadLocalSearchZip(records,[],ids.map(id=>'plan:'+id));
+    const sessions=(await Promise.all(ids.map(id=>searchPlanRepository.listGps(id).catch(()=>[])))).flat();
+    await downloadLocalSearchZip(records,sessions,ids.map(id=>'plan:'+id));
   });
   const exportCurrent=()=>run(async()=>{
     const {plan}=current(),record=requireSearchRecord({schemaVersion:1,generatorVersion:1,id:plan.id,name:activeRecord?.id===plan.id?activeRecord.name:defaultSearchPlanName(plan.method,plan.createdAt),createdAt:plan.createdAt,updatedAt:plan.updatedAt,revision:activeRecord?.id===plan.id?activeRecord.revision:1,plan});
-    await downloadLocalSearchZip([record],[],['plan:'+record.id]);
+    const saved=activeRecord?.id===plan.id&&activeRecord.plan.updatedAt===plan.updatedAt&&
+      activeRecord.plan.geometryKey===plan.geometryKey&&activeRecord.plan.settings.speedKn===plan.settings.speedKn;
+    const sessions=saved?await searchPlanRepository.listGps(record.id).catch(()=>[]):[];
+    await downloadLocalSearchZip([record],sessions,['plan:'+record.id]);
   });
   const ensureForRecording=async(choice?:RecordingPlanChoice)=>{
     const source=current(),snapshot=controller.getSnapshot();
