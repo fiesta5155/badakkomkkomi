@@ -4,10 +4,13 @@ import {strToU8,strFromU8,unzipSync} from 'fflate';
 import {XMLValidator,XMLParser} from 'fast-xml-parser';
 import {withSearchQgisStyles} from '../services/searchQgisExport.ts';
 import {createSearchPlan} from '../services/searchAreaGeometry.ts';
-import {generateSearchTrack} from '../services/searchTracks.ts';
+import {formatSearchAreaSize,formatSearchCoordinate,formatSearchDistance} from '../services/searchPlanPresentation.ts';
+import {formatSearchDuration,generateSearchTrack} from '../services/searchTracks.ts';
 import {makeSearchRecord} from '../services/searchPlanRecord.ts';
 import {searchPlansZip,searchPlanGeoJsonLayers} from '../services/searchPlanExport.ts';
-import {localSearchExportCatalog,selectedSearchExport} from '../services/searchSelectiveExport.ts';
+import type {SearchGpsSession} from '../services/searchGpsModel.ts';
+import {prepareSharedSearch} from '../services/sharedSearchHistoryModel.ts';
+import {localSearchExportCatalog,selectedSearchExport,type ExportEntry} from '../services/searchSelectiveExport.ts';
 import {parseSpatialFiles} from '../services/spatialFileParser.ts';
 
 export function qgisFixture(){
@@ -35,4 +38,65 @@ test('single and multiple plan ZIPs retain every homogeneous GeoJSON and per-met
 test('QGIS companions do not interfere with Bada ZIP reimport or duplicate original GPS metadata',async()=>{
  const {zipSync}=await import('fflate');const source=qgisFixture(),styled=withSearchQgisStyles(source);
  const result=await parseSpatialFiles([new File([zipSync(styled)],'수색자료.zip')]);assert.deepEqual(result.errors,[]);assert.equal(result.candidates.length,4);assert.equal(Object.keys(styled).filter(n=>n.endsWith('GPS기록.json')).length,1);
+});
+
+test('plan ZIP summary preserves displayed values, the coordinate order and Windows encoding for both methods',()=>{
+ const at='2026-12-08T16:10:00Z';
+ const plans=(['parallel','expanding-square'] as const).map((method,i)=>{
+  const id=`00000000-0000-4000-8000-00000000010${i}`;
+  const area=createSearchPlan(method,{lat:34.8234567+i/10,lng:128.5142398},null,id,at)!;
+  const result=generateSearchTrack({...area,confirmed:true},{spacingNm:'.12',directionDeg:'23',speedKn:'6.5'});
+  assert.equal(result.status,'ready');
+  if(result.status!=='ready')throw Error('fixture track');
+  return makeSearchRecord(result.plan,'해상 수색 '+(i+1),id,at);
+ });
+ const start=Date.parse(at);
+ const session=(index:number,planRevision:number,vessel:'101'|'103'):SearchGpsSession=>({
+  id:`00000000-0000-4000-8000-00000000020${index}`,schemaVersion:1,planId:plans[0].id,
+  vessel,planRevision,plannedDistanceNm:plans[0].plan.totalDistanceNm,startedAt:start,endedAt:start,
+  updatedAt:start,status:'completed',samples:[],gaps:[],distanceNm:0,elapsedMs:0,revision:1,
+ });
+ const sessions=[session(0,1,'101'),session(1,2,'103')];
+ const catalog=localSearchExportCatalog(plans,sessions);
+ const selected=new Set([catalog.entries[0].key,catalog.entries[1].key,catalog.entries[2].key]);
+ for(const zip of [searchPlansZip(plans,sessions),selectedSearchExport(selected,catalog).zip()]){
+  const files=unzipSync(zip),bytes=files['수색계획 요약.txt'];
+  assert.deepEqual([...bytes.slice(0,3)],[0xef,0xbb,0xbf]);
+  const summary=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const [header,...sections]=summary.trimEnd().split('\r\n\r\n');
+  assert.match(header,/WGS84 .*위도, 경도 .*소수점 5자리/);
+  assert.equal(sections.length,2);
+  assert.doesNotMatch(summary,/103호/);
+  assert.match(sections[0],/선박명: 101호/);
+  assert.doesNotMatch(sections[1],/선박명/);
+  for(const [i,record] of plans.entries()){
+   const section=sections[i].split('\r\n'),p=record.plan;
+   assert.equal(section[0],`[${i+1}] ${record.name}`);
+   assert.ok(section.includes('계획 ID: '+record.id));
+   assert.ok(section.some(line=>line.endsWith('01:10 KST')&&line.includes('09.')));
+   assert.ok(section.includes('수색 유형: '+(i===0?'평행선 수색':'확대사각형 수색')));
+   for(const line of ['수색 간격: 0.12 NM','수색 방향: 23 °T','수색 속력: 6.5 kn',
+    '수색 거리: '+formatSearchDistance(p.totalDistanceNm),'예상 소요시간: '+formatSearchDuration(p.estimatedHours),
+    '수색 구간: '+p.searchLegCount+'개','구역 크기: '+formatSearchAreaSize(p),
+    `기준점: ${p.referencePoint.lat.toFixed(5)}, ${p.referencePoint.lng.toFixed(5)}`,
+    ...p.corners.map(({lat,lng},index)=>`${'ABCD'[index]}: ${lat.toFixed(5)}, ${lng.toFixed(5)}`),
+   ])assert.ok(section.includes(line),line);
+  }
+  assert.ok(files['수색자료.qgs']);
+ }
+ const shared=prepareSharedSearch(plans[0],[],null,'103');
+ const entry:ExportEntry={key:'shared:current',kind:'shared-plan',title:'103호 평행선',date:at,vessel:'103',
+  group:'수색계획',storage:'공용',value:{...shared,id:'current',authorUid:'owner',updatedByUid:'owner',
+  lastOperationId:plans[0].id,createdAt:{seconds:0,nanoseconds:0},updatedAt:{seconds:0,nanoseconds:0},revision:1,recordStatus:'published'}};
+ const sharedZip=unzipSync(selectedSearchExport(new Set([entry.key]),{entries:[entry],plans:[],sessions:[],actor:null}).zip());
+ const sharedText=strFromU8(sharedZip['수색계획 요약.txt']);
+ assert.match(sharedText,/선박명: 103호/);
+ assert.ok(sharedText.includes('A: '+formatSearchCoordinate(shared.vertices[0])));
+ assert.doesNotMatch(sharedText,/기준점|수색 간격|수색 거리|예상 소요시간/);
+ assert.ok(sharedZip['수색자료.qgs']);
+
+ const gpsOnly={...catalog,plans:[],entries:[catalog.entries[2]]};
+ const gpsZip=unzipSync(selectedSearchExport(new Set([gpsOnly.entries[0].key]),gpsOnly).zip());
+ assert.equal(gpsZip['수색계획 요약.txt'],undefined);
+ assert.ok(Object.keys(gpsZip).some(name=>name.endsWith('GPS기록.json')));
 });

@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from 'react';
 import type {SearchAreaController} from '../../services/searchAreaState';
+import {formatSearchDistance} from '../../services/searchPlanPresentation';
 import {formatSearchDuration} from '../../services/searchTracks';
 import {ChevronUp,ChevronDown} from 'lucide-react';
 import {stepSearchSetting} from '../../services/searchSettingPreferences';
@@ -13,7 +14,7 @@ export function SearchTrackSettings({controller}:{controller:SearchAreaControlle
       <span className="absolute inset-y-px right-px grid w-7 grid-rows-2 overflow-hidden rounded-r-lg">{([1,-1] as const).map(direction=><button key={direction} type="button" aria-label={`${label} ${direction===1?'늘리기':'줄이기'}`} onClick={()=>controller.updateInputs({[key]:stepSearchSetting(key,inputs[key],direction)})} className="flex items-center justify-center text-[#003360] hover:bg-sky-100 active:bg-sky-200">{direction===1?<ChevronUp className="h-4 w-4"/>:<ChevronDown className="h-4 w-4"/>}</button>)}</span></span>
     </label>)}</div>
     {result.status==='ready'?<div aria-label="계획 항적 요약" className="mt-1 grid grid-cols-3 gap-1 rounded-lg bg-sky-50 px-2 py-1 text-xs tabular-nums">
-      <p><span className="block text-[10px] text-slate-500">수색 거리</span><strong className="whitespace-nowrap">{result.plan.totalDistanceNm<.01?'<0.01':result.plan.totalDistanceNm.toFixed(2)} NM</strong></p>
+      <p><span className="block text-[10px] text-slate-500">수색 거리</span><strong className="whitespace-nowrap">{formatSearchDistance(result.plan.totalDistanceNm)}</strong></p>
       <p><span className="block text-[10px] text-slate-500">예상 소요시간</span><strong>{formatSearchDuration(result.plan.estimatedHours)}</strong></p>
       <p className="text-right"><span className="block text-[10px] text-slate-500">수색 구간</span><strong>{result.plan.searchLegCount}개</strong></p>
       {result.plan.partialFinalLeg&&<p className="col-span-3 text-[10px] text-amber-800">마지막 구간은 구역 경계에서 중단했습니다.</p>}

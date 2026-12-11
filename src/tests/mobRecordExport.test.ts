@@ -92,7 +92,7 @@ test('ZIP categories contain separate UTF-8 records, valid GeoJSON and all selec
  }
  assert.deepEqual(c,before);
  const areaOnly=selectedSearchExport(new Set(['area:'+id3]),c);assert.deepEqual([...new Set(Object.keys(areaOnly.files).filter(path=>path.endsWith('.geojson')).map(path=>path.split('/')[0]))],['수색기록']);assert.equal(areaOnly.counts.sessions,1);
- const local=localSearchExportCatalog(c.plans,[c.sessions[0]]),gpsOnly=selectedSearchExport(new Set(['gps:'+id2]),local);assert.ok(Object.keys(gpsOnly.files).every(path=>path==='수색자료.qgs'||path.startsWith('수색기록/')));assert.deepEqual(JSON.parse(strFromU8(fileNamed(gpsOnly.files,'GPS기록.json'))),[c.sessions[0]]);
+ const local=localSearchExportCatalog(c.plans,[c.sessions[0]]),gpsOnly=selectedSearchExport(new Set(['gps:'+id2]),local);assert.ok(Object.keys(gpsOnly.files).every(path=>path==='수색자료.qgs'||path==='수색계획 요약.txt'||path.startsWith('수색기록/')));assert.ok(strFromU8(gpsOnly.files['수색계획 요약.txt']).includes(c.plans[0].id));assert.deepEqual(JSON.parse(strFromU8(fileNamed(gpsOnly.files,'GPS기록.json'))),[c.sessions[0]]);
 });
 test('identical Korean titles and dates cannot overwrite ZIP records or create unsafe paths',()=>{
  const c=catalog(),first=c.entries.find(row=>row.kind==='mob')! as Extract<ExportEntry,{kind:'mob'}>;

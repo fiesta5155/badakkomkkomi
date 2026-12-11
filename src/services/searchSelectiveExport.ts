@@ -1,3 +1,4 @@
+import {SEARCH_PLAN_SUMMARY_FILENAME,savedSearchPlanTextEntry,searchPlanSummaryText,type SearchPlanTextEntry} from './searchPlanSummaryText.ts';
 import {withSearchQgisStyles} from './searchQgisExport.ts';
 import {zipSync,strToU8} from 'fflate';
 import {searchPlansGeoJson,searchActualTracks} from './searchPlanExport.ts';
@@ -33,7 +34,7 @@ function buildSelectedSearchFiles(entries:ExportEntry[],catalog:SearchExportCata
  if(histories.size)json('수색이력.geojson',fc([...histories.values()]));
  if(areas.size)json('수행구역.geojson',fc([...areas.values()]));
  if(mobs.size){const records=[...mobs.values()];json('MOB상세기록.json',records.map(row=>({...row,elapsedMs:(row.endedAt??Date.now())-row.startedAt})));const features=records.flatMap(row=>row.location?[{type:'Feature',id:row.id,properties:{feature_role:'mob_estimated_position',started_at:row.startedAt,ended_at:row.endedAt,source:row.location.source,memo:row.memo,datum:'WGS84'},geometry:{type:'Point',coordinates:[row.location.lng,row.location.lat]}}]:[]);if(features.length)json('MOB이력.geojson',fc(features));}
- return {files,ids:{plans:[...plans.keys(),...sharedPlans.keys()],sessions:[...sessions.keys()],areas:[...areas.keys()],mobs:[...mobs.keys()]}};
+ return {files,plans:[...plans.values()],ids:{plans:[...plans.keys(),...sharedPlans.keys()],sessions:[...sessions.keys()],areas:[...areas.keys()],mobs:[...mobs.keys()]}};
 }
 export function downloadSelectiveSearchExport(bytes:Uint8Array,at=new Date()){
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(at),name='바다꼼꼬미_수색지원_'+date+'.zip',blob=new Blob([new Uint8Array(bytes)],{type:'application/zip'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -44,6 +45,7 @@ export function selectedSearchExport(keys:ReadonlySet<string>,catalog:SearchExpo
  if(!keys.size)throw Error('반출할 자료를 선택하세요.');
  const entries=[...keys].map(key=>{const row=catalog.entries.find(entry=>entry.key===key);if(!row)throw Error('선택 자료를 다시 조회하세요.');return row;});
  const files:Record<string,Uint8Array>={},ids={plans:new Set<string>(),sessions:new Set<string>(),areas:new Set<string>(),mobs:new Set<string>()};
+ const summaries=new Map<string,SearchPlanTextEntry>();
  for(const [index,entry] of entries.entries()){
   const folder=entry.kind==='mob'?'MOB기록':entry.kind==='plan'||entry.kind==='shared-plan'&&entry.value.sourceType==='plan_only'?'수색계획':'수색기록';
   const date=entry.date.length===10?entry.date:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(entry.date));
@@ -51,9 +53,17 @@ export function selectedSearchExport(keys:ReadonlySet<string>,catalog:SearchExpo
   // Linked plan/session metadata stays with the selected item, never as an
   // additional unselected item or an empty top-level category.
   const result=buildSelectedSearchFiles([entry],catalog);
+  for(const plan of result.plans){
+   if(!summaries.has(plan.id))summaries.set(plan.id,savedSearchPlanTextEntry(plan,catalog.sessions));
+  }
+  if(entry.kind==='shared-plan'&&entry.value.sourceType==='plan_only'){
+   const {id,sourcePlanId,vessel,planSavedAt,method,widthM,heightM,vertices}=entry.value;
+   summaries.set('shared:'+id,{title:entry.title,planId:sourcePlanId,savedAt:planSavedAt,vessels:[vessel],area:{method,widthM,heightM,corners:vertices}});
+  }
   for(const [filename,data] of Object.entries(result.files))files[folder+'/'+name+'/'+filename]=data;
   for(const key of ['plans','sessions','areas','mobs'] as const)result.ids[key].forEach(id=>ids[key].add(id));
  }
+ if(summaries.size)files[SEARCH_PLAN_SUMMARY_FILENAME]=searchPlanSummaryText([...summaries.values()]);
  const styledFiles=withSearchQgisStyles(files);
  return{files:styledFiles,entries,counts:{plans:ids.plans.size,sessions:ids.sessions.size,areas:ids.areas.size,mobs:ids.mobs.size},zip:()=>zipSync(styledFiles,{level:6})};
 }

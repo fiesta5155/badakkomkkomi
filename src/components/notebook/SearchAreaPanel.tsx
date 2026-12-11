@@ -7,6 +7,7 @@ import type {SearchGpsRecorder} from '../../services/searchGpsRecorder';
 import {SearchGpsControls} from './SearchGpsControls';
 import {useLayoutEffect,useRef,useState,useSyncExternalStore,type Dispatch,type SetStateAction,type ReactNode} from 'react';
 import {readSearchCornerFields,validSearchPlan,type SearchCornerFields,type SearchMethod,type SearchPlan} from '../../services/searchAreaGeometry';
+import {formatSearchAreaSize,formatSearchCoordinate} from '../../services/searchPlanPresentation';
 import type {SearchAreaController} from '../../services/searchAreaState';
 import {SearchTrackSettings} from './SearchTrackSettings';
 import {useSearchPlanLibrary} from '../../hooks/useSearchPlanLibrary';
@@ -34,13 +35,13 @@ function SearchCoordinates({controller,memory,onMemoryChange,onReset}:{controlle
   const start=()=>{const basis=controller.getPreview();if(!basis||controller.isPreviewing())return;setError('');setEntry({basis,values:basis.corners.map(p=>({lat:String(p.lat),lng:String(p.lng)}))});};
   const apply=()=>{if(!entry)return;const parsed=readSearchCornerFields(entry.values);if(!parsed.ok){setError(parsed.error);return;}const result=controller.applyCoordinates(entry.basis,parsed.corners);if(!result.ok){setError(result.error);return;}setEntry(null);setError('');};
   return <details className="text-[10px] text-slate-600"><summary className="min-h-10 cursor-pointer py-2">좌표 · 구역 정보</summary>
-    <p>구역 크기: {(plan.widthM/1852).toFixed(2)} × {(plan.heightM/1852).toFixed(2)} NM</p>
-    <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums"><span>기준점</span><span>{plan.referencePoint.lat.toFixed(5)}, {plan.referencePoint.lng.toFixed(5)}</span></div>
+    <p>구역 크기: {formatSearchAreaSize(plan)}</p>
+    <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums"><span>기준점</span><span>{formatSearchCoordinate(plan.referencePoint)}</span></div>
     {entry?<div aria-label="꼭지점 좌표 입력" className="mt-2 space-y-2">
       {entry.values.map((row,i)=><fieldset key={i} className="min-w-0"><legend className="font-bold">{'ABCD'[i]}</legend><div className="grid grid-cols-2 gap-2">{(['lat','lng'] as const).map(key=><label key={key} className="min-w-0">{key==='lat'?'위도':'경도'}<input type="text" inputMode="decimal" autoComplete="off" spellCheck={false} aria-label={`${'ABCD'[i]} ${key==='lat'?'위도':'경도'}`} maxLength={64} value={row[key]} onChange={event=>{const value=event.target.value;setEntry(old=>old?{...old,values:old.values.map((point,index)=>index===i?{...point,[key]:value}:point)}:old);setError('');}} className="mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-sky-200 bg-white px-2 text-base text-[#003360]"/></label>)}</div></fieldset>)}
       {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
       <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={dragging} onClick={apply}>좌표 적용</button><button type="button" className={button} onClick={()=>{setEntry(null);setError('');}}>취소</button></div>
-    </div>:<><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums">{plan.corners.map((p,i)=><div key={i} className="contents"><dt className="min-w-7">{'ABCD'[i]}</dt><dd>{p.lat.toFixed(5)}, {p.lng.toFixed(5)}</dd></div>)}</dl><button type="button" className={button+' mt-1'} disabled={dragging} onClick={start}>좌표 입력</button></>}
+    </div>:<><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums">{plan.corners.map((p,i)=><div key={i} className="contents"><dt className="min-w-7">{'ABCD'[i]}</dt><dd>{formatSearchCoordinate(p)}</dd></div>)}</dl><button type="button" className={button+' mt-1'} disabled={dragging} onClick={start}>좌표 입력</button></>}
     {onReset&&<button type="button" className={button+' ml-2 mt-1'} disabled={dragging} onClick={onReset}>다시 지정</button>}
   </details>;
 }

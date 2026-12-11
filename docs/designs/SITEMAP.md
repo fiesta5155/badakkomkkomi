@@ -277,6 +277,8 @@ MOB 1·2단계는 클라이언트 메모리 상태만 사용한다. 지도 터�
 - [src/services/performedSearchSharing.ts](../../src/services/performedSearchSharing.ts): sharedPerformedSearchAreas는 Google 로그인과 본인 프로필로 조회·등록하며 작성자 또는 기존 calendarAdmins 관리자만 갱신·tombstone 처리. 수색 스냅샷 공유에도 동일한 계정 기준을 사용하며 GPS 원본과 로컬 연결 ID 업로드 금지
 - [src/hooks/usePerformedSearch.ts](../../src/hooks/usePerformedSearch.ts): 수행구역 편집·저장·공유 재시도와 계정 격리, 레이어 OFF 시 GPS 표시 해제
 - [src/services/searchPlanExport.ts](../../src/services/searchPlanExport.ts): WGS84 GeoJSON 세 객체와 동종 레이어별 ZIP
+- [src/services/searchPlanPresentation.ts](../../src/services/searchPlanPresentation.ts): 수색 설정 및 TXT의 거리·크기·좌표 표시 형식
+- [src/services/searchPlanSummaryText.ts](../../src/services/searchPlanSummaryText.ts): 기존 수색계획 반출 자료의 UTF-8 BOM 텍스트 요약
 - [src/hooks/useSearchPlanLibrary.ts](../../src/hooks/useSearchPlanLibrary.ts): 저장·복원·기록 관리·지연 응답 보호
 - [src/components/notebook/SearchPlanLibraryPanel.tsx](../../src/components/notebook/SearchPlanLibraryPanel.tsx): 확정 계획 저장 및 간결한 수색기록함
 - [src/tests/searchPlanLibrary.test.ts](../../src/tests/searchPlanLibrary.test.ts): 저장 스키마·손상·반출·복원 검사
