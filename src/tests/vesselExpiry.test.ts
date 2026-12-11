@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import {
   activeCrewItems, addExpiryPresets, defaultCrewPresets, defaultVesselPresets, emptyExpiryFields, emptyVesselData,
   expiryStatus, formatExpiryPresets, koreaToday, managementAlerts, mergeVesselBackup, parseVesselData, removeCrewMember,
-  removeExpiryPresets, renewExpiry, replaceItem, resolveCrewTarget, resolveVesselTarget, saveCrewItems, saveExpiryPresets,
+  removeExpiryPresets, renewExpiry, replaceItem, resolveCrewTarget, resolveMaintenanceSelection, resolveVesselTarget, saveCrewItems, saveExpiryPresets,
   sortExpiry, vesselAlerts,
   type CrewFields, type CrewMember, type ExpiryItem,
 } from '../services/vesselExpiry.ts';
@@ -15,6 +15,26 @@ const today = '2026-12-10';
 function item(id: string, due: string, vessel: ExpiryItem['vessel'] = '101'): ExpiryItem {
   return { ...emptyExpiryFields('공통'), id, name: id, due, vessel, history: [] };
 }
+
+test('정비관리 선택은 기존 기본값, 지원 선박과 알림 진입 대상을 고려한다', () => {
+  assert.deepEqual(resolveMaintenanceSelection(undefined, '101'), { vessel: '101', tab: 'engine' });
+  assert.deepEqual(resolveMaintenanceSelection({ vessel: '999', tab: 'memo' }, '103'), { vessel: '103', tab: 'memo' });
+  assert.deepEqual(resolveMaintenanceSelection({ vessel: '101', tab: 'invalid' }, '103'), { vessel: '101', tab: 'engine' });
+  assert.deepEqual(resolveMaintenanceSelection({ vessel: '103', tab: 'engine' }, '101'), { vessel: '103', tab: 'memo' });
+  const preference = { vessel: '103', tab: 'memo' } as const;
+  assert.deepEqual(resolveMaintenanceSelection(preference, '101', { engineId: 'engine-250-0' }), { vessel: '101', tab: 'engine' });
+  assert.deepEqual(resolveMaintenanceSelection(preference, '101'), preference);
+});
+
+test('정비관리 설정은 로컬 JSON과 ZIP을 왕복하며 기존 백업에 필드가 없어도 유지된다', () => {
+  const preference = { vessel: '101', tab: 'memo' } as const;
+  const current = { ...emptyVesselData(), maintenanceSelection: preference };
+  assert.deepEqual(parseVesselData(JSON.parse(JSON.stringify(current))).maintenanceSelection, preference);
+  assert.deepEqual(restoreExpiryBackup(emptyVesselData(), encodeExpiryBackup(current)).maintenanceSelection, preference);
+  assert.deepEqual(restoreExpiryBackup(current, encodeExpiryBackup(emptyVesselData())).maintenanceSelection, preference);
+  assert.equal(parseVesselData(emptyVesselData()).maintenanceSelection, undefined);
+  assert.deepEqual(parseVesselData({ ...current, maintenanceSelection: { vessel: '999' } }).maintenanceSelection, { vessel: '101', tab: 'engine' });
+});
 
 test('한국 자정과 만료 임박 구간의 경계', () => {
   assert.equal(koreaToday(new Date('2026-12-09T14:59:59Z')), '2026-12-09');

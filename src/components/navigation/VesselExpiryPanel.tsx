@@ -3,8 +3,8 @@ import { Archive, ChevronDown } from 'lucide-react';
 import { useVesselExpiry, useVesselToday } from '../../hooks/useVesselExpiry';
 import {
   addExpiryPresets, categories, defaultVesselPresets, emptyExpiryFields, expiryColors, expiryDateLabel as dateLabel, expiryOverview, expiryStatus,
-  formatExpiryPresets, mergeVesselBackup, renewExpiry, replaceItem, resolveVesselTarget, saveExpiryPresets, sortExpiry, vessels,
-  type ExpiryFields, type ExpiryItem, type ExpiryTarget, type Vessel, type VesselData, type VesselSelection, type VesselTarget,
+  formatExpiryPresets, mergeVesselBackup, renewExpiry, replaceItem, resolveMaintenanceSelection, resolveVesselTarget, saveExpiryPresets, sortExpiry, vessels,
+  type ExpiryFields, type ExpiryItem, type ExpiryTarget, type MaintenanceSelection, type Vessel, type VesselData, type VesselSelection, type VesselTarget,
 } from '../../services/vesselExpiry';
 import { decodeVesselBackup, encodeVesselBackup, expiryBackupSizeLimit } from '../../services/vesselExpiryBackup';
 import { readVesselMemos, restoreVesselMemos } from '../../services/vesselMemoStorage';
@@ -87,16 +87,29 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
   const mounted = useRef(false);
   const listPage = page === 'vessel' || page === 'vesselExpiry';
   const maintenance = page === 'vesselMaintenance' || page === 'engineMaintenance' || page === 'vesselMemo';
-  const [maintenanceVessel, setMaintenanceVessel] = useState<Vessel>(() => target && 'engineId' in target ? '101' : data.selection.vessel);
-  const vesselForMaintenance = page === 'engineMaintenance' ? '101' : maintenanceVessel;
-  const engineView = page === 'engineMaintenance' || (page === 'vesselMaintenance' && vesselForMaintenance === '101');
-  const memoView = page === 'vesselMemo' || (page === 'vesselMaintenance' && vesselForMaintenance === '103');
+  const [maintenanceSelection, setMaintenanceSelection] = useState(() =>
+    resolveMaintenanceSelection(data.maintenanceSelection, data.selection.vessel, page === 'engineMaintenance' ? target : null));
+  const vesselForMaintenance = maintenanceSelection.vessel;
+  const engineView = maintenance && maintenanceSelection.tab === 'engine';
+  const memoView = maintenance && maintenanceSelection.tab === 'memo';
   const memoSubpage = isMemoSubpage(page);
   const engineTarget = activeTarget && 'engineId' in activeTarget ? activeTarget.engineId : undefined;
   const crewPage = page === 'crewPresets' || page === 'crewRoster';
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  function openMaintenance() { setMaintenanceVessel(data.selection.vessel); onNavigate('vesselMaintenance'); }
+  function openMaintenance() {
+    const selection = resolveMaintenanceSelection(data.maintenanceSelection, data.selection.vessel);
+    selectMaintenance(selection, !data.maintenanceSelection);
+    onNavigate('vesselMaintenance');
+  }
+
+  function selectMaintenance(next: MaintenanceSelection, remember = true) {
+    setActiveTarget(null);
+    setMaintenanceSelection(next);
+    if (!remember) return;
+    try { write(current => ({ ...current, maintenanceSelection: next })); }
+    catch { /* Keep the current selection available if the preference cannot be saved. */ }
+  }
 
   async function backup() {
     setBackupTask('backup');
@@ -150,15 +163,22 @@ function ExpiryManager({ uid, data, write, today, target, page, onNavigate, onBa
     {maintenance && <>
       <VesselPicker vessel={vesselForMaintenance} onSelect={vessel => {
         if (vessel === vesselForMaintenance) return;
-        setMaintenanceVessel(vessel);
-        setActiveTarget(null);
+        selectMaintenance(resolveMaintenanceSelection({ ...maintenanceSelection, vessel }, vessel));
         if (page === 'engineMaintenance') onNavigate('vesselMaintenance');
       }} />
       <div role="group" aria-label="정비관리 메뉴" className="helm-segment"
         style={vesselForMaintenance === '103' ? { gridTemplateColumns: '1fr' } : undefined}>
         {vesselForMaintenance === '101' && <button type="button" aria-pressed={engineView}
-          onClick={() => { if (!engineView) onNavigate('engineMaintenance'); }}>주기관 정비</button>}
-        <button type="button" aria-pressed={memoView} onClick={() => { if (!memoView) onNavigate('vesselMemo'); }}>정비·관리 메모</button>
+          onClick={() => {
+            if (engineView) return;
+            selectMaintenance({ vessel: '101', tab: 'engine' });
+            onNavigate('engineMaintenance');
+          }}>주기관 정비</button>}
+        <button type="button" aria-pressed={memoView} onClick={() => {
+          if (memoView) return;
+          selectMaintenance({ vessel: vesselForMaintenance, tab: 'memo' });
+          onNavigate('vesselMemo');
+        }}>정비·관리 메모</button>
       </div>
       {engineView && <EngineMaintenancePanel key={revision}
         data={data.engine} today={today} target={engineTarget}

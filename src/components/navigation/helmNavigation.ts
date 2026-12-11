@@ -5,7 +5,7 @@ export type SettingsInitialSection = 'main' | 'thresholds' | 'guide' | 'sources'
 export type MemoSubpage = 'vesselMemoDetail' | 'vesselMemoEdit' | 'vesselMemoAction';
 export type VesselPage = 'vessel' | 'vesselExpiry' | 'vesselMaintenance' | 'engineMaintenance' | 'vesselMemo' | MemoSubpage | 'vesselPresets' | 'crewPresets' | 'crewRoster';
 export type HelmPage = SettingsInitialSection | VesselPage | 'account' | 'tbm';
-export type HelmLaunch = { section: SettingsInitialSection; source?: SourceCategoryKey; target?: ExpiryTarget };
+export type HelmLaunch = { section: SettingsInitialSection; source?: SourceCategoryKey; target?: ExpiryTarget; fromManagementNotice?: boolean };
 export type HelmEntry = { session: string; page: HelmPage; depth: number };
 
 export const vesselPageTitles: Record<VesselPage, string> = {
@@ -27,10 +27,17 @@ export const isHelmGuidePage = (page: HelmPage): page is 'guide' | 'sources' => 
 
 export function helmLaunchPages(launch: HelmLaunch): HelmPage[] {
   if (launch.section === 'main') return ['main'];
-  if (launch.section === 'vessel') return launch.target && 'engineId' in launch.target
-    ? ['main', 'vessel', 'vesselMaintenance', 'engineMaintenance']
-    : ['main', 'vessel', 'vesselExpiry'];
+  if (launch.section === 'vessel') {
+    const engine = launch.target && 'engineId' in launch.target;
+    if (launch.fromManagementNotice) return [engine ? 'engineMaintenance' : 'vesselExpiry'];
+    return engine ? ['main', 'vessel', 'vesselMaintenance', 'engineMaintenance'] : ['main', 'vessel', 'vesselExpiry'];
+  }
   return ['main', launch.section];
+}
+
+export function replacesHelmPage(from: HelmPage, to: HelmPage) {
+  const vesselTabs: readonly HelmPage[] = ['vesselExpiry', 'vesselMaintenance', 'engineMaintenance', 'vesselMemo'];
+  return (isHelmGuidePage(from) && isHelmGuidePage(to)) || (vesselTabs.includes(from) && vesselTabs.includes(to));
 }
 
 export function helmEntry(state: unknown, session: string): HelmEntry | null {

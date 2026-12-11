@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { helmEntry, helmLaunchPages, isHelmGuidePage, vesselPageTitles } from '../components/navigation/helmNavigation.ts';
+import { helmEntry, helmLaunchPages, isHelmGuidePage, replacesHelmPage, vesselPageTitles } from '../components/navigation/helmNavigation.ts';
 
 test('조타실 전체 화면 범위와 직접 진입 시 이전 단계', () => {
   assert.deepEqual(helmLaunchPages({ section: 'main' }), ['main']);
@@ -26,4 +26,22 @@ test('조타실 히스토리는 현재 세션의 올바른 화면만 복구한�
   assert.equal(helmEntry({ badaHelm: { ...entry, depth: 0 } }, 'current'), null);
   assert.equal(helmEntry({ badaHelm: { ...entry, page: 'unknown' } }, 'current'), null);
   assert.equal(helmEntry({ badaHelm: { ...entry, page: 'preferences' } }, 'current'), null);
+});
+
+test('관리알림은 유효기간 또는 주기관 화면 하나만 이력에 추가한다', () => {
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true }), ['vesselExpiry']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { vessel: '103', category: '공통', id: 'ship-1' } }), ['vesselExpiry']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { crewId: 'crew-1', id: 'item-1' } }), ['vesselExpiry']);
+  assert.deepEqual(helmLaunchPages({ section: 'vessel', fromManagementNotice: true, target: { engineId: 'engine-250-0' } }), ['engineMaintenance']);
+});
+
+test('선박관리의 탭은 이력을 교체하고 하위 화면과 일반 진입 단계는 이력을 남긴다', () => {
+  assert.equal(replacesHelmPage('vesselExpiry', 'vesselMaintenance'), true);
+  assert.equal(replacesHelmPage('engineMaintenance', 'vesselMemo'), true);
+  assert.equal(replacesHelmPage('vesselMemo', 'vesselMaintenance'), true);
+  assert.equal(replacesHelmPage('vessel', 'vesselExpiry'), false);
+  assert.equal(replacesHelmPage('vessel', 'vesselMaintenance'), false);
+  assert.equal(replacesHelmPage('vesselExpiry', 'crewPresets'), false);
+  assert.equal(replacesHelmPage('vesselMemo', 'vesselMemoDetail'), false);
+  assert.equal(replacesHelmPage('vesselMemoDetail', 'vesselMemoEdit'), false);
 });

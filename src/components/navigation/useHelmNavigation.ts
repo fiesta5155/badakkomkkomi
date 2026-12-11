@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { helmEntry, helmLaunchPages, isHelmGuidePage, type HelmEntry, type HelmLaunch, type HelmPage } from './helmNavigation';
+import { helmEntry, helmLaunchPages, replacesHelmPage, type HelmEntry, type HelmLaunch, type HelmPage } from './helmNavigation';
 
 export function useHelmNavigation(returnHome: () => void) {
   const session = useRef<{ id: string; launch: HelmLaunch } | null>(null);
@@ -34,20 +34,24 @@ export function useHelmNavigation(returnHome: () => void) {
   }, [push]);
 
   function navigate(page: HelmPage) {
-    if (!current || current.entry.page === page || exiting.current) return;
-    if (isHelmGuidePage(page) && isHelmGuidePage(current.entry.page)) {
-      const entry = { ...current.entry, page };
+    const active = session.current;
+    const previous = active && helmEntry(window.history.state, active.id);
+    if (!active || !previous || previous.page === page || exiting.current) return;
+    if (replacesHelmPage(previous.page, page)) {
+      const entry = { ...previous, page };
       window.history.replaceState({ ...window.history.state, badaHelm: entry }, '');
-      setCurrent({ ...current, entry });
+      setCurrent({ entry, launch: active.launch });
       return;
     }
-    push({ ...current.entry, page, depth: current.entry.depth + 1 }, current.launch);
+    push({ ...previous, page, depth: previous.depth + 1 }, active.launch);
   }
 
   function leave(direction: 'back' | 'close' | 'home') {
-    if (!current || exiting.current) return;
+    const active = session.current;
+    const entry = active && helmEntry(window.history.state, active.id);
+    if (!entry || exiting.current) return;
     exiting.current = direction === 'home' ? 'home' : 'back';
-    window.history.go(direction === 'back' ? -1 : -current.entry.depth);
+    window.history.go(direction === 'back' ? -1 : -entry.depth);
   }
 
   return { current, open, navigate, leave };

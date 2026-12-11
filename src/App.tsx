@@ -1495,7 +1495,7 @@ export function App() {
           onSelectNotebookPreset={handleOpenNotebookPresetFromHome}
           onSelectNavigationPanel={handleOpenNavigationPanelFromHome}
           onSelectCalendar={() => navigateToScreen('calendar')}
-          onOpenVessel={target => openHelm({ section: 'vessel', target })}
+          onOpenVessel={target => openHelm({ section: 'vessel', target, fromManagementNotice: true })}
           onOpenSettings={(section = 'thresholds') => openHelm({ section: section === 'thresholds' ? 'main' : section })}
           isCustomThresholds={marineWeather.isCustomThresholds}
           hasActiveWorkspace={hasEnteredWorkspace}

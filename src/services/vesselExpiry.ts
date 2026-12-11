@@ -11,6 +11,7 @@ export const crewCategories = ['교육', '건강진단', '면허·자격'] as co
 export type CrewCategory = typeof crewCategories[number];
 export type CrewTarget = { crewId: string; id: string };
 export type ExpiryTarget = VesselTarget | CrewTarget | EngineTarget;
+export type MaintenanceSelection = { vessel: Vessel; tab: 'engine' | 'memo' };
 export type Preset<Group extends string = Category> = { id: string; name: string; category: Group };
 export type Renewal = { previousDue: string; previousServiced?: string; due: string; serviced: string; note: string; createdAt: string };
 export type ExpiryFields = Omit<Preset, 'id'> & { due: string; serviced: string; quantity: string; note: string };
@@ -20,7 +21,15 @@ export type CrewFields = Omit<ExpiryFields, 'category' | 'quantity'> & { categor
 export type CrewItem = CrewFields & { id: string; crewId: string; history: Renewal[] };
 export type CrewData = { members: CrewMember[]; presets: Preset<CrewCategory>[]; items: CrewItem[] };
 type ShipData = { selection: VesselSelection; presets: Preset[]; items: ExpiryItem[] };
-export type VesselData = ShipData & { version: 3; crew: CrewData; engine: EngineData };
+export type VesselData = ShipData & { version: 3; crew: CrewData; engine: EngineData; maintenanceSelection?: MaintenanceSelection };
+
+export function resolveMaintenanceSelection(saved: unknown, defaultVessel: Vessel, target?: ExpiryTarget | null): MaintenanceSelection {
+  if (target && 'engineId' in target) return { vessel: '101', tab: 'engine' };
+  const preference = saved as Partial<MaintenanceSelection> | null;
+  const vessel = preference?.vessel;
+  if (!vessel || !vessels.includes(vessel)) return { vessel: defaultVessel, tab: defaultVessel === '103' ? 'memo' : 'engine' };
+  return { vessel, tab: vessel === '103' || preference.tab === 'memo' ? 'memo' : 'engine' };
+}
 
 const names: Record<Category, string[]> = {
   항해: ['로켓낙하산신호', '신호홍염', '발연부신호', '구명부환 자기점화등', '구명부환 자기발연신호', 'EPIRB 배터리', 'EPIRB 자동이탈장치', 'SART 배터리', '비상용 휴대 VHF 배터리', '구명줄발사기', '수밀전기등', '구급약품', '해도 및 수로서지'],
@@ -157,7 +166,9 @@ export function parseVesselData(raw: unknown): VesselData {
     (data.version !== 1 && !validCrew(data.crew)) || (data.version === 3 && !validEngineData(data.engine))) {
     throw Error('선박관리 데이터 형식을 확인해 주세요.');
   }
-  return data.version === 3 ? data : { ...data, version: 3, crew: data.version === 1 ? emptyCrewData() : data.crew, engine: emptyEngineData() };
+  if (data.version === 3) return data.maintenanceSelection === undefined ? data
+    : { ...data, maintenanceSelection: resolveMaintenanceSelection(data.maintenanceSelection, data.selection.vessel) };
+  return { ...data, version: 3, crew: data.version === 1 ? emptyCrewData() : data.crew, engine: emptyEngineData() };
 }
 
 export function renewExpiry<T extends ExpiryItem | CrewItem>(item: T, due: string, serviced: string, note: string, now = new Date()): T {
@@ -183,7 +194,8 @@ export function mergeVesselBackup(current: VesselData, raw: unknown, replaceEngi
   const engine = version === 3 && !isPristineEngine(restored.engine) && JSON.stringify(current.engine) !== JSON.stringify(restored.engine) && (
     isPristineEngine(current.engine) || (typeof replaceEngine === 'function' ? replaceEngine(current.engine) : replaceEngine)
   ) ? restored.engine : current.engine;
-  return { ...restored, engine, items: mergeById(current.items, restored.items), crew: version === 1 ? current.crew : {
+  const maintenanceSelection = restored.maintenanceSelection ?? current.maintenanceSelection;
+  return { ...restored, ...(maintenanceSelection && { maintenanceSelection }), engine, items: mergeById(current.items, restored.items), crew: version === 1 ? current.crew : {
     presets: restored.crew.presets,
     members: mergeById(current.crew.members, restored.crew.members),
     items: mergeById(current.crew.items, restored.crew.items),
