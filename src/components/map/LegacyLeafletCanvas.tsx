@@ -25,6 +25,8 @@ import type { WarningMapFocus } from '../../services/navigationalWarningMap';
 import { buildReferencePointSpec } from './mapMarkerTemplates';
 import { EMPTY_REFERENCE_POINTS, referenceLabelIds, type ReferenceMapPoint } from '../notebook/mapInformationData';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isEditableMapFeature, type SelectMapFeature } from '../../services/spatialFeatureEditing';
+import type { SpatialFeatureCollection } from '../../types/spatialLayer';
 import L from 'leaflet';
 import {
   Circle,
@@ -55,6 +57,18 @@ import {
   getDockingMarkerLeafletZOffset,
 } from './mapMarkerTemplates';
 
+// React Leaflet does not replace a GeoJSON layer's data after mounting.
+const spatialCollectionKeys = new WeakMap<object, number>();
+let nextSpatialCollectionKey = 0;
+function spatialCollectionKey(collection: object) {
+  let key = spatialCollectionKeys.get(collection);
+  if (key === undefined) {
+    key = nextSpatialCollectionKey++;
+    spatialCollectionKeys.set(collection, key);
+  }
+  return key;
+}
+
 export interface LegacyLeafletCanvasProps {
   sharedSearchPreview?:SharedSearchHistory|null;
   searchGps?: SearchGpsRecorder | null;
@@ -73,6 +87,7 @@ export interface LegacyLeafletCanvasProps {
   searchHistoryItems?: readonly SearchHistoryItem[];
   savedSearchFocus?:SavedSearchMapFocus|null;
   onSelectWarning?: (id: string) => void;
+  onSelectMapFeature?: SelectMapFeature;
   baseMapType: KakaoBaseMapType;
   overlayMapTypes: KakaoOverlayMapType[];
   activeMainTab: 'notebook' | 'navigation';
@@ -481,7 +496,7 @@ export function LegacyLeafletCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, savedSearchFocus, searchHistoryItems=[],
+  onSelectWarning, onSelectMapFeature, onSelectHistory, savedSearchFocus, searchHistoryItems=[],
   baseMapType,
   overlayMapTypes,
   activeMainTab,
@@ -529,6 +544,8 @@ export function LegacyLeafletCanvas({
   const mapPicking=mobState.selecting||searchEditing||!!performedEditor;
   const historyClick=useRef({blocked:false,onSelectHistory});
   useLayoutEffect(()=>{historyClick.current={blocked:isMapFocused||mapPicking||isPorpoiseAddMode||isReportPickMode,onSelectHistory};},[isMapFocused,mapPicking,isPorpoiseAddMode,isReportPickMode,onSelectHistory]);
+  const featureClick = useRef(onSelectMapFeature);
+  useLayoutEffect(() => { featureClick.current = onSelectMapFeature; }, [onSelectMapFeature]);
   const mobIcons = useMemo(() => [false,true].map(temporary => { const spec=buildMobMarkerSpec(temporary);return L.divIcon({className:'mob-map-marker',html:spec.html,iconSize:[spec.width,spec.height],iconAnchor:[spec.anchorX,spec.anchorY]}); }), []);
   const gpsPulseIcon = useMemo(() => getGpsPulseIcon(), []);
   const [selectedReference, setSelectedReference] = useState<string | null>(null);
@@ -628,7 +645,7 @@ export function LegacyLeafletCanvas({
       <PermitBoundsEffect target={activeMainTab === 'notebook' ? warningFocus : null} />
       {/* 1. QGIS 공간정보 레이어 (Polygon, LineString, Point 및 동적 스타일/라벨) */}
       {layers.map((layer,index) => {
-        const fc = geoJsonLayersData[layer.id];
+        const fc: SpatialFeatureCollection | undefined = geoJsonLayersData[layer.id];
         if (!layer.visible || layer.id === 'docking' || layer.isSystemLayer || !fc) {
           return null;
         }
@@ -656,11 +673,12 @@ export function LegacyLeafletCanvas({
         const pointRadius = layer.style?.pointRadius ?? 7;
         const labelField = layer.style?.labelField || 'name';
         const showLabels = layer.style?.showLabels !== false && !isNavMode;
+        const featureIndexes = activeMainTab === 'notebook' ? new Map<object, number>(fc.features.map((feature, featureIndex) => [feature, featureIndex])) : null;
         const versionKey = `${activeMainTab}:${layer.id}:${layer.color}:${strokeColor}:${strokeWidth}:${strokeDash}:${fillColor}:${fillOpacity}:${pointRadius}:${labelField}:${showLabels}:${fc?.features?.length ?? 0}:${layer.sourceMeta?.dataSha256 ?? ''}`;
 
         const rendered=(
           <GeoJSON
-            key={(layer.id === 'hazard' ? `${versionKey}:${JSON.stringify(fc)}:${warningFocus?.id ?? ''}` : layer.id === PERMIT_LAYER_ID || layer.id===SEARCH_HISTORY_LAYER_ID ? `${versionKey}:${JSON.stringify(fc)}` : versionKey) + (mapPicking ? ':coordinate-pick' : '')}
+            key={`${versionKey}:${spatialCollectionKey(fc)}:${layer.id === 'hazard' ? warningFocus?.id ?? '' : ''}${mapPicking ? ':coordinate-pick' : ''}`}
             data={fc}
             style={(feature) => ({
               color: layer.id===SEARCH_HISTORY_LAYER_ID&&feature?.properties?.historyPlanOnly?'#2563eb':strokeColor,
@@ -692,13 +710,21 @@ export function LegacyLeafletCanvas({
               if (permit) leafletLayer.on('click', (event: L.LeafletMouseEvent) => {
                 if (!isMapFocused && !mapPicking && !isPorpoiseAddMode && !isReportPickMode) { L.DomEvent.stopPropagation(event.originalEvent); onSelectPermit?.(feature.properties?.permitId); }
               });
+              const featureIndex = featureIndexes?.get(feature);
+              if (featureIndex !== undefined && isEditableMapFeature(layer, fc.features[featureIndex])) {
+                leafletLayer.on('click', (event: L.LeafletMouseEvent) => {
+                  if (historyClick.current.blocked || !featureClick.current) return;
+                  L.DomEvent.stopPropagation(event.originalEvent);
+                  featureClick.current({ layerId: layer.id, featureIndex });
+                });
+              }
               if (!showLabels) return;
               const props = feature?.properties ?? {};
               const lbl =
                 props[labelField] ?? props.name ?? props.명칭 ?? props.이름 ?? '';
               if (lbl) {
-                const content = permit ? document.createElement('span') : String(lbl);
-                if (typeof content !== 'string') content.textContent = String(lbl);
+                const content = document.createElement('span');
+                content.textContent = String(lbl);
                 leafletLayer.bindTooltip(content, {
                   permanent: permit,
                   direction: permit ? 'center' : 'top',

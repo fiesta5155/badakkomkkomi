@@ -23,6 +23,7 @@ import type { WarningMapFocus } from '../../services/navigationalWarningMap';
 import { buildReferencePointSpec } from './mapMarkerTemplates';
 import { EMPTY_REFERENCE_POINTS, referenceLabelIds, type ReferenceMapPoint } from '../notebook/mapInformationData';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isEditableMapFeature, type SelectMapFeature } from '../../services/spatialFeatureEditing';
 import type { DockingFeature } from '../../types/docking';
 import type { PorpoiseRecord } from '../../types/porpoise';
 import { PERMIT_LAYER_ID, type PermitMapFocus } from '../../services/activityPermitModel';
@@ -77,6 +78,7 @@ export interface KakaoMapCanvasProps {
   searchHistoryItems?: readonly SearchHistoryItem[];
   savedSearchFocus?:SavedSearchMapFocus|null;
   onSelectWarning?: (id: string) => void;
+  onSelectMapFeature?: SelectMapFeature;
   kakaoMaps: KakaoMapsNamespace;
   baseMapType: KakaoBaseMapType;
   overlayMapTypes: KakaoOverlayMapType[];
@@ -341,9 +343,9 @@ function attachDraggableToCustomOverlay(
 }
 
 interface ParsedKakaoLayerPrimitives {
-  polygons: { rings: KakaoLatLng[][]; label?: string; center?: KakaoLatLng; permitId?: string; warningId?: string;historyId?:string;historyPlanOnly?:boolean;historyFill?:number }[];
-  polylines: { path: KakaoLatLng[]; label?: string; center?: KakaoLatLng }[];
-  points: { position: KakaoLatLng; label: string; warningId?: string }[];
+  polygons: { rings: KakaoLatLng[][]; featureIndex: number; label?: string; center?: KakaoLatLng; permitId?: string; warningId?: string;historyId?:string;historyPlanOnly?:boolean;historyFill?:number }[];
+  polylines: { path: KakaoLatLng[]; featureIndex: number; label?: string; center?: KakaoLatLng }[];
+  points: { position: KakaoLatLng; featureIndex: number; label: string; warningId?: string }[];
 }
 
 /**
@@ -381,7 +383,7 @@ function parseGeoJsonToKakaoPrimitives(
     return new kakaoMaps.LatLng(sumLat / pts.length, sumLng / pts.length);
   };
 
-  for (const feature of geojson.features) {
+  for (const [featureIndex, feature] of geojson.features.entries()) {
     const geom = feature?.geometry;
     if (!geom) continue;
     const props = feature?.properties ?? {};
@@ -394,6 +396,7 @@ function parseGeoJsonToKakaoPrimitives(
       if (rings.length > 0) {
         result.polygons.push({
           rings,
+          featureIndex,
           label: labelStr,
           center: permit && props.labelPoint ? new kakaoMaps.LatLng(props.labelPoint.lat, props.labelPoint.lng) : computeCenter(rings[0]),
           permitId: permit ? props.permitId : undefined,
@@ -407,6 +410,7 @@ function parseGeoJsonToKakaoPrimitives(
           if (rings.length > 0) {
             result.polygons.push({
               rings,
+              featureIndex,
               label: labelStr,
               center: computeCenter(rings[0]),
             });
@@ -418,6 +422,7 @@ function parseGeoJsonToKakaoPrimitives(
       if (path.length >= 2) {
         result.polylines.push({
           path,
+          featureIndex,
           label: labelStr,
           center: path[Math.floor(path.length / 2)],
         });
@@ -429,6 +434,7 @@ function parseGeoJsonToKakaoPrimitives(
           if (path.length >= 2) {
             result.polylines.push({
               path,
+          featureIndex,
               label: labelStr,
               center: path[Math.floor(path.length / 2)],
             });
@@ -439,6 +445,7 @@ function parseGeoJsonToKakaoPrimitives(
       const [lng, lat] = geom.coordinates;
       result.points.push({
         position: new kakaoMaps.LatLng(lat, lng),
+        featureIndex,
         label: labelStr,
         warningId: warning ? props.warningId : undefined,
       });
@@ -447,6 +454,7 @@ function parseGeoJsonToKakaoPrimitives(
         if (Array.isArray(pt) && pt.length >= 2) {
           result.points.push({
             position: new kakaoMaps.LatLng(pt[1], pt[0]),
+            featureIndex,
             label: labelStr,
           });
         }
@@ -469,7 +477,7 @@ export function KakaoMapCanvas({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, savedSearchFocus, searchHistoryItems=[],
+  onSelectWarning, onSelectMapFeature, onSelectHistory, savedSearchFocus, searchHistoryItems=[],
   kakaoMaps,
   baseMapType,
   overlayMapTypes,
@@ -839,8 +847,8 @@ export function KakaoMapCanvas({
     if (!map) return;
 
     const createdPolygons: KakaoPolygon[] = [];
-    const polygonListeners: {
-      polygon: KakaoPolygon;
+    const shapeListeners: {
+      shape: KakaoPolygon | KakaoPolyline;
       handler: (mouseEvent: KakaoMouseEvent) => void;
     }[] = [];
     const createdLines: KakaoPolyline[] = [];
@@ -867,6 +875,16 @@ export function KakaoMapCanvas({
       const pointRadius = layer.style?.pointRadius ?? 7;
       const showLabels = layer.style?.showLabels !== false && !isNavMode;
       const zIndex = (layer.style?.zIndex ?? 15)+(activeMainTab==='notebook'&&layers.some(l=>l.id==='vts'&&l.visible)?layers.indexOf(layer):0);
+      const selectable = (featureIndex: number) => activeMainTab === 'notebook' && !!onSelectMapFeature
+        && isEditableMapFeature(layer, geoJsonLayersData[layer.id]?.features[featureIndex]);
+      const selectFeature = (featureIndex: number) => {
+        const ctx = clickContextRef.current;
+        if (!selectable(featureIndex) || ctx.performedEditor || ctx.searchArea?.getSnapshot().editing
+          || ctx.mobState.selecting || ctx.isPorpoiseAddMode || ctx.isReportPickMode) return false;
+        kakaoMaps.event.preventMap();
+        onSelectMapFeature?.({ layerId: layer.id, featureIndex });
+        return true;
+      };
 
       for (const polyItem of primitives.polygons) {
         const polygon = new kakaoMaps.Polygon({
@@ -888,11 +906,12 @@ export function KakaoMapCanvas({
           if(polyItem.historyId&&onSelectHistory&&!clickContextRef.current.isPorpoiseAddMode&&!clickContextRef.current.isReportPickMode){kakaoMaps.event.preventMap();onSelectHistory(polyItem.historyId,mouseEvent?.latLng?{lat:mouseEvent.latLng.getLat(),lng:mouseEvent.latLng.getLng()}:undefined);return;}
           if (polyItem.warningId && onSelectWarning && !clickContextRef.current.isPorpoiseAddMode && !clickContextRef.current.isReportPickMode) { onSelectWarning(polyItem.warningId); return; }
           if (polyItem.permitId && onSelectPermit && !clickContextRef.current.isPorpoiseAddMode && !clickContextRef.current.isReportPickMode) { onSelectPermit(polyItem.permitId); return; }
+          if (selectFeature(polyItem.featureIndex)) return;
           if (!mouseEvent?.latLng) return;
           handleCoordinateClick(mouseEvent.latLng.getLat(), mouseEvent.latLng.getLng());
         };
         kakaoMaps.event.addListener(polygon, 'click', onPolyClick);
-        polygonListeners.push({ polygon, handler: onPolyClick });
+        shapeListeners.push({ shape: polygon, handler: onPolyClick });
 
         createdPolygons.push(polygon);
 
@@ -929,6 +948,11 @@ export function KakaoMapCanvas({
           zIndex: zIndex + 2,
         });
         createdLines.push(polyline);
+        if (selectable(lineItem.featureIndex)) {
+          const handler = () => { selectFeature(lineItem.featureIndex); };
+          kakaoMaps.event.addListener(polyline, 'click', handler);
+          shapeListeners.push({ shape: polyline, handler });
+        }
 
         if (showLabels && lineItem.label && lineItem.center && showSpatialLabels) {
           const lblSpec = buildSpatialLayerLabelSpec(strokeColor, lineItem.label);
@@ -955,10 +979,13 @@ export function KakaoMapCanvas({
           pointRadius + (ptItem.warningId && ptItem.warningId === warningFocus?.id ? 2 : 0),
           showLabels,
         );
-        const ptEl = createOverlayElement(kakaoMaps, ptSpec, ptItem.warningId ? () => {
+        const openPoint = ptItem.warningId ? () => {
           if (clickContextRef.current.isPorpoiseAddMode || clickContextRef.current.isReportPickMode) handleCoordinateClick(ptItem.position.getLat(), ptItem.position.getLng());
           else onSelectWarning?.(ptItem.warningId!);
-        } : undefined);
+        } : selectable(ptItem.featureIndex) ? () => {
+          if (!selectFeature(ptItem.featureIndex)) handleCoordinateClick(ptItem.position.getLat(), ptItem.position.getLng());
+        } : undefined;
+        const ptEl = createOverlayElement(kakaoMaps, ptSpec, openPoint);
         createdOverlays.push(
           new kakaoMaps.CustomOverlay({
             map,
@@ -967,7 +994,7 @@ export function KakaoMapCanvas({
             xAnchor: ptSpec.xAnchorRatio,
             yAnchor: ptSpec.yAnchorRatio,
             zIndex: zIndex + 10,
-            clickable: Boolean(ptItem.warningId),
+            clickable: Boolean(openPoint),
           }),
         );
       }
@@ -978,9 +1005,9 @@ export function KakaoMapCanvas({
     spatialOverlaysRef.current = createdOverlays;
 
     return () => {
-      polygonListeners.forEach(({ polygon, handler }) => {
+      shapeListeners.forEach(({ shape, handler }) => {
         try {
-          kakaoMaps.event.removeListener(polygon, 'click', handler);
+          kakaoMaps.event.removeListener(shape, 'click', handler);
         } catch {
           // ignore
         }
@@ -993,12 +1020,14 @@ export function KakaoMapCanvas({
     kakaoMaps,
     activeMainTab,
     layers,
+    geoJsonLayersData,
     parsedSpatialPrimitivesById,
     showSpatialLabels,
     mapPicking,
     handleCoordinateClick,
     onSelectPermit,
     onSelectWarning,
+    onSelectMapFeature,
     onSelectHistory,
     warningFocus,
   ]);

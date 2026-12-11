@@ -11,6 +11,7 @@ import { EMPTY_ROCK_POINTS, type RockMapPoint } from '../services/rockDockingMod
 import type { WarningMapFocus } from '../services/navigationalWarningMap';
 import { EMPTY_REFERENCE_POINTS, type ReferenceMapPoint } from './notebook/mapInformationData';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { SelectMapFeature } from '../services/spatialFeatureEditing';
 import {
   Compass,
   Eye,
@@ -101,6 +102,7 @@ export interface MapViewProps {
   searchHistoryItems?: readonly SearchHistoryItem[];
   savedSearchFocus?:SavedSearchMapFocus|null;
   onSelectWarning?: (id: string) => void;
+  onSelectMapFeature?: SelectMapFeature;
   onViewportObserved?: (view: { lat: number; lng: number; zoom: number }) => void;
   isMapFocused: boolean;
   onMapFocusChange: (focused: boolean) => void;
@@ -170,7 +172,7 @@ export function MapView({
   rockPoints = EMPTY_ROCK_POINTS,
   onSelectRock,
   warningFocus,
-  onSelectWarning, onSelectHistory, savedSearchFocus, searchHistoryItems=EMPTY_SEARCH_HISTORY,
+  onSelectWarning, onSelectMapFeature, onSelectHistory, savedSearchFocus, searchHistoryItems=EMPTY_SEARCH_HISTORY,
   onViewportObserved,
   isMapFocused,
   onMapFocusChange,
@@ -426,6 +428,7 @@ export function MapView({
           onSelectHistory={onSelectHistory}
           warningFocus={warningFocus}
           onSelectWarning={isMapFocused||mobState.active ? undefined : onSelectWarning}
+          onSelectMapFeature={isMapFocused || mobState.active ? undefined : onSelectMapFeature}
           permitFocus={permitFocus}
           onSelectPermit={isMapFocused||mobState.active ? undefined : onSelectPermit}
           kakaoMaps={kakaoNamespace}
@@ -497,6 +500,7 @@ export function MapView({
           onSelectHistory={onSelectHistory}
           warningFocus={warningFocus}
             onSelectWarning={isMapFocused||mobState.active ? undefined : onSelectWarning}
+            onSelectMapFeature={isMapFocused || mobState.active ? undefined : onSelectMapFeature}
             permitFocus={permitFocus}
             onSelectPermit={isMapFocused||mobState.active ? undefined : onSelectPermit}
             baseMapType={baseMapType}

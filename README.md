@@ -192,6 +192,7 @@ bada-kkomkkomi/
 │   │   ├── straightRouteService.ts     # 클릭 좌표 보존·순서 번호·마지막 점 제거
 │   │   ├── kakaoMapLoader.ts          # KAKAO_MAP_API_KEY 기반 SDK 동적 로더, 줌 레벨 변환기, 도메인 검증 진단기
 │   │   ├── spatialFileParser.ts       # .gpkg, .zip(.shp/.dbf/.prj/.cpg), .geojson, .kml 인앱 파서 & EPSG:5179/CP949 자동 변환
+│   │   ├── spatialFeatureEditing.ts   # 지도 피처 속성의 표시와 편집 대상 판정
 │   │   ├── layerStorageService.ts     # IndexedDB + localStorage 레이어 영속 저장소 및 12개 버전 스냅샷 롤백
 │   │   ├── githubLayerSyncService.ts  # [저장] 시 GitHub Git Data API 기반 원격 main 브랜치 원자적 자동 커밋
 │   │   ├── ecmwfWeatherService.ts     # ECMWF IFS(풍속) + WAM(파고) 전용 URL 생성 및 KST 타임스탬프 결합기

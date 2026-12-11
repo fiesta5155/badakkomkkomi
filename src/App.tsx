@@ -21,6 +21,9 @@ import {performedMapItems,type PerformedAreaView} from './services/performedSear
 import {PerformedEditorPanel,PerformedSearchNotices,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
 import {cancelSearchConfirmation,confirmSearchAction} from './components/notebook/searchConfirmation';
 import {NotebookToolbar,WorkspaceNavigation} from './components/notebook/NotebookHeader';
+import { MapFeatureDetail } from './components/notebook/MapFeatureDetail';
+import { isEditableMapFeature, type SelectMapFeature, type SpatialFeatureTarget } from './services/spatialFeatureEditing';
+import type { SpatialFeature } from './types/spatialLayer';
 import {historyContains,searchHistoryFeatures,searchHistoryLayer,SEARCH_HISTORY_LAYER_ID} from './services/searchHistory';
 import { useRockDocking } from './hooks/useRockDocking';
 import { useMobSupport } from './hooks/useMobSupport';
@@ -294,6 +297,28 @@ export function App() {
   const [isNavigationalWarningOpen, setIsNavigationalWarningOpen] = useState(false);
   const [warningData, setWarningData] = useState<WarningData | null>(null);
   const [isLayerModalOpen, setIsLayerModalOpen] = useState(false);
+  const [selectedMapFeature, setSelectedMapFeature] = useState<(SpatialFeatureTarget & { geometry: SpatialFeature['geometry'] }) | null>(null);
+  const [isMapFeatureEditing, setIsMapFeatureEditing] = useState(false);
+  const mapFeatureLayer = selectedMapFeature && layers.find(layer => layer.id === selectedMapFeature.layerId);
+  const mapFeature = selectedMapFeature && geoJsonLayersData[selectedMapFeature.layerId]?.features[selectedMapFeature.featureIndex];
+  const hasMapFeatureDetail = !!mapFeatureLayer && !!mapFeature && mapFeature.geometry === selectedMapFeature?.geometry;
+  const selectMapFeature = useCallback<SelectMapFeature>(target => {
+    const layer = layers.find(item => item.id === target.layerId);
+    const feature = geoJsonLayersData[target.layerId]?.features[target.featureIndex];
+    if (layer && feature && isEditableMapFeature(layer, feature)) setSelectedMapFeature({ ...target, geometry: feature.geometry });
+  }, [layers, geoJsonLayersData]);
+  const closeLayerModal = () => {
+    setIsLayerModalOpen(false);
+    setIsMapFeatureEditing(false);
+  };
+  useEffect(() => {
+    if (route.screen === 'notebook') return;
+    setSelectedMapFeature(null);
+    if (isMapFeatureEditing) {
+      setIsMapFeatureEditing(false);
+      setIsLayerModalOpen(false);
+    }
+  }, [route.screen, isMapFeatureEditing]);
   const [warningDocument, setWarningDocument] = useState<string | null>(null);
   const [warningFocus, setWarningFocus] = useState<WarningMapFocus | null>(null);
   const warningMap = useMemo(() => buildWarningMap(warningData?.snapshot ?? null), [warningData?.snapshot]);
@@ -509,7 +534,7 @@ export function App() {
   const searchOverlayOpen=useSearchModalOpen();
   const [searchPanelOpen,setSearchPanelOpen]=useState(false);
   useEffect(()=>{if(mob.phase==='active')setSearchPanelOpen(false);},[mob.phase]);
-  const searchModalOpen=isContactsOpen||isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen;
+  const searchModalOpen=isContactsOpen||isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen||hasMapFeatureDetail;
   const searchMapPicking=isPorpoiseAddMode||isReportPickMode||rockPicking;
   const otherSearchWork=searchModalOpen||searchMapPicking;
   const search=useSearchArea(route.screen==='notebook',otherSearchWork&&searchPanelOpen,searchModalOpen&&!searchMapPicking,performed.uid);
@@ -1653,6 +1678,7 @@ export function App() {
           geoJsonLayersData={permitMapData}
           warningFocus={showHazardInformation ? warningFocus : null}
           onSelectWarning={handleSelectWarning}
+          onSelectMapFeature={selectMapFeature}
           permitFocus={permitFocus}
           onSelectPermit={handleSelectPermit}
           layerLoadErrorIds={layerLoadErrorIds}
@@ -1807,15 +1833,20 @@ export function App() {
           <NavigationalWarningPanel mapAreas={warningMap.areas} initialData={warningData} initialDocument={warningDocument} onData={setWarningData} onViewArea={handleFocusWarning} onClose={() => setIsNavigationalWarningOpen(false)} />
         </Suspense>
       )}
+      {route.screen === 'notebook' && !isMapFocused && !isLayerModalOpen && mapFeatureLayer && mapFeature
+        && hasMapFeatureDetail && <MapFeatureDetail layerId={mapFeatureLayer.id} layerName={mapFeatureLayer.name} feature={mapFeature}
+          onClose={() => setSelectedMapFeature(null)}
+          onEdit={() => { setIsMapFeatureEditing(true); setIsLayerModalOpen(true); }} />}
       {!isMapFocused && isLayerModalOpen && (
         <Suspense fallback={null}>
           <LayerControlModal
             permitVisible={permitVisible}
             permitCount={permitMapRecords.length}
             onTogglePermits={() => setPermitVisible(v => !v)}
-            key="layer-modal-open"
+            key={isMapFeatureEditing ? 'map-feature-editor' : 'layer-modal-open'}
             isOpen={isLayerModalOpen}
-            onClose={() => setIsLayerModalOpen(false)}
+            onClose={closeLayerModal}
+            featureTarget={isMapFeatureEditing ? selectedMapFeature ?? undefined : undefined}
             layers={layers}
             geoJsonLayersData={geoJsonLayersData}
             showHazardInformation={showHazardInformation}

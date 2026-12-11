@@ -1,6 +1,6 @@
 import {VTS_LAYER_ID,withVtsLayer} from '../config/vtsLayer';
 import {loadVtsData} from '../services/vtsData';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AppConfig, MapLayerConfig } from '../types/config';
 import {
   buildDefaultLayerStyle,
@@ -120,12 +120,14 @@ export function useAppConfig() {
   );
   const [snapshots, setSnapshots] = useState<LayerReleaseSnapshot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const layerSaveRevision = useRef(0);
 
   const fetchStaticGeoJsonForLayers = useCallback(
     async (
       targetLayers: MapLayerConfig[],
       existingGeoJsonMap: Record<string, SpatialFeatureCollection>,
     ) => {
+      const revision = layerSaveRevision.current;
       const mergedMap: Record<string, SpatialFeatureCollection> = {};
       for (const [lid, fc] of Object.entries(existingGeoJsonMap)) {
         if (!hasLegacyDummyFeatures(fc)) {
@@ -180,6 +182,8 @@ export function useAppConfig() {
         }),
       );
 
+      // A request started before a local save must not replace the newly saved data.
+      if (revision !== layerSaveRevision.current) return mergedMap;
       setGeoJsonLayersData(mergedMap);
       setLayerLoadErrorIds(failedIds);
 
@@ -336,6 +340,7 @@ export function useAppConfig() {
         remoteSyncStatus: params.syncRemote?'pending':'local_only',
       });
 
+      layerSaveRevision.current++;
       setLayers(enrichedLayers);setGeoJsonLayersData(cleanGeoJsonById);setLayerLoadErrorIds([]);
       setReleaseId(savedState.releaseId);
       setLastSavedAt(savedState.updatedAt);

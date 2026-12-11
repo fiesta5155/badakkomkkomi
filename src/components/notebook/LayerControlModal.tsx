@@ -1,5 +1,6 @@
 import {loadVtsData} from '../../services/vtsData';
-import {importSpatialFiles,runSpatialJob,downloadLayerArchive} from '../../services/spatialWorkerClient';
+import {importSpatialFiles,runSpatialJob,downloadLayerArchive,spatialDisplayCache} from '../../services/spatialWorkerClient';
+import { editedSpatialProperty, isEditableMapFeature, isEditableSpatialLayer, isFeatureIdentityProperty, spatialPropertyText, type SpatialFeatureTarget } from '../../services/spatialFeatureEditing';
 import {SearchRecordMore} from './SearchRecordCard';
 import {confirmSearchAction} from './searchConfirmation';
 import type { ReactNode, Ref } from 'react';
@@ -53,6 +54,7 @@ interface LayerControlModalProps {
   onTogglePermits?: () => void;
   isOpen: boolean;
   onClose: () => void;
+  featureTarget?: SpatialFeatureTarget;
   layers: MapLayerConfig[];
   geoJsonLayersData: Record<string, SpatialFeatureCollection>;
   onToggleLayer: (layerId: string) => void;
@@ -170,6 +172,7 @@ export function LayerControlModal({
   onTogglePermits,
   isOpen,
   onClose,
+  featureTarget,
   layers,
   geoJsonLayersData,
   onToggleLayer,
@@ -199,8 +202,9 @@ export function LayerControlModal({
   onTogglePorpoiseLayer,
   porpoiseRecords,
 }: LayerControlModalProps) {
-  const [activeTab, setActiveTab] = useState<ModalWorkspaceTab>('list');
-  const [detailed, setDetailed] = useState(false);
+  const [activeTab, setActiveTab] = useState<ModalWorkspaceTab>(featureTarget ? 'features' : 'list');
+  const [detailed, setDetailed] = useState(!!featureTarget);
+  const initialTargetCollection = useRef(featureTarget ? geoJsonLayersData[featureTarget.layerId] : undefined);
   const [importResult,setImportResult]=useState('');
   const [parseProgress,setParseProgress]=useState(''),[isExporting,setIsExporting]=useState(false);
   const processing=useRef<AbortController|null>(null);
@@ -228,7 +232,7 @@ export function LayerControlModal({
     null,
   );
   const [selectedFeatureLayerId, setSelectedFeatureLayerId] = useState<string>(
-    () => layers.find((l) => l.id !== 'docking' && !l.isSystemLayer)?.id ?? 'national_park',
+    () => featureTarget?.layerId ?? layers.find(isEditableSpatialLayer)?.id ?? 'national_park',
   );
   const [featureSearchQuery, setFeatureSearchQuery] = useState<string>('');
   const [newColumnKey, setNewColumnKey] = useState<string>('');
@@ -267,16 +271,16 @@ export function LayerControlModal({
   );
 
   const editableGeoLayers = useMemo(
-    () => draftLayers.filter((l) => l.id !== 'docking' && !l.isSystemLayer),
+    () => draftLayers.filter(isEditableSpatialLayer),
     [draftLayers],
   );
 
   const activeFeatureLayer = useMemo(
     () =>
       editableGeoLayers.find((l) => l.id === selectedFeatureLayerId) ??
-      editableGeoLayers[0] ??
+      (featureTarget ? null : editableGeoLayers[0]) ??
       null,
-    [editableGeoLayers, selectedFeatureLayerId],
+    [editableGeoLayers, selectedFeatureLayerId, featureTarget],
   );
 
   const activeFeatureCollection = useMemo(() => {
@@ -287,13 +291,14 @@ export function LayerControlModal({
   const activeLayerAttributeKeys = useMemo(() => {
     if (!activeFeatureCollection) return ['id', 'name'];
     const keys = new Set<string>(['id', 'name']);
-    for (const f of activeFeatureCollection.features.slice(0, 50)) {
-      for (const k of Object.keys(f.properties ?? {})) {
+    const features = featureTarget ? [activeFeatureCollection.features[featureTarget.featureIndex]] : activeFeatureCollection.features.slice(0, 50);
+    for (const f of features) {
+      for (const k of Object.keys(f?.properties ?? {})) {
         keys.add(k);
       }
     }
     return Array.from(keys);
-  }, [activeFeatureCollection]);
+  }, [activeFeatureCollection, featureTarget]);
 
   const recordChangeNote = useCallback((note: string) => {
     setPendingNotes((prev) => (prev.includes(note) ? prev : [...prev, note]));
@@ -571,6 +576,7 @@ export function LayerControlModal({
     (featureIndex: number, propKey: string, nextValue: string) => {
       if (!activeFeatureLayer) return;
       const layerId = activeFeatureLayer.id;
+      if (isFeatureIdentityProperty(layerId, propKey)) return;
       const fc = draftGeoJsonById[layerId];
       if (!fc) return;
 
@@ -600,7 +606,7 @@ export function LayerControlModal({
 
   const handleAddAttributeColumn = useCallback(() => {
     const col = newColumnKey.trim();
-    if (!col || !activeFeatureLayer) return;
+    if (!col || !activeFeatureLayer || isFeatureIdentityProperty(activeFeatureLayer.id, col)) return;
     const layerId = activeFeatureLayer.id;
     const fc = draftGeoJsonById[layerId];
     if (!fc) return;
@@ -733,31 +739,56 @@ export function LayerControlModal({
 
     try {
       // 만약 파일 등록 탭에서 아직 목록에 편입하지 않은 선택된 후보가 있다면 함께 즉시 편입하여 운영 반영!
-      const mergedLayers=draftLayers,mergedGeoJson=draftGeoJsonById,addedDescriptions:string[]=[];
+      let mergedLayers = draftLayers, mergedGeoJson = draftGeoJsonById;
+      if (featureTarget) {
+        const { layerId, featureIndex } = featureTarget;
+        const current = geoJsonLayersData[layerId];
+        const layer = layers.find(item => item.id === layerId);
+        if (!layer || current !== initialTargetCollection.current || !isEditableMapFeature(layer, current?.features[featureIndex])) {
+          throw Error('레이어가 갱신되었습니다. 지도에서 피처를 다시 선택해 주세요.');
+        }
+        const draft = draftGeoJsonById[layerId].features[featureIndex];
+        const original = current.features[featureIndex];
+        const properties = { ...original.properties };
+        for (const [key, value] of Object.entries(draft.properties)) {
+          if (!isFeatureIdentityProperty(layerId, key)) {
+            properties[key] = typeof value === 'string' ? editedSpatialProperty(original.properties[key], value) : value;
+          }
+        }
+        const features = current.features.slice();
+        features[featureIndex] = { ...original, properties };
+        mergedLayers = layers.map(item => item.id === layerId ? { ...item, localDataOverride: true } : item);
+        mergedGeoJson = { ...geoJsonLayersData, [layerId]: { ...current, features } };
+      }
 
-      for(const layer of mergedLayers){if(!['national_park','protected_area','docking','vts'].includes(layer.id)&&mergedGeoJson[layer.id]?.features.length)await runSpatialJob({kind:'display',data:mergedGeoJson[layer.id]});}
-      const allNotes = [...pendingNotes, ...addedDescriptions];
+      const displayLayers = featureTarget ? mergedLayers.filter(layer => layer.id === featureTarget.layerId) : mergedLayers;
+      for (const layer of displayLayers) {
+        const data = mergedGeoJson[layer.id];
+        if (['national_park', 'protected_area', 'docking', 'vts'].includes(layer.id) || !data?.features.length) continue;
+        const display = await runSpatialJob<SpatialFeatureCollection>({ kind: 'display', data });
+        if (featureTarget) spatialDisplayCache.set(data, display);
+      }
       const summaryText =
-        allNotes.length > 0
-          ? allNotes.join(', ')
+        pendingNotes.length > 0
+          ? pendingNotes.join(', ')
           : `공간정보 레이어 ${mergedLayers.length}건 운영 상태 확정`;
 
       const result = await onSaveOperationalLayers({
         nextLayers: mergedLayers,
         nextGeoJsonById: mergedGeoJson,
         summary: summaryText,
-        syncRemote,
+        syncRemote: !featureTarget && syncRemote,
       });
 
+      if (featureTarget) {
+        onClose();
+        return;
+      }
       setDraftLayers(mergedLayers);
       setDraftGeoJsonById(mergedGeoJson);
       setParsedCandidates([]);
       setLastSelectedFiles([]);
       setPendingNotes([]);
-
-      if (addedDescriptions.length > 0) {
-        setActiveTab('list');
-      }
 
       setSaveBanner({
         type: result.syncResult.status === 'failed' ? 'warning' : 'success',
@@ -778,6 +809,7 @@ export function LayerControlModal({
     draftLayers,draftGeoJsonById,
     pendingNotes,
     onSaveOperationalLayers,
+    featureTarget, geoJsonLayersData, layers, onClose,
   ]);
 
   const handleResetDraftChanges = useCallback(() => {
@@ -837,12 +869,12 @@ export function LayerControlModal({
         className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-[#003360] shadow-sm [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11"
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-3 py-1">
-          {detailed&&<button type="button" aria-label="뒤로" onClick={()=>{cancelProcessing();if(activeTab==='list')setDetailed(false);else setActiveTab('list');}} className="flex h-11 w-11 items-center justify-center"><ArrowLeft size={19}/></button>}
-          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{detailed?'레이어 관리':'레이어'}</h2>
-          {detailed&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(activeTab==='history'?'list':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
+          {detailed&&!featureTarget&&<button type="button" aria-label="뒤로" onClick={()=>{cancelProcessing();if(activeTab==='list')setDetailed(false);else setActiveTab('list');}} className="flex h-11 w-11 items-center justify-center"><ArrowLeft size={19}/></button>}
+          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{featureTarget ? '피처 속성 수정' : detailed ? '레이어 관리' : '레이어'}</h2>
+          {detailed&&!featureTarget&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(activeTab==='history'?'list':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
           <button type="button" aria-label="레이어 창 닫기" onClick={()=>void requestClose()} className="flex h-11 w-11 items-center justify-center"><X size={19}/></button>
         </div>
-        {detailed&&activeTab!=='history'&&<div className="flex shrink-0 gap-2 px-3 py-2"><button type="button" onClick={()=>setActiveTab('import')} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold"><FileUp size={16}/>파일 불러오기</button><button type="button" disabled={isParsingFiles||isExporting||!draftLayers.some(layer=>draftGeoJsonById[layer.id])} onClick={()=>void exportLayers(draftLayers.filter(layer=>!!draftGeoJsonById[layer.id]?.features.length))} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold disabled:opacity-40"><Download size={16}/>자료 반출</button></div>}
+        {detailed&&!featureTarget&&activeTab!=='history'&&<div className="flex shrink-0 gap-2 px-3 py-2"><button type="button" onClick={()=>setActiveTab('import')} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold"><FileUp size={16}/>파일 불러오기</button><button type="button" disabled={isParsingFiles||isExporting||!draftLayers.some(layer=>draftGeoJsonById[layer.id])} onClick={()=>void exportLayers(draftLayers.filter(layer=>!!draftGeoJsonById[layer.id]?.features.length))} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold disabled:opacity-40"><Download size={16}/>자료 반출</button></div>}
         {importResult&&<p role="status" className="px-3 py-1 text-xs">{importResult}</p>}
         {(isParsingFiles||isExporting)&&<div className="flex items-center gap-2 px-3 text-xs" role="status"><span className="flex-1">{isExporting?'반출 중':parseProgress}</span><button type="button" onClick={cancelProcessing} className="min-h-11 px-2">취소</button></div>}
         {parseErrors.length>0&&<div className="max-h-24 overflow-y-auto px-3 text-xs text-rose-700" role="alert">{parseErrors.map((text,index)=><p key={index}>{text}</p>)}</div>}
@@ -1074,6 +1106,7 @@ export function LayerControlModal({
              ================================================================ */}
           {detailed && activeTab === 'features' && (
             <div className="space-y-3">
+              {!featureTarget && <>
               {/* 편집 대상 레이어 선택 및 검색 바 */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-[#f0f9ff] p-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1135,10 +1168,12 @@ export function LayerControlModal({
                 </div>
               </div>
 
+              </>}
               {/* 피처 카드 리스트 */}
               {activeFeatureCollection ? (
                 <div className="space-y-2">
                   {activeFeatureCollection.features.map((feat, fIdx) => {
+                    if (featureTarget && fIdx !== featureTarget.featureIndex) return null;
                     const q = featureSearchQuery.trim().toLowerCase();
                     if (
                       q &&
@@ -1148,7 +1183,7 @@ export function LayerControlModal({
                     ) {
                       return null;
                     }
-                    const centerPt = getFeatureCenterLatLng(feat);
+                    const centerPt = featureTarget ? null : getFeatureCenterLatLng(feat);
 
                     return (
                       <div
@@ -1181,14 +1216,14 @@ export function LayerControlModal({
                                 <span>위치 이동</span>
                               </button>
                             )}
-                            <button
+                            {!featureTarget && <button
                               type="button"
                               onClick={() => handleDeleteFeatureFromLayer(fIdx)}
                               className="inline-flex items-center gap-1 rounded-lg border border-[#b2415f]/60 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-[#870b41]"
                             >
                               <Trash2 className="h-3 w-3" />
                               <span>피처 삭제</span>
-                            </button>
+                            </button>}
                           </div>
                         </div>
 
@@ -1200,7 +1235,10 @@ export function LayerControlModal({
                               </label>
                               <input
                                 type="text"
-                                value={String(feat.properties?.[key] ?? '')}
+                                aria-label={key}
+                                disabled={isSaving}
+                                readOnly={!!activeFeatureLayer && isFeatureIdentityProperty(activeFeatureLayer.id, key)}
+                                value={spatialPropertyText(feat.properties?.[key])}
                                 onChange={(e) =>
                                   handleUpdateFeatureProperty(
                                     fIdx,
@@ -1462,7 +1500,10 @@ export function LayerControlModal({
 
           <div className="flex justify-end gap-2">
             <div className="flex items-center gap-2">
-              {totalPendingChanges > 0 && (
+              {featureTarget ? (
+                <button type="button" disabled={isSaving} onClick={() => void requestClose()}
+                  className="rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold">취소</button>
+              ) : totalPendingChanges > 0 && (
                 <button
                   type="button"
                   onClick={handleResetDraftChanges}
