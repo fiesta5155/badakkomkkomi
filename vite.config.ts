@@ -35,6 +35,17 @@ const base = resolveViteBasePath(process.env);
 export default defineConfig({
   base,
   envPrefix: ['VITE_', 'KAKAO_'],
+  optimizeDeps: {
+    // Exclude temporary verification HTML from dependency discovery.
+    entries: ['index.html'],
+  },
+  server: {
+    watch: {
+      // Local tool directories can link to the same external files hundreds of times.
+      followSymlinks: false,
+      ignored: ['**/.*/**', '**/skills/**', '**/tmp/**'],
+    },
+  },
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: {

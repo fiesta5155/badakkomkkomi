@@ -1,5 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source(".");
 @import "leaflet/dist/leaflet.css";
+@source "../index.html";
 
 .search-setting-number { appearance: textfield; -moz-appearance: textfield; }
 .search-setting-number::-webkit-inner-spin-button,
