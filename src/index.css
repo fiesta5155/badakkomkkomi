@@ -381,6 +381,7 @@ dialog.bada-modal-dialog::backdrop {
 .notebook-tool-button[data-tool="permit"] { --tool-accent:var(--knps-blue-primary); --tool-hover:#f0f9ff; --tool-press:#bae6fd; --tool-active-hover:var(--npip-navy-deep); }
 .notebook-tool-button[data-tool="search"] { --tool-accent:var(--npip-rose); --tool-hover:#fff1f2; --tool-press:#ffe4e6; }
 .notebook-tool-button svg { width:20px; height:20px; flex-shrink:0; stroke-width:2; }
+.notebook-tool-button svg[data-finless-porpoise] { stroke-width:2.25; transform:scale(1.1); }
 .notebook-tool-button svg { color:var(--tool-icon); }
 .notebook-tool-button[aria-pressed="true"] { background:var(--tool-active); color:var(--tool-active-ink); }
 .notebook-tool-button[aria-pressed="true"] svg { color:inherit; }
