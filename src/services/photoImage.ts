@@ -7,6 +7,7 @@ type PhotoOptions = {
   sizes: readonly number[];
   qualities: readonly number[];
   maxBytes: number;
+  targetBytes?: number;
   maxPixels?: number;
 };
 
@@ -77,31 +78,49 @@ export async function compressBrowserPhoto(file: File, options: PhotoOptions): P
     if (!image.width || !image.height || image.width * image.height > (options.maxPixels ?? Infinity)) throw Error('사진 크기를 확인해 주세요.');
     for (const type of options.types) {
       let encodingFailed = false;
+      let acceptable: {blob:Blob;width:number;height:number}|undefined;
       for (const max of options.sizes) {
         const canvas = photoCanvas(image, max, type === 'image/jpeg');
         try {
           for (const quality of options.qualities) {
             const blob = await encodePhotoCanvas(canvas, type, quality);
             if (!blob) { encodingFailed = true; break; }
-            if (blob.size <= options.maxBytes) return { blob, width: canvas.width, height: canvas.height };
+            if (blob.size <= options.maxBytes) {
+              const result={blob,width:canvas.width,height:canvas.height};
+              if(blob.size <= (options.targetBytes ?? options.maxBytes))return result;
+              acceptable ??= result;
+            }
           }
         } finally {
           canvas.width = canvas.height = 0;
         }
-        if (encodingFailed) break;
+        if (encodingFailed || acceptable) break;
       }
+      if(acceptable)return acceptable;
     }
     throw Error('사진을 저장 가능한 형식과 용량으로 변환하지 못했습니다. 다른 사진을 선택해 주세요.');
   } finally { image.release(); }
 }
 
 export const SITE_PHOTO_MAX_BYTES = 512000;
-export async function compressSitePhoto(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+function assertSitePhotoInput(file:File) {
   const supported = /^image\/(?:jpeg|png|webp)$/i.test(file.type) || isHeifPhoto(file)
     || (!file.type || file.type === 'application/octet-stream') && /\.(?:jpe?g|png|webp)$/i.test(file.name);
   if (!supported || file.size > 25 * 1024 * 1024) throw Error('25MB 이하 JPEG·PNG·WebP·HEIC·HEIF 사진을 선택해 주세요.');
+}
+
+export async function compressSitePhoto(file:File) {
+  assertSitePhotoInput(file);
   return compressBrowserPhoto(file, {
     types: ['image/webp', 'image/jpeg'], sizes: [1600, 1280, 960, 640],
     qualities: [.85, .7, .55, .4], maxBytes: SITE_PHOTO_MAX_BYTES, maxPixels: 80_000_000,
+  });
+}
+
+export async function compressFieldPhoto(file:File) {
+  assertSitePhotoInput(file);
+  return compressBrowserPhoto(file,{
+    types:['image/webp','image/jpeg'],sizes:[1280,1120,960,800,640],
+    qualities:[.86,.78,.70,.62,.54,.46],maxBytes:204800,targetBytes:150*1024,maxPixels:80_000_000,
   });
 }

@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compressBrowserPhoto, encodePhotoCanvas, isHeifPhoto} from '../services/photoImage.ts';
+import {compressBrowserPhoto, compressFieldPhoto, compressSitePhoto, encodePhotoCanvas, isHeifPhoto} from '../services/photoImage.ts';
 
 test('Canvas encoding rejects substituted formats, empty results and encoder errors', async () => {
   const stub = (toBlob: HTMLCanvasElement['toBlob']) => ({toBlob}) as HTMLCanvasElement;
@@ -41,4 +41,30 @@ test('HEIC bitmap failure and WebP substitution fall back to native image decodi
   assert.deepEqual({type:result.blob.type,size:result.blob.size,width:result.width,height:result.height},{type:'image/jpeg',size:30,width:800,height:1600});
   assert.deepEqual(calls.map(x => [x.type,x.quality]),[['image/webp',.85],['image/jpeg',.85],['image/jpeg',.7]]);
   assert.equal(fakeCanvas.width,0);
+});
+
+test('field photos use 1280px and adaptive target while docking retains its existing budget',async t=>{
+ const qualities:{type:string;width:number;quality:number}[]=[];
+ const canvas={width:0,height:0,
+  getContext:()=>({fillStyle:'',fillRect(){},drawImage(){}}),
+  toBlob(callback:BlobCallback,type:string,quality:number){
+    qualities.push({type,width:this.width,quality});
+    const size=quality>.8?190*1024:110*1024;
+    callback(new Blob([new Uint8Array(size)],{type}));
+  },
+ };
+ for(const [key,value] of Object.entries({
+  createImageBitmap:async()=>({width:2560,height:1280,close(){}}),
+  document:{createElement:()=>canvas},
+ })){
+  const before=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
+  t.after(()=>{if(before)Object.defineProperty(globalThis,key,before);else Reflect.deleteProperty(globalThis,key);});
+ }
+ const file=new File(['photo'],'camera.jpg',{type:'image/jpeg'});
+ const field=await compressFieldPhoto(file);
+ assert.equal(field.width,1280);assert.equal(field.height,640);assert.equal(field.blob.size,110*1024);
+ assert.deepEqual(qualities.map(({width,quality})=>[width,quality]),[[1280,.86],[1280,.78]]);
+ const site=await compressSitePhoto(file);
+ assert.equal(site.width,1600);assert.equal(site.blob.size,190*1024);
 });

@@ -1,5 +1,4 @@
-import type {FieldLayer} from '../../services/fieldLayers';
-import {splitFieldLayerFiles} from '../../services/fieldLayerArchive';
+import {splitFieldLayerFiles,type FieldImportGroup} from '../../services/fieldLayerArchive';
 import {loadVtsData} from '../../services/vtsData';
 import {importSpatialFiles,runSpatialJob,downloadLayerArchive,spatialDisplayCache} from '../../services/spatialWorkerClient';
 import { editedSpatialProperty, isEditableMapFeature, isEditableSpatialLayer, isFeatureIdentityProperty, spatialPropertyText, type SpatialFeatureTarget } from '../../services/spatialFeatureEditing';
@@ -82,7 +81,7 @@ interface LayerControlModalProps {
   onToggleDockingFilters?: () => void;
   dockingCardRef?: Ref<HTMLLIElement>;
   fieldLayerControls?: ReactNode;
-  onImportFieldLayers?: (layers:FieldLayer[])=>Promise<void>;
+  fieldImportControls?: (groups:FieldImportGroup[],onFinish:(count:number)=>void,onCancel:()=>void)=>ReactNode;
   onSaveOperationalLayers: (params: {
     nextLayers: MapLayerConfig[];
     nextGeoJsonById: Record<string, SpatialFeatureCollection>;
@@ -195,7 +194,7 @@ export function LayerControlModal({
   dockingFiltersOpen = false,
   onToggleDockingFilters,
   dockingCardRef,
-  onSaveOperationalLayers, fieldLayerControls, onImportFieldLayers,
+  onSaveOperationalLayers, fieldLayerControls, fieldImportControls,
   onFlyToPoint,
   releaseId,
   lastSavedAt,
@@ -210,6 +209,7 @@ export function LayerControlModal({
   const [detailed, setDetailed] = useState(!!featureTarget);
   const initialTargetCollection = useRef(featureTarget ? geoJsonLayersData[featureTarget.layerId] : undefined);
   const [importResult,setImportResult]=useState('');
+  const [fieldImports,setFieldImports]=useState<FieldImportGroup[]>([]);
   const [parseProgress,setParseProgress]=useState(''),[isExporting,setIsExporting]=useState(false);
   const processing=useRef<AbortController|null>(null);
   const cancelProcessing=()=>{processing.current?.abort();processing.current=null;setIsParsingFiles(false);setIsExporting(false);setParseProgress(' 취소했습니다.');};
@@ -422,15 +422,12 @@ export function LayerControlModal({
       if (files.length === 0) return;
       processing.current?.abort();const request=new AbortController();processing.current=request;
       setIsParsingFiles(true);setParseProgress('파일 확인 중');
-      setParsedCandidates([]);setParseErrors([]);
+      setParsedCandidates([]);setParseErrors([]);setFieldImports([]);
       try {
-        const selected=onImportFieldLayers?await splitFieldLayerFiles(files):{layers:[],rest:files};
+        const selected=fieldImportControls?await splitFieldLayerFiles(files):{groups:[],rest:files};
         if(request.signal.aborted)return;
-        if(selected.layers.length&&onImportFieldLayers){
-          await onImportFieldLayers(selected.layers);
-          setImportResult('현장 레이어 '+selected.layers.length+'건을 불러왔습니다.');
-          if(!selected.rest.length){setActiveTab('list');return;}
-        }
+        setFieldImports(selected.groups);
+        if(!selected.rest.length)return;
         const res = await importSpatialFiles(selected.rest,{signal:request.signal,onProgress:setParseProgress});if(request.signal.aborted)return;
         setParseErrors(res.errors);
         setParsedCandidates(
@@ -451,7 +448,7 @@ export function LayerControlModal({
         if(processing.current===request){processing.current=null;setIsParsingFiles(false);setParseProgress('');}
       }
     },
-    [draftLayers.length,onImportFieldLayers],
+    [draftLayers.length,fieldImportControls],
   );
 
   const handleFileInputChange = useCallback(
@@ -1106,7 +1103,8 @@ export function LayerControlModal({
               TAB 2: + 파일 등록 (QGIS .gpkg / .zip Shapefile / .geojson / .kml)
              ================================================================ */}
           {detailed&&activeTab==='import'&&<section className="space-y-2 text-xs">
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 font-bold"><FileUp size={16}/>파일 선택<input ref={fileInputRef} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.zip,.gpkg,.geojson,.json,.kml,.kmz" className="sr-only" disabled={isParsingFiles||isExporting} onChange={event=>handleFileInputChange(event.target.files)}/></label>
+            {fieldImports.length>0&&fieldImportControls?.(fieldImports,count=>{setFieldImports([]);setImportResult('현장 지점 '+count+'건을 반영했습니다.');if(!parsedCandidates.length)setActiveTab('list');},()=>setFieldImports([]))}
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 font-bold"><FileUp size={16}/>파일 선택<input ref={fileInputRef} type="file" multiple accept=".shp,.shx,.dbf,.prj,.cpg,.zip,.gpkg,.geojson,.json,.kml,.kmz" className="sr-only" disabled={isParsingFiles||isExporting} onChange={event=>{handleFileInputChange(event.target.files);event.target.value='';}}/></label>
             <p className="text-slate-500">SHP · ZIP · GPKG · GeoJSON · KML</p>
             {lastSelectedFiles.map((file,index)=><p key={index} className="break-words">{file.name}</p>)}
             {parsedCandidates.map((item,index)=><label key={item.candidate.candidateId} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={item.selected} onChange={event=>setParsedCandidates(old=>old.map((row,i)=>i===index?{...row,selected:event.target.checked}:row))}/><input type="text" aria-label={'레이어 이름 '+(index+1)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 px-2 text-base" value={item.customName} onChange={event=>setParsedCandidates(old=>old.map((row,i)=>i===index?{...row,customName:event.target.value}:row))}/><span>{item.candidate.featureCount}건</span></label>)}

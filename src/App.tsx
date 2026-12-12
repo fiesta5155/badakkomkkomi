@@ -23,7 +23,8 @@ import {cancelSearchConfirmation,confirmSearchAction} from './components/noteboo
 import {NotebookToolbar,WorkspaceNavigation} from './components/notebook/NotebookHeader';
 import { FieldLayersPanel,FieldPointEditor,type FieldEditorTarget } from './components/notebook/FieldLayersPanel';
 import { EMPTY_FIELD_LAYERS,fieldCollection,fieldMapLayer,saveFieldPoint,type FieldLayer } from './services/fieldLayers';
-import { appendFieldLayers } from './services/fieldLayerArchive';
+import { FieldLayerImportReview } from './components/notebook/FieldLayerTransfer';
+import { recordFieldEdit } from './services/fieldLayerMerge';
 import { commitFieldLayers,readFieldLayers } from './services/layerStorageService';
 import { MapFeatureDetail } from './components/notebook/MapFeatureDetail';
 import { isEditableMapFeature, type SelectMapFeature, type SpatialFeatureTarget } from './services/spatialFeatureEditing';
@@ -308,7 +309,6 @@ export function App() {
     if(!fieldReady)throw Error('현장기록 저장소를 열 수 없습니다.');
     setFieldState(await commitFieldLayers(fieldState.revision,update(fieldState.layers)));
   },[fieldReady,fieldState]);
-  const importFieldLayers=useCallback((incoming:FieldLayer[])=>changeFieldLayers(old=>appendFieldLayers(old,incoming)),[changeFieldLayers]);
   const openFieldEditor=useCallback((target:FieldEditorTarget)=>{setFieldPicked(null);setFieldEditor(target);},[]);
   const fieldOverlay=useMemo(()=>({
     layers:fieldState.layers.map(fieldMapLayer),
@@ -1924,7 +1924,7 @@ export function App() {
             isOpen={isLayerModalOpen&&!fieldPicking}
             fieldLayerControls={<FieldLayersPanel layers={fieldState.layers} commit={changeFieldLayers} onOpen={openFieldEditor}
               onView={point=>{setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);}} disabled={!fieldReady} error={fieldError}/>}
-            onImportFieldLayers={importFieldLayers}
+            fieldImportControls={(groups,onFinish,onCancel)=><FieldLayerImportReview layers={fieldState.layers} groups={groups} commit={changeFieldLayers} onFinish={onFinish} onCancel={onCancel}/>}
             onClose={closeLayerModal}
             featureTarget={isMapFeatureEditing ? selectedMapFeature ?? undefined : undefined}
             layers={layers}
@@ -2220,7 +2220,7 @@ export function App() {
           )));
         })}
         onView={point=>{setFieldEditor(null);setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);}}
-        onSave={async(layerId,point)=>{await changeFieldLayers(old=>saveFieldPoint(old,layerId,point));setFieldEditor(null);}}
+        onSave={async(layerId,point)=>{const updated=await recordFieldEdit(fieldEditor.point,point);await changeFieldLayers(old=>saveFieldPoint(old,layerId,updated));setFieldEditor(null);}}
         onDelete={async id=>{await changeFieldLayers(old=>old.map(layer=>({...layer,points:layer.points.filter(point=>point.id!==id)})));setFieldEditor(null);}}
       />}
       {isContactsOpen&&route.screen==='notebook'&&<ContactDirectoryModal key={performed.uid??'guest'} book={contactBook} onClose={()=>setIsContactsOpen(false)}/>}

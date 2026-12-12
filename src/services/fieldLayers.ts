@@ -23,10 +23,12 @@ export const fieldDate = (date: unknown): date is string => typeof date === 'str
 export interface FieldPoint {
   id: string; name: string; memo: string; lat: number; lng: number;
   createdAt: string; updatedAt: string; photos: Blob[];
+  originId?: string; ancestors?: string[]; transferSource?: string;
 }
 export interface FieldLayer {
   id: string; name: string; description: string; color: string; symbol: FieldSymbol;
   visible: boolean; showLabels: boolean; points: FieldPoint[];
+  originId?: string; transfers?: string[];
 }
 export interface FieldLayerState { revision: number; layers: FieldLayer[] }
 export const EMPTY_FIELD_LAYERS: FieldLayerState = { revision: 0, layers: [] };
@@ -43,9 +45,9 @@ export const fieldMapLayer = (layer: FieldLayer): MapLayerConfig => {
     geometryTypes:['Point'],style:{...buildDefaultLayerStyle(layer.color,id),showLabels:layer.showLabels}};
 };
 export function fieldCollection(layer: FieldLayer, photoPaths?: ReadonlyMap<string,string[]>): SpatialFeatureCollection {
-  return {type:'FeatureCollection',features:layer.points.map(({id,name,memo,lng,lat,createdAt,updatedAt})=>({
+  return {type:'FeatureCollection',features:layer.points.map(({id,name,memo,lng,lat,createdAt,updatedAt,originId,ancestors})=>({
     type:'Feature',id,geometry:{type:'Point',coordinates:[lng,lat]},
-    properties:{name,memo,createdAt,updatedAt,...(photoPaths?.has(id)?{photos:photoPaths.get(id)}:{})},
+    properties:{name,memo,createdAt,updatedAt,...(originId?{originId}:{}),...(ancestors?.length?{ancestors}:{}),...(photoPaths?.has(id)?{photos:photoPaths.get(id)}:{})},
   }))};
 }
 export function saveFieldPoint(layers: FieldLayer[], layerId: string, point: FieldPoint) {

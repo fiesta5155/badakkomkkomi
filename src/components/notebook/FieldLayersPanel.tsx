@@ -1,8 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {FIELD_SYMBOLS,fieldCoordinates,fieldSymbolSvg,newFieldLayer,type FieldLayer,type FieldPoint,type FieldSymbol} from '../../services/fieldLayers';
-import {exportFieldLayer} from '../../services/fieldLayerArchive';
-import {downloadLayerArchive} from '../../services/spatialWorkerClient';
-import {compressSitePhoto,PHOTO_INPUT_ACCEPT} from '../../services/photoImage';
+import {FieldLayerExport,FieldPhoto} from './FieldLayerTransfer';
+import {compressFieldPhoto,PHOTO_INPUT_ACCEPT} from '../../services/photoImage';
 import {confirmSearchAction} from './searchConfirmation';
 
 const button='min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold text-[#003360] disabled:opacity-50';
@@ -38,9 +37,15 @@ function FieldLayerStyle({layer,onSave,onCancel}:{layer:FieldLayer;onSave:(layer
 export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loadError}:{layers:FieldLayer[];commit:FieldCommit;onOpen:(target:FieldEditorTarget)=>void;onView:(point:FieldPoint)=>void;disabled?:boolean;error?:string}) {
   const [style,setStyle]=useState<FieldLayer|null>(null),[manage,setManage]=useState<string|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [exportLayer,setExportLayer]=useState<string|null>(null);
   const run=async(action:()=>Promise<unknown>)=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(message(e));}finally{setBusy(false);}};
   return <>
-    <button className={button} type="button" disabled={disabled||busy} onClick={()=>setStyle(newFieldLayer())}>+ 레이어 만들기</button>
+    <div className="flex flex-wrap gap-1">
+      <button className={button} type="button" disabled={disabled||busy} onClick={()=>setStyle(newFieldLayer())}>+ 레이어 만들기</button>
+      <button className={button} type="button" disabled={disabled||!layers.length} onClick={()=>setExportLayer('')}>현장 레이어 반출</button>
+    </div>
+    {exportLayer!==null&&<FieldLayerExport key={exportLayer} layers={layers} initial={exportLayer||undefined} onClose={()=>setExportLayer(null)}/>}
+
     {style&&!layers.some(l=>l.id===style.id)&&<div className="rounded-xl border border-slate-200 p-2 text-sm">
       <FieldLayerStyle key={style.id} layer={style} onCancel={()=>setStyle(null)} onSave={async next=>{await commit(old=>[...old,next]);setStyle(null);}}/>
     </div>}
@@ -60,7 +65,7 @@ export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loa
         <button type="button" className={button} aria-expanded={manage===layer.id} onClick={()=>setManage(manage===layer.id?null:layer.id)}>등록 지점 관리</button>
         <button type="button" className={button} aria-expanded={style?.id===layer.id} onClick={()=>setStyle(style?.id===layer.id?null:layer)}>스타일·라벨</button>
         <button type="button" className={button} disabled={!layer.points.length} onClick={()=>onView(layer.points[0])}>지도에서 보기</button>
-        <button type="button" className={button} disabled={busy} onClick={()=>void run(async()=>downloadLayerArchive(await exportFieldLayer(layer)))}>자료 반출</button>
+        <button type="button" className={button} disabled={busy} onClick={()=>setExportLayer(layer.id)}>자료 반출</button>
         <button type="button" className={button} disabled={busy} onClick={async()=>{if(await confirmSearchAction('레이어와 소속 지점·사진을 삭제할까요?','레이어 삭제'))void run(()=>commit(old=>old.filter(row=>row.id!==layer.id)));}}>레이어 삭제</button>
       </div>
       {style?.id===layer.id&&<FieldLayerStyle key={style.id} layer={style} onCancel={()=>setStyle(null)} onSave={async next=>{
@@ -78,11 +83,6 @@ export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loa
   </>;
 }
 
-function FieldPhoto({blob,index}:{blob:Blob;index:number}) {
-  const ref=useRef<HTMLImageElement>(null);
-  useEffect(()=>{const node=ref.current;if(!node)return;const url=URL.createObjectURL(blob);node.src=url;return()=>URL.revokeObjectURL(url);},[blob]);
-  return <img ref={ref} className="aspect-[4/3] w-full rounded-lg bg-slate-50 object-contain" alt={'현장 사진 '+(index+1)}/>;
-}
 const formatDate=(value:string)=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 
 export function FieldPointEditor({target,layers,visible,picked,onPick,onGps,onClose,onSave,onDelete,onView}:{
@@ -102,7 +102,7 @@ export function FieldPointEditor({target,layers,visible,picked,onPick,onGps,onCl
     try{await action();}catch(error){setError(message(error));}finally{lock.current=false;setBusy(false);}
   };
   const photoAction=(file:File|undefined,index:number)=>{if(file)void run(async()=>{
-    const {blob}=await compressSitePhoto(file);
+    const {blob}=await compressFieldPhoto(file);
     setPhotos(old=>index===old.length?[...old,blob]:old.map((p,i)=>i===index?blob:p));
   });};
   const close=()=>{if(!lock.current)onClose();};
