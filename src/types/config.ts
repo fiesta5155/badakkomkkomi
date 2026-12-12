@@ -73,6 +73,7 @@ export interface MapLayerConfig {
   sourceMeta?: LayerSourceMeta;
   /** Explicit local feature edits; never published to shared layer configuration. */
   localDataOverride?: boolean;
+  fieldSymbol?: import('../services/fieldLayers').FieldSymbol;
 }
 
 export interface AppConfig {

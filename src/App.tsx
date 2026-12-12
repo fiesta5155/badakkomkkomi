@@ -21,6 +21,10 @@ import {performedMapItems,type PerformedAreaView} from './services/performedSear
 import {PerformedEditorPanel,PerformedSearchNotices,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
 import {cancelSearchConfirmation,confirmSearchAction} from './components/notebook/searchConfirmation';
 import {NotebookToolbar,WorkspaceNavigation} from './components/notebook/NotebookHeader';
+import { FieldLayersPanel,FieldPointEditor,type FieldEditorTarget } from './components/notebook/FieldLayersPanel';
+import { EMPTY_FIELD_LAYERS,fieldCollection,fieldMapLayer,saveFieldPoint,type FieldLayer } from './services/fieldLayers';
+import { appendFieldLayers } from './services/fieldLayerArchive';
+import { commitFieldLayers,readFieldLayers } from './services/layerStorageService';
 import { MapFeatureDetail } from './components/notebook/MapFeatureDetail';
 import { isEditableMapFeature, type SelectMapFeature, type SpatialFeatureTarget } from './services/spatialFeatureEditing';
 import type { SpatialFeature } from './types/spatialLayer';
@@ -290,16 +294,41 @@ export function App() {
   const [isNavigationalWarningOpen, setIsNavigationalWarningOpen] = useState(false);
   const [warningData, setWarningData] = useState<WarningData | null>(null);
   const [isLayerModalOpen, setIsLayerModalOpen] = useState(false);
+  const [fieldState,setFieldState]=useState(EMPTY_FIELD_LAYERS);
+  const [fieldReady,setFieldReady]=useState(false),[fieldError,setFieldError]=useState('');
+  const [fieldEditor,setFieldEditor]=useState<FieldEditorTarget|null>(null);
+  const [fieldPicking,setFieldPicking]=useState(false),[fieldPicked,setFieldPicked]=useState<{lat:number;lng:number}|null>(null);
+  useEffect(()=>{
+    let live=true;
+    void readFieldLayers().then(value=>{if(live){setFieldState(value);setFieldReady(true);}}).catch(()=>{if(live)setFieldError('현장기록 저장소를 열지 못했습니다.');});
+    return()=>{live=false;};
+  },[]);
+  useEffect(()=>{if(route.screen!=='notebook'){setFieldEditor(null);setFieldPicking(false);setFieldPicked(null);}},[route.screen]);
+  const changeFieldLayers=useCallback(async(update:(layers:FieldLayer[])=>FieldLayer[])=>{
+    if(!fieldReady)throw Error('현장기록 저장소를 열 수 없습니다.');
+    setFieldState(await commitFieldLayers(fieldState.revision,update(fieldState.layers)));
+  },[fieldReady,fieldState]);
+  const importFieldLayers=useCallback((incoming:FieldLayer[])=>changeFieldLayers(old=>appendFieldLayers(old,incoming)),[changeFieldLayers]);
+  const openFieldEditor=useCallback((target:FieldEditorTarget)=>{setFieldPicked(null);setFieldEditor(target);},[]);
+  const fieldOverlay=useMemo(()=>({
+    layers:fieldState.layers.map(fieldMapLayer),
+    data:Object.fromEntries(fieldState.layers.map(layer=>['field:'+layer.id,fieldCollection(layer)])),
+  }),[fieldState.layers]);
   const [selectedMapFeature, setSelectedMapFeature] = useState<(SpatialFeatureTarget & { geometry: SpatialFeature['geometry'] }) | null>(null);
   const [isMapFeatureEditing, setIsMapFeatureEditing] = useState(false);
   const mapFeatureLayer = selectedMapFeature && layers.find(layer => layer.id === selectedMapFeature.layerId);
   const mapFeature = selectedMapFeature && geoJsonLayersData[selectedMapFeature.layerId]?.features[selectedMapFeature.featureIndex];
   const hasMapFeatureDetail = !!mapFeatureLayer && !!mapFeature && mapFeature.geometry === selectedMapFeature?.geometry;
   const selectMapFeature = useCallback<SelectMapFeature>(target => {
+    if(target.layerId.startsWith('field:')){
+      const layer=fieldState.layers.find(row=>'field:'+row.id===target.layerId),point=layer?.points[target.featureIndex];
+      if(layer&&point)openFieldEditor({layerId:layer.id,point,inspect:true});
+      return;
+    }
     const layer = layers.find(item => item.id === target.layerId);
     const feature = geoJsonLayersData[target.layerId]?.features[target.featureIndex];
     if (layer && feature && isEditableMapFeature(layer, feature)) setSelectedMapFeature({ ...target, geometry: feature.geometry });
-  }, [layers, geoJsonLayersData]);
+  }, [layers, geoJsonLayersData,fieldState.layers,openFieldEditor]);
   const closeLayerModal = () => {
     setIsLayerModalOpen(false);
     setIsMapFeatureEditing(false);
@@ -390,8 +419,8 @@ export function App() {
     () => activePermitRecords(permitWorkspace.records, permitWorkspace.today),
     [permitWorkspace.records, permitWorkspace.today],
   );
-  const permitMapLayers = useMemo(() => [searchHistoryLayer(mapVisibility.search_history&&route.screen==='notebook'), ...layers.filter(layer => layer.id !== 'hazard'), warningMapLayer(showHazardInformation && route.screen === 'notebook'), permitLayer(layers.find(l => l.id === 'protected_area'), permitVisible && route.screen === 'notebook')], [layers, permitVisible, showHazardInformation, route.screen, mapVisibility.search_history]);
-  const permitMapData = useMemo(() => ({ ...geoJsonLayersData, [SEARCH_HISTORY_LAYER_ID]:historyData, hazard: warningFeatures, [PERMIT_LAYER_ID]: permitFeatureCollection(permitMapRecords) }), [geoJsonLayersData, permitMapRecords, warningFeatures, historyData]);
+  const permitMapLayers = useMemo(() => [searchHistoryLayer(mapVisibility.search_history&&route.screen==='notebook'), ...layers.filter(layer => layer.id !== 'hazard'), ...(route.screen==='notebook'?fieldOverlay.layers:[]), warningMapLayer(showHazardInformation && route.screen === 'notebook'), permitLayer(layers.find(l => l.id === 'protected_area'), permitVisible && route.screen === 'notebook')], [layers, permitVisible, showHazardInformation, route.screen, mapVisibility.search_history,fieldOverlay.layers]);
+  const permitMapData = useMemo(() => ({ ...geoJsonLayersData,...fieldOverlay.data, [SEARCH_HISTORY_LAYER_ID]:historyData, hazard: warningFeatures, [PERMIT_LAYER_ID]: permitFeatureCollection(permitMapRecords) }), [geoJsonLayersData, permitMapRecords, warningFeatures, historyData,fieldOverlay.data]);
   const [porpoiseModalCoords, setPorpoiseModalCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [selectedPorpoise, setSelectedPorpoise] = useState<PorpoiseRecord | null>(null);
 
@@ -567,8 +596,8 @@ export function App() {
   const searchOverlayOpen=useSearchModalOpen();
   const [searchPanelOpen,setSearchPanelOpen]=useState(false);
   useEffect(()=>{if(mob.phase==='active')setSearchPanelOpen(false);},[mob.phase]);
-  const searchModalOpen=isContactsOpen||isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen||hasMapFeatureDetail;
-  const searchMapPicking=isPorpoiseAddMode||isReportPickMode||rockPicking;
+  const searchModalOpen=!!fieldEditor||isContactsOpen||isLayerModalOpen||isReportModalOpen||rockMode!==null||permitPanel!==null||isNavigationalWarningOpen||hasMapFeatureDetail;
+  const searchMapPicking=isPorpoiseAddMode||isReportPickMode||rockPicking||fieldPicking;
   const otherSearchWork=searchModalOpen||searchMapPicking;
   const search=useSearchArea(route.screen==='notebook',otherSearchWork&&searchPanelOpen,searchModalOpen&&!searchMapPicking,performed.uid);
   const performedEditing=!!performed.editor&&!mobFocus;
@@ -577,6 +606,7 @@ export function App() {
   useEffect(()=>()=>cancelSearchConfirmation(),[]);
   useEffect(()=>{if(route.screen!=='notebook')cancelSearchConfirmation();},[route.screen]);
   const pressSearch=()=>{
+    if(fieldPicking)return;
     setIsPorpoiseAddMode(false);setIsReportPickMode(false);setRockPicking(false);setRockMode(null);setPermitPanel(null);setSelectedPermit(null);setPermitFocus(null);
     if(mob.phase==='active'){setSearchPanelOpen(true);setHistoryHits([]);setIsMapFocused(false);if(!search.controller.getSnapshot().mobDraftPending)search.controller.openMenu();return;}
 
@@ -1464,12 +1494,13 @@ export function App() {
   }, [setIsPorpoiseAddMode]);
 
   const handleMapClickForReport = useCallback((lat: number, lng: number) => {
+    if(fieldPicking){setFieldPicked({lat,lng});setFieldPicking(false);return;}
     if (rockPicking) { setRockPicked({ lat, lng, nonce: Date.now() }); cancelRockPick(); return; }
     setCustomReportCoords({ lat, lng });
     setReportTargetFeature(null);
     setIsReportPickMode(false);
     setIsReportModalOpen(true);
-  }, [rockPicking, cancelRockPick, ]);
+  }, [fieldPicking, rockPicking, cancelRockPick]);
 
   const handleClearExternalRoadviewTarget = useCallback(() => {
     setExternalRoadviewTarget(null);
@@ -1590,7 +1621,7 @@ export function App() {
           <div
             className="pointer-events-auto relative mx-auto flex w-full max-w-3xl flex-col gap-1.5"
           >
-            {!mobFocus&&<NotebookToolbar blocked={mob.selecting||searchEditing} porpoisePending={isPorpoiseGpsPending} porpoiseActive={isPorpoiseAddMode} permitActive={permitPanel!==null} layerActive={isLayerModalOpen} reportActive={isReportModalOpen}
+            {!mobFocus&&<NotebookToolbar blocked={mob.selecting||searchEditing||fieldPicking} porpoisePending={isPorpoiseGpsPending} porpoiseActive={isPorpoiseAddMode} permitActive={permitPanel!==null} layerActive={isLayerModalOpen} reportActive={isReportModalOpen}
               mobPhase={mob.phase==='active'?'default':mob.phase} remaining={mob.remaining} searchVisible={searchEntryVisible} searchOpen={searchPanelOpen} onSearch={pressSearch}
               onLayer={()=>{mob.cancelArming();setIsColorFilterOpen(false);setIsPorpoiseAddMode(false);setIsLayerModalOpen(true);}}
               onContacts={()=>{mob.cancelArming();setIsPorpoiseAddMode(false);setIsReportPickMode(false);setIsContactsOpen(true);}}
@@ -1693,9 +1724,9 @@ export function App() {
       >
         <MapView
           searchGps={!mobFocus&&searchPanelOpen&&!historyDetailVisible&&!performedEditing?searchGps:null}
-          performedEditor={performedMapEditor} historyGpsTracks={performed.tracks.filter(track=>mapVisibility.search_history&&performedItems.some(item=>item.records.some(view=>view.key===track.id)))}
-          searchArea={!mobFocus&&!performedEditing&&searchPanelOpen&&(search.state.editing||search.state.confirmed) ? search.controller : null}
-          searchEditing={!mobFocus&&searchEditing}
+          performedEditor={fieldPicking?null:performedMapEditor} historyGpsTracks={performed.tracks.filter(track=>mapVisibility.search_history&&performedItems.some(item=>item.records.some(view=>view.key===track.id)))}
+          searchArea={!fieldPicking&&!mobFocus&&!performedEditing&&searchPanelOpen&&(search.state.editing||search.state.confirmed) ? search.controller : null}
+          searchEditing={!fieldPicking&&!mobFocus&&searchEditing}
           mobState={mobMapState}
           onMapClickForMob={mob.selectPosition}
           isMapFocused={isMapFocused}
@@ -1726,7 +1757,8 @@ export function App() {
           onRetryGeoJsonLayers={retryFailedGeoJsonLayers}
           showPorpoiseLayer={showPorpoiseLayer}
           isPorpoiseAddMode={!mobFocus&&isPorpoiseAddMode}
-          isReportPickMode={!mobFocus&&(isReportPickMode || rockPicking)}
+          fieldPicking={fieldPicking}
+          isReportPickMode={!mobFocus&&(isReportPickMode || rockPicking || fieldPicking)}
           porpoiseRecords={porpoiseRecords}
           onSelectPorpoise={handleSelectPorpoiseOnMap}
           onMapClickForPorpoise={handleMapClickForPorpoise}
@@ -1861,6 +1893,9 @@ export function App() {
         </Suspense>
       )}
 
+      {fieldPicking&&route.screen==='notebook'&&<aside aria-label="현장 지점 위치 선택" className="fixed inset-x-3 top-28 z-[1100] mx-auto flex max-w-xl items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm text-[#003360]">
+        <span>지도를 눌러 지점 위치를 선택하세요</span><button type="button" className="min-h-11 rounded-lg border border-slate-300 px-2" onClick={()=>setFieldPicking(false)}>위치 선택 취소</button>
+      </aside>}
       {rockPicking && route.screen === 'notebook' && <aside aria-label="접안 위치 선택" className="fixed inset-x-3 top-28 z-[1100] mx-auto flex max-w-xl items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white p-3 text-sm text-[#003360] shadow-sm"><span>지도를 눌러 접안 위치를 선택하세요</span><button type="button" className="min-h-11 rounded-xl border border-sky-200 px-3" onClick={cancelRockPick}>위치 선택 취소</button></aside>}
       {rockMode && !isHomeScreen && !isCalendarScreen && activeMainTab === 'notebook' && <Suspense fallback={null}>
         <RockDockingPanel workspace={rockWorkspace} mode={rockMode} pointId={rockSelectedId} hidden={rockPicking || isMapFocused || mob.selecting || searchEditing} picked={rockPicked} onPick={pickRock}
@@ -1886,7 +1921,10 @@ export function App() {
             permitCount={permitMapRecords.length}
             onTogglePermits={() => setPermitVisible(v => !v)}
             key={isMapFeatureEditing ? 'map-feature-editor' : 'layer-modal-open'}
-            isOpen={isLayerModalOpen}
+            isOpen={isLayerModalOpen&&!fieldPicking}
+            fieldLayerControls={<FieldLayersPanel layers={fieldState.layers} commit={changeFieldLayers} onOpen={openFieldEditor}
+              onView={point=>{setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);}} disabled={!fieldReady} error={fieldError}/>}
+            onImportFieldLayers={importFieldLayers}
             onClose={closeLayerModal}
             featureTarget={isMapFeatureEditing ? selectedMapFeature ?? undefined : undefined}
             layers={layers}
@@ -2173,6 +2211,18 @@ export function App() {
         </Suspense>
       )}
 
+      {fieldEditor&&route.screen==='notebook'&&<FieldPointEditor target={fieldEditor} layers={fieldState.layers} visible={!fieldPicking} picked={fieldPicked}
+        onClose={()=>setFieldEditor(null)}
+        onPick={()=>{mob.cancelArming();setSearchPanelOpen(false);setFieldPicking(true);}}
+        onGps={()=>new Promise((resolve,reject)=>{
+          foregroundGps.request(fix=>resolve({lat:fix.lat,lng:fix.lng}),reason=>reject(Error(
+            reason==='denied'?'위치 접근 권한을 허용하거나 지도에서 위치를 선택하세요.':'GPS 위치를 확인하지 못했습니다. 지도에서 위치를 선택할 수 있습니다.',
+          )));
+        })}
+        onView={point=>{setFieldEditor(null);setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);}}
+        onSave={async(layerId,point)=>{await changeFieldLayers(old=>saveFieldPoint(old,layerId,point));setFieldEditor(null);}}
+        onDelete={async id=>{await changeFieldLayers(old=>old.map(layer=>({...layer,points:layer.points.filter(point=>point.id!==id)})));setFieldEditor(null);}}
+      />}
       {isContactsOpen&&route.screen==='notebook'&&<ContactDirectoryModal key={performed.uid??'guest'} book={contactBook} onClose={()=>setIsContactsOpen(false)}/>}
       {/* 모달 3: 현장제보 */}
       {!isMapFocused && isReportModalOpen && (

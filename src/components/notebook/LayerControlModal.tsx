@@ -1,3 +1,5 @@
+import type {FieldLayer} from '../../services/fieldLayers';
+import {splitFieldLayerFiles} from '../../services/fieldLayerArchive';
 import {loadVtsData} from '../../services/vtsData';
 import {importSpatialFiles,runSpatialJob,downloadLayerArchive,spatialDisplayCache} from '../../services/spatialWorkerClient';
 import { editedSpatialProperty, isEditableMapFeature, isEditableSpatialLayer, isFeatureIdentityProperty, spatialPropertyText, type SpatialFeatureTarget } from '../../services/spatialFeatureEditing';
@@ -79,6 +81,8 @@ interface LayerControlModalProps {
   dockingFiltersOpen?: boolean;
   onToggleDockingFilters?: () => void;
   dockingCardRef?: Ref<HTMLLIElement>;
+  fieldLayerControls?: ReactNode;
+  onImportFieldLayers?: (layers:FieldLayer[])=>Promise<void>;
   onSaveOperationalLayers: (params: {
     nextLayers: MapLayerConfig[];
     nextGeoJsonById: Record<string, SpatialFeatureCollection>;
@@ -191,7 +195,7 @@ export function LayerControlModal({
   dockingFiltersOpen = false,
   onToggleDockingFilters,
   dockingCardRef,
-  onSaveOperationalLayers,
+  onSaveOperationalLayers, fieldLayerControls, onImportFieldLayers,
   onFlyToPoint,
   releaseId,
   lastSavedAt,
@@ -420,7 +424,14 @@ export function LayerControlModal({
       setIsParsingFiles(true);setParseProgress('파일 확인 중');
       setParsedCandidates([]);setParseErrors([]);
       try {
-        const res = await importSpatialFiles(files,{signal:request.signal,onProgress:setParseProgress});if(request.signal.aborted)return;
+        const selected=onImportFieldLayers?await splitFieldLayerFiles(files):{layers:[],rest:files};
+        if(request.signal.aborted)return;
+        if(selected.layers.length&&onImportFieldLayers){
+          await onImportFieldLayers(selected.layers);
+          setImportResult('현장 레이어 '+selected.layers.length+'건을 불러왔습니다.');
+          if(!selected.rest.length){setActiveTab('list');return;}
+        }
+        const res = await importSpatialFiles(selected.rest,{signal:request.signal,onProgress:setParseProgress});if(request.signal.aborted)return;
         setParseErrors(res.errors);
         setParsedCandidates(
           res.candidates.map((cand, idx) => ({
@@ -440,7 +451,7 @@ export function LayerControlModal({
         if(processing.current===request){processing.current=null;setIsParsingFiles(false);setParseProgress('');}
       }
     },
-    [draftLayers.length],
+    [draftLayers.length,onImportFieldLayers],
   );
 
   const handleFileInputChange = useCallback(
@@ -897,6 +908,7 @@ export function LayerControlModal({
              ================================================================ */}
           {detailed && activeTab === 'list' && (
             <div className="space-y-2">
+              {!featureTarget&&fieldLayerControls}
               {draftLayers.map((layer, index) => {
                 const isSystem = layer.id === 'docking' || layer.isSystemLayer;
                 const fc = draftGeoJsonById[layer.id];

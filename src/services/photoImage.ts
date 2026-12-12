@@ -94,3 +94,14 @@ export async function compressBrowserPhoto(file: File, options: PhotoOptions): P
     throw Error('사진을 저장 가능한 형식과 용량으로 변환하지 못했습니다. 다른 사진을 선택해 주세요.');
   } finally { image.release(); }
 }
+
+export const SITE_PHOTO_MAX_BYTES = 512000;
+export async function compressSitePhoto(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+  const supported = /^image\/(?:jpeg|png|webp)$/i.test(file.type) || isHeifPhoto(file)
+    || (!file.type || file.type === 'application/octet-stream') && /\.(?:jpe?g|png|webp)$/i.test(file.name);
+  if (!supported || file.size > 25 * 1024 * 1024) throw Error('25MB 이하 JPEG·PNG·WebP·HEIC·HEIF 사진을 선택해 주세요.');
+  return compressBrowserPhoto(file, {
+    types: ['image/webp', 'image/jpeg'], sizes: [1600, 1280, 960, 640],
+    qualities: [.85, .7, .55, .4], maxBytes: SITE_PHOTO_MAX_BYTES, maxPixels: 80_000_000,
+  });
+}

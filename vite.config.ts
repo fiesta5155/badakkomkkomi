@@ -245,6 +245,8 @@ export default defineConfig({
       },
       devOptions: {
         enabled: true,
+        // Vite serves modules on demand; dev-dist has no production assets to scan.
+        suppressWarnings: true,
         type: 'module',
       },
     }),

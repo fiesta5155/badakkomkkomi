@@ -1,6 +1,8 @@
+import { SITE_PHOTO_MAX_BYTES } from '../services/photoImage.ts';
+
 export const ROCK_DOCKING_MIN_ZOOM = 12;
 export const ROCK_DOCKING_BOUNDARY_CM = 10;
-export const ROCK_DOCKING_PHOTO_MAX_BYTES = 512000;
+export const ROCK_DOCKING_PHOTO_MAX_BYTES = SITE_PHOTO_MAX_BYTES;
 // Storage rules and the approved cross-service IAM role are deployed; browser/CORS validation is manual.
 export const ROCK_DOCKING_STORAGE_ENABLED = true;
 // The existing KHOA snapshot does not declare either value. Do not infer them.

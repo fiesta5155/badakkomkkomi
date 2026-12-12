@@ -1,3 +1,4 @@
+import {fieldSymbolSvg,type FieldSymbol} from '../../services/fieldLayers.ts';
 import type { MarkerColor } from '../../types/docking';
 import { MARKER_COLOR_MAP } from '../../types/docking.ts';
 import type { MarinePort } from '../../types/port';
@@ -527,6 +528,22 @@ export function buildGpsPulseSpec(): MarkerTemplateSpec {
 /**
  * 7. QGIS 공간정보 레이어 Point/MultiPoint 피처 마커
  */
+export function claimFieldPointLabel(lat:number,lng:number,zoom:number,cells:Set<string>) {
+  if(zoom<13)return false;
+  const world=256*2**zoom;
+  const sine=Math.sin(Math.max(-85,Math.min(85,lat))*Math.PI/180);
+  const y=world*(.5-Math.log((1+sine)/(1-sine))/(4*Math.PI));
+  const key=Math.floor((lng+180)*world/360/95)+':'+Math.floor(y/32);
+  if(cells.has(key))return false;
+  cells.add(key);return true;
+}
+
+export function buildFieldPointSpec(color:string,label:string,symbol:FieldSymbol,showLabel:boolean):MarkerTemplateSpec {
+  const title=showLabel&&label?'<span style="position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:white;color:#003360;border:1px solid #cbd5e1;border-radius:4px;padding:0 3px;font-size:10px;white-space:nowrap;pointer-events:none">'+escapeHtml(label.length>14?label.slice(0,14)+'…':label)+'</span>':'';
+  return {html:'<div style="position:relative;width:24px;height:24px;cursor:pointer">'+fieldSymbolSvg(symbol,color)+title+'</div>',
+    width:24,height:24,anchorX:12,anchorY:12,xAnchorRatio:.5,yAnchorRatio:.5};
+}
+
 export function buildSpatialLayerPointSpec(
   color: string,
   label: string,

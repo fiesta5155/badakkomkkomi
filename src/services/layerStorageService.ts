@@ -1,3 +1,4 @@
+import {EMPTY_FIELD_LAYERS,type FieldLayer,type FieldLayerState} from './fieldLayers.ts';
 import {inspectSpatialCollection} from './spatialImportSafety.ts';
 import type { MapLayerConfig } from '../types/config';
 import type {
@@ -6,7 +7,8 @@ import type {
 } from '../types/spatialLayer';
 
 const DB_NAME = 'bada_kkomkkomi_spatial_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const STORE_FIELD_LAYERS = 'field_layers';
 const STORE_OPERATIONAL = 'operational_state';
 const STORE_SNAPSHOTS = 'release_snapshots';
 
@@ -82,6 +84,7 @@ function openSpatialDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_FIELD_LAYERS)) db.createObjectStore(STORE_FIELD_LAYERS);
       if (!db.objectStoreNames.contains(STORE_OPERATIONAL)) {
         db.createObjectStore(STORE_OPERATIONAL, { keyPath: 'key' });
       }
@@ -89,9 +92,39 @@ function openSpatialDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_SNAPSHOTS, { keyPath: 'releaseId' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
+    req.onblocked = () => reject(Error('다른 탭을 닫고 저장소를 다시 열어 주세요.'));
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open error'));
   });
+}
+
+export async function readFieldLayers(): Promise<FieldLayerState> {
+  const db = await openSpatialDb();
+  try {
+    return await new Promise((resolve,reject)=>{
+      const req=db.transaction(STORE_FIELD_LAYERS).objectStore(STORE_FIELD_LAYERS).get('current');
+      req.onsuccess=()=>resolve(req.result ?? EMPTY_FIELD_LAYERS);
+      req.onerror=()=>reject(req.error);
+    });
+  } finally { db.close(); }
+}
+
+export async function commitFieldLayers(revision: number, layers: FieldLayer[]): Promise<FieldLayerState> {
+  const db = await openSpatialDb();
+  const next = {revision:revision+1,layers};
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_FIELD_LAYERS,'readwrite');
+      const store=tx.objectStore(STORE_FIELD_LAYERS), request=store.get('current');
+      let conflict=false;
+      request.onsuccess=()=>{
+        if ((request.result?.revision ?? 0) !== revision) { conflict=true; tx.abort(); return; }
+        store.put(next,'current');
+      };
+      tx.oncomplete=()=>resolve(next);
+      tx.onabort=()=>reject(Error(conflict ? '다른 탭에서 현장기록이 변경됐습니다. 앱을 새로고침해 주세요.' : '현장기록을 저장하지 못했습니다. 저장 공간을 확인해 주세요.'));
+    });
+  } finally { db.close(); }
 }
 
 /**

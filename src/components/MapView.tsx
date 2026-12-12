@@ -123,6 +123,7 @@ export interface MapViewProps {
   showPorpoiseLayer: boolean;
   isPorpoiseAddMode: boolean;
   isReportPickMode: boolean;
+  fieldPicking?: boolean;
   porpoiseRecords: PorpoiseRecord[];
   onSelectPorpoise: (record: PorpoiseRecord) => void;
   onMapClickForPorpoise: (lat: number, lng: number) => void;
@@ -191,7 +192,7 @@ export function MapView({
   onRetryGeoJsonLayers,
   showPorpoiseLayer,
   isPorpoiseAddMode,
-  isReportPickMode,
+  isReportPickMode, fieldPicking,
   porpoiseRecords,
   onSelectPorpoise,
   onMapClickForPorpoise,
@@ -448,7 +449,7 @@ export function MapView({
           geoJsonLayersData={geoJsonLayersData}
           showPorpoiseLayer={showPorpoiseLayer}
           isPorpoiseAddMode={isPorpoiseAddMode}
-          isReportPickMode={isReportPickMode}
+          fieldPicking={fieldPicking} isReportPickMode={isReportPickMode}
           porpoiseRecords={porpoiseRecords}
           onSelectPorpoise={mapActions.onSelectPorpoise}
           onMapClickForPorpoise={mapActions.onMapClickForPorpoise}
@@ -520,7 +521,7 @@ export function MapView({
             geoJsonLayersData={geoJsonLayersData}
             showPorpoiseLayer={showPorpoiseLayer}
             isPorpoiseAddMode={isPorpoiseAddMode}
-            isReportPickMode={isReportPickMode}
+            fieldPicking={fieldPicking} isReportPickMode={isReportPickMode}
             porpoiseRecords={porpoiseRecords}
             onSelectPorpoise={mapActions.onSelectPorpoise}
             onMapClickForPorpoise={mapActions.onMapClickForPorpoise}

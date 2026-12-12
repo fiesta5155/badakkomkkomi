@@ -16,7 +16,7 @@ import { calculateMobNavigation } from '../../services/mobNavigation';
 import type { SearchAreaController } from '../../services/searchAreaState';
 import { SearchAreaOverlay, type SearchAreaMapAdapter } from './SearchAreaOverlay';
 import {bindSearchMapLayers,SEARCH_MAP_LAYERS,SEARCH_TRACK_STYLE} from './searchMapLayers';
-import { buildMobMarkerSpec } from './mapMarkerTemplates';
+import { buildMobMarkerSpec, buildFieldPointSpec, claimFieldPointLabel } from './mapMarkerTemplates';
 import { EMPTY_MOB_MAP, type MobMapState } from '../../services/mobSupport';
 import { ROCK_DOCKING_MIN_ZOOM } from '../../config/rockDocking';
 import { buildRockDockingMarkerSpec } from './mapMarkerTemplates';
@@ -105,6 +105,7 @@ export interface LegacyLeafletCanvasProps {
   showPorpoiseLayer: boolean;
   isPorpoiseAddMode: boolean;
   isReportPickMode: boolean;
+  fieldPicking?: boolean;
   porpoiseRecords: PorpoiseRecord[];
   onSelectPorpoise: (record: PorpoiseRecord) => void;
   onMapClickForPorpoise: (lat: number, lng: number) => void;
@@ -512,7 +513,7 @@ export function LegacyLeafletCanvas({
   geoJsonLayersData,
   showPorpoiseLayer,
   isPorpoiseAddMode,
-  isReportPickMode,
+  isReportPickMode, fieldPicking=false,
   porpoiseRecords,
   onSelectPorpoise,
   onMapClickForPorpoise,
@@ -543,7 +544,7 @@ export function LegacyLeafletCanvas({
   zoomStepTrigger,
   isMapFocused,
 }: LegacyLeafletCanvasProps) {
-  const mapPicking=mobState.selecting||searchEditing||!!performedEditor;
+  const mapPicking=mobState.selecting||searchEditing||!!performedEditor||fieldPicking;
   const historyClick=useRef({blocked:false,onSelectHistory});
   useLayoutEffect(()=>{historyClick.current={blocked:isMapFocused||mapPicking||isPorpoiseAddMode||isReportPickMode,onSelectHistory};},[isMapFocused,mapPicking,isPorpoiseAddMode,isReportPickMode,onSelectHistory]);
   const featureClick = useRef(onSelectMapFeature);
@@ -650,6 +651,7 @@ export function LegacyLeafletCanvas({
         if (!layer.visible || layer.id === 'docking' || layer.isSystemLayer || !fc) {
           return null;
         }
+        if(layer.fieldSymbol&&(mapPicking||isReportPickMode||isPorpoiseAddMode))return null;
         if(layer.id==='vts')return activeMainTab==='notebook'?<VtsLayerOverlay key={layer.id} layer={layer} order={index} data={fc}/>:null;
         const ordered=activeMainTab==='notebook'&&layers.some(l=>l.id==='vts'&&l.visible);
         const isNavMode = activeMainTab === 'navigation';
@@ -677,9 +679,10 @@ export function LegacyLeafletCanvas({
         const featureIndexes = activeMainTab === 'notebook' ? new Map<object, number>(fc.features.map((feature, featureIndex) => [feature, featureIndex])) : null;
         const versionKey = `${activeMainTab}:${layer.id}:${layer.color}:${strokeColor}:${strokeWidth}:${strokeDash}:${fillColor}:${fillOpacity}:${pointRadius}:${labelField}:${showLabels}:${fc?.features?.length ?? 0}:${layer.sourceMeta?.dataSha256 ?? ''}`;
 
+        const fieldLabelCells=new Set<string>();
         const rendered=(
           <GeoJSON
-            key={`${versionKey}:${spatialCollectionKey(fc)}:${layer.id === 'hazard' ? warningFocus?.id ?? '' : ''}${mapPicking ? ':coordinate-pick' : ''}`}
+            key={`${versionKey}:${layer.fieldSymbol?layer.fieldSymbol+':'+currentZoom:''}:${spatialCollectionKey(fc)}:${layer.id === 'hazard' ? warningFocus?.id ?? '' : ''}${mapPicking ? ':coordinate-pick' : ''}`}
             data={fc}
             style={(feature) => ({
               color: layer.id===SEARCH_HISTORY_LAYER_ID&&feature?.properties?.historyPlanOnly?'#2563eb':strokeColor,
@@ -693,15 +696,20 @@ export function LegacyLeafletCanvas({
                 : fillOpacity,
               dashArray: layer.id===SEARCH_HISTORY_LAYER_ID ? (feature?.properties?.historyPlanOnly?'6 4':undefined) : layer.id === 'hazard' && feature?.geometry.type !== 'Polygon' ? undefined : dashArray,
             })}
-            pointToLayer={(feature, latlng) =>
-              L.circleMarker(latlng, {
+            pointToLayer={(feature, latlng) => {
+              if(layer.fieldSymbol){
+                const name=String(feature.properties?.name??'');
+                const spec=buildFieldPointSpec(fillColor,name,layer.fieldSymbol,showLabels&&claimFieldPointLabel(latlng.lat,latlng.lng,currentZoom,fieldLabelCells));
+                return L.marker(latlng,{title:name,alt:name,icon:L.divIcon({className:'field-point-marker',html:spec.html,iconSize:[spec.width,spec.height],iconAnchor:[spec.anchorX,spec.anchorY]})});
+              }
+              return L.circleMarker(latlng, {
                 radius: pointRadius + (layer.id === 'hazard' && feature.properties?.warningId === warningFocus?.id ? 2 : 0),
                 color: '#ffffff',
                 weight: 2,
                 fillColor,
                 fillOpacity: 0.92,
-              })
-            }
+              });
+            }}
             onEachFeature={(feature, leafletLayer) => {
               if(layer.id===SEARCH_HISTORY_LAYER_ID)leafletLayer.on('click',(event:L.LeafletMouseEvent)=>{if(!historyClick.current.blocked){L.DomEvent.stopPropagation(event.originalEvent);historyClick.current.onSelectHistory?.(feature.properties?.historyId,event.latlng?{lat:event.latlng.lat,lng:event.latlng.lng}:undefined);}});
               const permit = layer.id === PERMIT_LAYER_ID;
@@ -719,7 +727,7 @@ export function LegacyLeafletCanvas({
                   featureClick.current({ layerId: layer.id, featureIndex });
                 });
               }
-              if (!showLabels) return;
+              if (layer.fieldSymbol || !showLabels) return;
               const props = feature?.properties ?? {};
               const lbl =
                 props[labelField] ?? props.name ?? props.명칭 ?? props.이름 ?? '';
@@ -894,6 +902,6 @@ function GpsMarker({ location }: { location: LegacyLeafletCanvasProps['userLocat
   const position: [number, number] = [location.lat, location.lng];
   return <>
     <Circle center={position} radius={location.accuracy ?? 120} pathOptions={gpsCircleStyle} />
-    <Marker position={position} icon={gpsPulseIcon} zIndexOffset={1000} />
+    <Marker position={position} icon={gpsPulseIcon} zIndexOffset={1000} interactive={false} keyboard={false} />
   </>;
 }

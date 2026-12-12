@@ -55,7 +55,7 @@ import {
   buildRouteLegBadgeSpec,
   buildRouteWaypointSpec,
   buildSpatialLayerLabelSpec,
-  buildSpatialLayerPointSpec,
+  buildSpatialLayerPointSpec, buildFieldPointSpec, claimFieldPointLabel,
   buildWeatherPinSpec,
   getDockingMarkerZIndex,
   type MarkerTemplateSpec,
@@ -97,6 +97,7 @@ export interface KakaoMapCanvasProps {
   showPorpoiseLayer: boolean;
   isPorpoiseAddMode: boolean;
   isReportPickMode: boolean;
+  fieldPicking?: boolean;
   porpoiseRecords: PorpoiseRecord[];
   onSelectPorpoise: (record: PorpoiseRecord) => void;
   onMapClickForPorpoise: (lat: number, lng: number) => void;
@@ -494,7 +495,7 @@ export function KakaoMapCanvas({
   geoJsonLayersData,
   showPorpoiseLayer,
   isPorpoiseAddMode,
-  isReportPickMode,
+  isReportPickMode, fieldPicking=false,
   porpoiseRecords,
   onSelectPorpoise,
   onMapClickForPorpoise,
@@ -526,7 +527,7 @@ export function KakaoMapCanvas({
   zoomStepTrigger,
   isMapFocused,
 }: KakaoMapCanvasProps) {
-  const mapPicking=mobState.selecting||searchEditing;
+  const mapPicking=mobState.selecting||searchEditing||fieldPicking;
   const [searchAdapter,setSearchAdapter]=useState<SearchAreaMapAdapter|null>(null);
   const focusedRef = useRef(isMapFocused);
   useLayoutEffect(() => { focusedRef.current = isMapFocused; }, [isMapFocused]);
@@ -973,9 +974,12 @@ export function KakaoMapCanvas({
         }
       }
 
+      const fieldLabelCells=new Set<string>();
       for (const ptItem of primitives.points) {
-        if (mapPicking) continue;
-        const ptSpec = buildSpatialLayerPointSpec(
+        if (mapPicking || (layer.fieldSymbol && (isReportPickMode || isPorpoiseAddMode))) continue;
+        const ptSpec = layer.fieldSymbol ? buildFieldPointSpec(fillColor,ptItem.label,layer.fieldSymbol,
+          showLabels&&claimFieldPointLabel(ptItem.position.getLat(),ptItem.position.getLng(),currentLeafletZoom,fieldLabelCells))
+          : buildSpatialLayerPointSpec(
           fillColor,
           ptItem.label,
           pointRadius + (ptItem.warningId && ptItem.warningId === warningFocus?.id ? 2 : 0),
@@ -1025,6 +1029,7 @@ export function KakaoMapCanvas({
     geoJsonLayersData,
     parsedSpatialPrimitivesById,
     showSpatialLabels,
+    currentLeafletZoom, isReportPickMode, isPorpoiseAddMode,
     mapPicking,
     handleCoordinateClick,
     onSelectPermit,
