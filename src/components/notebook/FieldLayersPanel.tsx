@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {FIELD_SYMBOLS,fieldCoordinates,fieldSymbolSvg,newFieldLayer,type FieldLayer,type FieldPoint,type FieldSymbol} from '../../services/fieldLayers';
-import {FieldLayerExport,FieldPhoto} from './FieldLayerTransfer';
+import {FieldPhoto} from './FieldLayerTransfer';
+import {LayerCard,layerCardAction} from './LayerCard';
 import {compressFieldPhoto,PHOTO_INPUT_ACCEPT} from '../../services/photoImage';
 import {confirmSearchAction} from './searchConfirmation';
 
@@ -34,40 +35,39 @@ function FieldLayerStyle({layer,onSave,onCancel}:{layer:FieldLayer;onSave:(layer
   </form>;
 }
 
-export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loadError}:{layers:FieldLayer[];commit:FieldCommit;onOpen:(target:FieldEditorTarget)=>void;onView:(point:FieldPoint)=>void;disabled?:boolean;error?:string}) {
+export type FieldLayerControls = {layers:FieldLayer[];commit:FieldCommit;onOpen:(target:FieldEditorTarget)=>void;onView:(point:FieldPoint)=>void;disabled?:boolean;error?:string};
+
+export function FieldLayerCreate({commit,onClose}:{commit:FieldCommit;onClose:()=>void}) {
+  const [layer]=useState(newFieldLayer);
+  return <div className="text-sm">
+    <FieldLayerStyle layer={layer} onCancel={onClose} onSave={async next=>{
+      await commit(old=>[...old,next]);onClose();
+    }}/>
+  </div>;
+}
+
+export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loadError,onExport}:FieldLayerControls&{onExport:(id:string)=>void}) {
   const [style,setStyle]=useState<FieldLayer|null>(null),[manage,setManage]=useState<string|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
-  const [exportLayer,setExportLayer]=useState<string|null>(null);
   const run=async(action:()=>Promise<unknown>)=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(message(e));}finally{setBusy(false);}};
   return <>
-    <div className="flex flex-wrap gap-1">
-      <button className={button} type="button" disabled={disabled||busy} onClick={()=>setStyle(newFieldLayer())}>+ 레이어 만들기</button>
-      <button className={button} type="button" disabled={disabled||!layers.length} onClick={()=>setExportLayer('')}>현장 레이어 반출</button>
-    </div>
-    {exportLayer!==null&&<FieldLayerExport key={exportLayer} layers={layers} initial={exportLayer||undefined} onClose={()=>setExportLayer(null)}/>}
-
-    {style&&!layers.some(l=>l.id===style.id)&&<div className="rounded-xl border border-slate-200 p-2 text-sm">
-      <FieldLayerStyle key={style.id} layer={style} onCancel={()=>setStyle(null)} onSave={async next=>{await commit(old=>[...old,next]);setStyle(null);}}/>
-    </div>}
     {(loadError||error)&&<p role="alert" className="text-sm text-rose-700">{loadError||error}</p>}
-    {layers.map(layer=><section key={layer.id} data-layer-id={'field:'+layer.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-2 text-sm">
-      <div className="flex items-center gap-2">
-        <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
-          <input type="checkbox" checked={layer.visible} disabled={busy} onChange={e=>{const visible=e.target.checked;void run(()=>commit(old=>old.map(row=>row.id===layer.id?{...row,visible}:row)));}} aria-label={layer.name+' 표시'}/>
-          <span aria-hidden="true" className="shrink-0" dangerouslySetInnerHTML={{__html:fieldSymbolSvg(layer.symbol,layer.color)}}/>
-          <strong className="min-w-0 break-all">{layer.name}</strong>
-        </label>
-        <span className="shrink-0 text-xs">현장기록 · {layer.points.length}건</span>
-      </div>
-      {layer.description&&<p className="break-words text-xs">{layer.description}</p>}
-      <div className="flex flex-wrap gap-1">
-        <button type="button" className={button} onClick={()=>onOpen({layerId:layer.id})}>지점 등록</button>
-        <button type="button" className={button} aria-expanded={manage===layer.id} onClick={()=>setManage(manage===layer.id?null:layer.id)}>등록 지점 관리</button>
-        <button type="button" className={button} aria-expanded={style?.id===layer.id} onClick={()=>setStyle(style?.id===layer.id?null:layer)}>스타일·라벨</button>
-        <button type="button" className={button} disabled={!layer.points.length} onClick={()=>onView(layer.points[0])}>지도에서 보기</button>
-        <button type="button" className={button} disabled={busy} onClick={()=>setExportLayer(layer.id)}>자료 반출</button>
-        <button type="button" className={button} disabled={busy} onClick={async()=>{if(await confirmSearchAction('레이어와 소속 지점·사진을 삭제할까요?','레이어 삭제'))void run(()=>commit(old=>old.filter(row=>row.id!==layer.id)));}}>레이어 삭제</button>
-      </div>
+    {layers.map(layer=><LayerCard key={layer.id} id={'field:'+layer.id} name={layer.name} summary={'Point · '+layer.points.length+'건'}
+      symbol={<span className="[&_svg]:size-6" dangerouslySetInnerHTML={{__html:fieldSymbolSvg(layer.symbol,layer.color)}}/>}
+      visible={layer.visible} disabled={disabled||busy} onToggle={visible=>void run(()=>commit(old=>old.map(row=>row.id===layer.id?{...row,visible}:row)))}
+      menu={<>
+        <button type="button" className="px-2" disabled={!layer.points.length} onClick={()=>onView(layer.points[0])}>지도에서 보기</button>
+        <button type="button" className="px-2" disabled={disabled||busy} onClick={()=>onExport(layer.id)}>자료 반출</button>
+        <button type="button" className="px-2 text-rose-700" disabled={disabled||busy} onClick={async()=>{
+          if(await confirmSearchAction('레이어와 소속 지점·사진을 삭제할까요?','레이어 삭제'))void run(()=>commit(old=>old.filter(row=>row.id!==layer.id)));
+        }}>레이어 삭제</button>
+      </>}
+      actions={<>
+        <button type="button" className={layerCardAction} disabled={disabled} onClick={()=>onOpen({layerId:layer.id})}>지점 등록</button>
+        <button type="button" className={layerCardAction} aria-expanded={manage===layer.id} onClick={()=>setManage(manage===layer.id?null:layer.id)}>지점 관리</button>
+        <button type="button" className={layerCardAction} disabled={disabled} aria-expanded={style?.id===layer.id} onClick={()=>setStyle(style?.id===layer.id?null:layer)}>스타일·라벨</button>
+      </>}>
+      <div className="space-y-2 text-sm [&:not(:empty)]:mt-2">
       {style?.id===layer.id&&<FieldLayerStyle key={style.id} layer={style} onCancel={()=>setStyle(null)} onSave={async next=>{
         await commit(old=>old.map(row=>row.id===layer.id?{...next,points:row.points,visible:row.visible}:row));setStyle(null);
       }}/>}
@@ -79,7 +79,8 @@ export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loa
           <button className={button} type="button" onClick={()=>onView(point)}>지도에서 보기</button>
         </li>)}
       </ul>}
-    </section>)}
+      </div>
+    </LayerCard>)}
   </>;
 }
 

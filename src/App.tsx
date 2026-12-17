@@ -21,7 +21,7 @@ import {performedMapItems,type PerformedAreaView} from './services/performedSear
 import {PerformedEditorPanel,PerformedSearchNotices,PerformedAreaManager} from './components/notebook/PerformedSearchPanel';
 import {cancelSearchConfirmation,confirmSearchAction} from './components/notebook/searchConfirmation';
 import {NotebookToolbar,WorkspaceNavigation} from './components/notebook/NotebookHeader';
-import { FieldLayersPanel,FieldPointEditor,type FieldEditorTarget } from './components/notebook/FieldLayersPanel';
+import { FieldPointEditor,type FieldEditorTarget } from './components/notebook/FieldLayersPanel';
 import { EMPTY_FIELD_LAYERS,fieldCollection,fieldMapLayer,saveFieldPoint,type FieldLayer } from './services/fieldLayers';
 import { FieldLayerImportReview } from './components/notebook/FieldLayerTransfer';
 import { recordFieldEdit } from './services/fieldLayerMerge';
@@ -1922,8 +1922,8 @@ export function App() {
             onTogglePermits={() => setPermitVisible(v => !v)}
             key={isMapFeatureEditing ? 'map-feature-editor' : 'layer-modal-open'}
             isOpen={isLayerModalOpen&&!fieldPicking}
-            fieldLayerControls={<FieldLayersPanel layers={fieldState.layers} commit={changeFieldLayers} onOpen={openFieldEditor}
-              onView={point=>{setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);}} disabled={!fieldReady} error={fieldError}/>}
+            fieldLayerControls={{layers:fieldState.layers,commit:changeFieldLayers,onOpen:openFieldEditor,
+              onView:point=>{setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);},disabled:!fieldReady,error:fieldError}}
             fieldImportControls={(groups,onFinish,onCancel)=><FieldLayerImportReview layers={fieldState.layers} groups={groups} commit={changeFieldLayers} onFinish={onFinish} onCancel={onCancel}/>}
             onClose={closeLayerModal}
             featureTarget={isMapFeatureEditing ? selectedMapFeature ?? undefined : undefined}

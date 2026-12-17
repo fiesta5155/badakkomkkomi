@@ -2,20 +2,72 @@ import {useEffect,useRef,useState} from 'react';
 import {exportFieldPart,planFieldExport,type FieldExportPlan,type FieldImportGroup} from '../../services/fieldLayerArchive';
 import {fieldMergeTargets,planFieldMerge,resolveFieldMerge,type FieldMergeChoice,type FieldMergePlan} from '../../services/fieldLayerMerge';
 import type {FieldLayer,FieldPoint} from '../../services/fieldLayers';
+import type {MapLayerConfig} from '../../types/config';
 import type {FieldCommit} from './FieldLayersPanel';
 
 const button='min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold text-[#003360] disabled:opacity-50';
 const primary='min-h-11 rounded-lg bg-[#00846c] px-3 text-sm font-bold text-white disabled:opacity-50';
 const message=(e:unknown)=>e instanceof Error?e.message:'현장 자료를 처리하지 못했습니다.';
 
-export function FieldLayerExport({layers,initial,onClose}:{layers:FieldLayer[];initial?:string;onClose:()=>void}) {
-  const [selected,setSelected]=useState(()=>new Set(initial?[initial]:[])),[plan,setPlan]=useState<FieldExportPlan|null>(null);
+export type LayerExportTarget = {kind:'general'|'field';id:string};
+const selectionKey = ({kind,id}:LayerExportTarget)=>kind+':'+id;
+
+export function LayerExportPanel({general,field,initial,generalBusy,onExportGeneral}:{
+  general:MapLayerConfig[];field:FieldLayer[];initial?:LayerExportTarget;
+  generalBusy:boolean;onExportGeneral:(layers:MapLayerConfig[])=>void;
+}) {
+  const [selected,setSelected]=useState(()=>new Set(initial?[selectionKey(initial)]:[]));
+  const [review,setReview]=useState<{general:MapLayerConfig[];fieldCount:number;plan:FieldExportPlan|null}|null>(null);
+  const [error,setError]=useState('');
+  const generalSelection=general.filter(({id})=>selected.has(selectionKey({kind:'general',id})));
+  const fieldSelection=field.filter(({id})=>selected.has(selectionKey({kind:'field',id})));
+  const confirm=()=>{
+    setError('');
+    try {
+      setReview({general:generalSelection,fieldCount:fieldSelection.length,plan:fieldSelection.length?planFieldExport(fieldSelection):null});
+    } catch(e) {setError(message(e));}
+  };
+  return <section aria-label="반출 대상" className="space-y-3 text-sm">
+    {review ? <>
+      {review.general.length>0&&<section className="space-y-2 rounded-lg border border-slate-200 p-2">
+        <h3 className="font-bold">일반 레이어 {review.general.length}개</h3>
+        <button type="button" className={primary} disabled={generalBusy} onClick={()=>onExportGeneral(review.general)}>일반 레이어 ZIP 저장</button>
+      </section>}
+      {review.plan
+        ? <FieldLayerExport plan={review.plan} layerCount={review.fieldCount} generalBusy={generalBusy} onChangeSelection={()=>setReview(null)}/>
+        : <button type="button" className={button} disabled={generalBusy} onClick={()=>setReview(null)}>선택 변경</button>}
+    </> : <>
+      {([
+        {kind:'general',heading:'일반 레이어',layers:general.map(({id,name,featureCount})=>({id,name,count:featureCount}))},
+        {kind:'field',heading:'현장 레이어',layers:field.map(layer=>({id:layer.id,name:layer.name,count:layer.points.length}))},
+      ] as const).map(({kind,heading,layers})=><fieldset key={kind} className="min-w-0 rounded-lg border border-slate-200 px-2">
+        <legend className="px-1 font-bold">{heading}</legend>
+        {layers.length===0&&<p className="py-2 text-xs text-slate-500">반출할 레이어 없음</p>}
+        {layers.map(({id,name,count})=>{
+          const key=selectionKey({kind,id});
+          return <label key={key} className="flex min-h-11 min-w-0 items-center gap-2 border-b border-slate-100 last:border-none">
+            <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#00846c]" checked={selected.has(key)} onChange={event=>{
+              const checked=event.target.checked;
+              setSelected(previous=>{const next=new Set(previous);if(checked)next.add(key);else next.delete(key);return next;});
+            }}/>
+            <span className="min-w-0 flex-1 break-words">{name}</span>
+            {count!==undefined&&<span className="shrink-0 text-xs text-slate-500">{count}건</span>}
+          </label>;
+        })}
+      </fieldset>)}
+      <button type="button" className={primary} disabled={generalSelection.length+fieldSelection.length===0} onClick={confirm}>반출 내용 확인</button>
+      {error&&<p role="alert" className="text-rose-700">{error}</p>}
+    </>}
+  </section>;
+}
+
+function FieldLayerExport({plan,layerCount,generalBusy,onChangeSelection}:{plan:FieldExportPlan;layerCount:number;generalBusy:boolean;onChangeSelection:()=>void}) {
   const [part,setPart]=useState(0),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const live=useRef(false), root=useRef<HTMLElement>(null);
-  useEffect(()=>{live.current=true;root.current?.scrollIntoView({block:'nearest'});return()=>{live.current=false;};},[]);
-  const prepare=async(index:number,source:FieldExportPlan)=>{
+  const live=useRef(false);
+  useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+  const prepare=async(index:number)=>{
     setPart(index);setFile(null);setError('');setBusy(true);
-    try{const result=await exportFieldPart(source,index);if(live.current)setFile(result);}
+    try{const result=await exportFieldPart(plan,index);if(live.current)setFile(result);}
     catch(e){if(live.current)setError(message(e));}
     finally{if(live.current)setBusy(false);}
   };
@@ -28,27 +80,19 @@ export function FieldLayerExport({layers,initial,onClose}:{layers:FieldLayer[];i
   };
   const shareData=file?{files:[file],title:'바다꼼꼬미 현장기록'}:undefined;
   const shareable=!!shareData&&typeof navigator.share==='function'&&navigator.canShare?.(shareData);
-  return <section ref={root} aria-label="현장 레이어 자료 반출" className="space-y-2 rounded-xl border border-slate-200 bg-white p-2 text-sm">
-    <div className="flex items-center justify-between"><h3 className="font-bold">현장 레이어 자료 반출</h3><button type="button" className={button} onClick={onClose}>닫기</button></div>
-    {!plan?<><ul className="space-y-1">{layers.map(layer=><li key={layer.id}><label className="flex min-h-11 items-center gap-2">
-      <input type="checkbox" checked={selected.has(layer.id)} onChange={event=>{const checked=event.target.checked;setSelected(old=>{const next=new Set(old);if(checked)next.add(layer.id);else next.delete(layer.id);return next;});}}/>
-      <span className="min-w-0 break-words">{layer.name} · {layer.points.length}건</span></label></li>)}</ul>
-      <button type="button" className={button} disabled={!selected.size} onClick={()=>{
-        try{setError('');setPlan(planFieldExport(layers.filter(layer=>selected.has(layer.id))));}
-        catch(e){setError(message(e));}
-      }}>반출 내용 확인</button></>:<>
-      <p role="status">레이어 {selected.size}개 · 지점 {plan.points}건 · 사진 {plan.photos}장 · 예상 {(plan.estimatedBytes/1048576).toFixed(2)} MiB · ZIP {plan.parts.length}개</p>
+  return <section className="space-y-2 rounded-lg border border-slate-200 p-2">
+      <h3 className="font-bold">현장 레이어 {layerCount}개</h3>
+      <p role="status">지점 {plan.points}건 · 사진 {plan.photos}장 · 예상 {(plan.estimatedBytes/1048576).toFixed(2)} MiB · ZIP {plan.parts.length}개</p>
       <label className="flex min-h-11 flex-wrap items-center gap-2">반출 파일<select className="min-h-11 rounded-lg border border-slate-300 px-2" disabled={busy} value={part}
         onChange={e=>{setPart(Number(e.target.value));setFile(null);}}>{plan.parts.map((_,i)=><option key={i} value={i}>{i+1}/{plan.parts.length}</option>)}</select></label>
       <div className="flex flex-wrap gap-1">
-        {!file&&<button className={primary} type="button" disabled={busy} onClick={()=>void prepare(part,plan)}>{busy?'ZIP 준비 중':'ZIP 준비'}</button>}
+        {!file&&<button className={primary} type="button" disabled={busy} onClick={()=>void prepare(part)}>{busy?'ZIP 준비 중':'ZIP 준비'}</button>}
         {file&&shareable&&<button className={primary} type="button" onClick={async()=>{
           try{await navigator.share(shareData);}catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setError('파일을 공유하지 못했습니다. 파일 저장을 사용해 주세요.');}
         }}>파일 공유</button>}
         {file&&<button className={button} type="button" onClick={save}>파일 저장</button>}
-        <button className={button} type="button" disabled={busy} onClick={()=>{setPlan(null);setFile(null);setPart(0);setError('');}}>선택 변경</button>
+        <button className={button} type="button" disabled={busy||generalBusy} onClick={onChangeSelection}>선택 변경</button>
       </div>
-    </>}
     {error&&<p role="alert" className="text-rose-700">{error}</p>}
   </section>;
 }

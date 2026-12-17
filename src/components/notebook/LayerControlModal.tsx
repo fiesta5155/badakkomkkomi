@@ -2,7 +2,9 @@ import {splitFieldLayerFiles,type FieldImportGroup} from '../../services/fieldLa
 import {loadVtsData} from '../../services/vtsData';
 import {importSpatialFiles,runSpatialJob,downloadLayerArchive,spatialDisplayCache} from '../../services/spatialWorkerClient';
 import { editedSpatialProperty, isEditableMapFeature, isEditableSpatialLayer, isFeatureIdentityProperty, spatialPropertyText, type SpatialFeatureTarget } from '../../services/spatialFeatureEditing';
-import {SearchRecordMore} from './SearchRecordCard';
+import {LayerCard,layerCardAction} from './LayerCard';
+import {FieldLayerCreate,FieldLayersPanel,type FieldLayerControls} from './FieldLayersPanel';
+import {LayerExportPanel,type LayerExportTarget} from './FieldLayerTransfer';
 import {confirmSearchAction} from './searchConfirmation';
 import type { ReactNode, Ref } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -80,7 +82,7 @@ interface LayerControlModalProps {
   dockingFiltersOpen?: boolean;
   onToggleDockingFilters?: () => void;
   dockingCardRef?: Ref<HTMLLIElement>;
-  fieldLayerControls?: ReactNode;
+  fieldLayerControls?: FieldLayerControls;
   fieldImportControls?: (groups:FieldImportGroup[],onFinish:(count:number)=>void,onCancel:()=>void)=>ReactNode;
   onSaveOperationalLayers: (params: {
     nextLayers: MapLayerConfig[];
@@ -104,7 +106,9 @@ interface LayerControlModalProps {
   porpoiseRecords: readonly PorpoiseRecord[];
 }
 
-type ModalWorkspaceTab = 'list' | 'import' | 'features' | 'history';
+type ModalWorkspaceTab = 'list' | 'import' | 'export' | 'create' | 'features' | 'history';
+
+const toolbarButton = 'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-1 text-xs font-bold disabled:opacity-40 sm:flex-row sm:gap-1';
 
 const LAYER_COLOR_PRESETS = [
   '#10b981', // 에메랄드 (공원구역)
@@ -206,6 +210,7 @@ export function LayerControlModal({
   porpoiseRecords,
 }: LayerControlModalProps) {
   const [activeTab, setActiveTab] = useState<ModalWorkspaceTab>(featureTarget ? 'features' : 'list');
+  const [exportTarget,setExportTarget]=useState<LayerExportTarget>();
   const [detailed, setDetailed] = useState(!!featureTarget);
   const initialTargetCollection = useRef(featureTarget ? geoJsonLayersData[featureTarget.layerId] : undefined);
   const [importResult,setImportResult]=useState('');
@@ -215,7 +220,14 @@ export function LayerControlModal({
   const cancelProcessing=()=>{processing.current?.abort();processing.current=null;setIsParsingFiles(false);setIsExporting(false);setParseProgress(' 취소했습니다.');};
   useEffect(()=>{if(!isOpen)processing.current?.abort();return()=>processing.current?.abort();},[isOpen]);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const scrollArea = useRef<HTMLDivElement>(null);
   useEffect(() => { titleRef.current?.focus(); }, [detailed]);
+  useEffect(() => {
+    if(activeTab==='export'||activeTab==='create'){
+      scrollArea.current?.scrollTo(0,0);
+      titleRef.current?.focus();
+    }
+  },[activeTab]);
 
   // 편집 중인 작업 레이어 및 GeoJSON 맵 상태 ([저장] 클릭 시 즉시 운영 반영)
   const [draftLayers, setDraftLayers] = useState<MapLayerConfig[]>(() =>
@@ -391,7 +403,10 @@ export function LayerControlModal({
   );
 
   const exportLayers=async(selected:MapLayerConfig[])=>{if(isExporting||isParsingFiles)return;const controller=new AbortController();processing.current=controller;setIsExporting(true);setParseErrors([]);try{const vts=selected.some(l=>l.id==='vts')&&!draftGeoJsonById.vts?await ensureVtsDraft():draftGeoJsonById.vts;if(selected.some(l=>l.id==='vts')&&!vts)throw Error('VTS 자료를 불러오지 못했습니다.');const bytes=await runSpatialJob<Uint8Array>({kind:'export',layers:selected,data:Object.fromEntries(selected.map(layer=>[layer.id,layer.id==='vts'?vts!:draftGeoJsonById[layer.id]]))},{signal:controller.signal});if(!controller.signal.aborted)downloadLayerArchive(bytes);}catch(error){if(!controller.signal.aborted)setParseErrors([error instanceof Error?error.message:'반출 실패']);}finally{if(processing.current===controller){setIsExporting(false);processing.current=null;}}};
-  const handleExportLayerGeoJson=(layer:MapLayerConfig)=>void exportLayers([layer]);
+  const canExportLayer=(layer:MapLayerConfig)=>layer.id==='vts'||!!draftGeoJsonById[layer.id];
+  const openExport=(target?:LayerExportTarget)=>{
+    setParseErrors([]);setExportTarget(target);setActiveTab('export');
+  };
   const markLocalDataEdited=useCallback((id:string)=>setDraftLayers(old=>old.map(layer=>layer.id===id?{...layer,localDataOverride:true}:layer)),[]);
   const handleFlyToLayerBounds = useCallback(
     (layer: MapLayerConfig) => {
@@ -878,15 +893,22 @@ export function LayerControlModal({
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-3 py-1">
           {detailed&&!featureTarget&&<button type="button" aria-label="뒤로" onClick={()=>{cancelProcessing();if(activeTab==='list')setDetailed(false);else setActiveTab('list');}} className="flex h-11 w-11 items-center justify-center"><ArrowLeft size={19}/></button>}
-          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{featureTarget ? '피처 속성 수정' : detailed ? '레이어 관리' : '레이어'}</h2>
-          {detailed&&!featureTarget&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(activeTab==='history'?'list':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
+          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{featureTarget ? '피처 속성 수정' : !detailed ? '레이어' : activeTab==='export' ? '자료 반출' : activeTab==='create' ? '레이어 만들기' : '레이어 관리'}</h2>
+          {detailed&&!featureTarget&&activeTab!=='create'&&activeTab!=='export'&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(activeTab==='history'?'list':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
           <button type="button" aria-label="레이어 창 닫기" onClick={()=>void requestClose()} className="flex h-11 w-11 items-center justify-center"><X size={19}/></button>
         </div>
-        {detailed&&!featureTarget&&activeTab!=='history'&&<div className="flex shrink-0 gap-2 px-3 py-2"><button type="button" onClick={()=>setActiveTab('import')} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold"><FileUp size={16}/>파일 불러오기</button><button type="button" disabled={isParsingFiles||isExporting||!draftLayers.some(layer=>draftGeoJsonById[layer.id])} onClick={()=>void exportLayers(draftLayers.filter(layer=>!!draftGeoJsonById[layer.id]?.features.length))} className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-xs font-bold disabled:opacity-40"><Download size={16}/>자료 반출</button></div>}
+        {detailed&&!featureTarget&&activeTab==='list'&&<div className="grid shrink-0 grid-cols-3 gap-2 px-3 py-2">
+          <button type="button" onClick={()=>setActiveTab('import')} className={toolbarButton}><FileUp size={16} aria-hidden="true"/>파일 불러오기</button>
+          <button type="button" disabled={isParsingFiles||isExporting||(!draftLayers.some(canExportLayer)&&!fieldLayerControls?.layers.length)} onClick={()=>openExport()} className={toolbarButton}><Download size={16} aria-hidden="true"/>자료 반출</button>
+          <button type="button" disabled={!fieldLayerControls||fieldLayerControls.disabled} onClick={()=>setActiveTab('create')} className={toolbarButton}><Plus size={16} aria-hidden="true"/>레이어 만들기</button>
+        </div>}
         {importResult&&<p role="status" className="px-3 py-1 text-xs">{importResult}</p>}
         {(isParsingFiles||isExporting)&&<div className="flex items-center gap-2 px-3 text-xs" role="status"><span className="flex-1">{isExporting?'반출 중':parseProgress}</span><button type="button" onClick={cancelProcessing} className="min-h-11 px-2">취소</button></div>}
         {parseErrors.length>0&&<div className="max-h-24 overflow-y-auto px-3 text-xs text-rose-700" role="alert">{parseErrors.map((text,index)=><p key={index}>{text}</p>)}</div>}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5">
+        <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5">
+          {detailed&&activeTab==='export'&&<LayerExportPanel general={draftLayers.filter(canExportLayer)} field={fieldLayerControls?.layers??[]}
+            initial={exportTarget} generalBusy={isExporting} onExportGeneral={selected=>void exportLayers(selected)}/>}
+          {detailed&&activeTab==='create'&&fieldLayerControls&&<FieldLayerCreate commit={fieldLayerControls.commit} onClose={()=>setActiveTab('list')}/>}
           {!detailed && <MapInformationCards
             layers={draftLayers} onToggleLayer={handleToggleMapInformation}
             showHazardInformation={showHazardInformation} onToggleHazardInformation={onToggleHazardInformation}
@@ -905,7 +927,7 @@ export function LayerControlModal({
              ================================================================ */}
           {detailed && activeTab === 'list' && (
             <div className="space-y-2">
-              {!featureTarget&&fieldLayerControls}
+              {!featureTarget&&fieldLayerControls&&<FieldLayersPanel {...fieldLayerControls} onExport={id=>openExport({kind:'field',id})}/>}
               {draftLayers.map((layer, index) => {
                 const isSystem = layer.id === 'docking' || layer.isSystemLayer;
                 const fc = draftGeoJsonById[layer.id];
@@ -923,9 +945,20 @@ export function LayerControlModal({
 
 
                 return (
-                  <div key={layer.id} data-layer-id={layer.id} className="rounded-xl border border-slate-200 bg-white p-2">
-                    <div className="flex min-w-0 items-center gap-2"><input type="checkbox" aria-label={layer.name+' 표시 전환'} checked={layer.visible} onChange={()=>handleToggleDraftLayer(layer.id)} className="h-4 w-4 shrink-0 accent-[#00846c]"/><span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:layer.color}}/><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{layer.name}</strong><span className="text-[11px] text-slate-500">{geomTypesLabel} · {featureCount}건</span></div><SearchRecordMore label="레이어 작업" variant="layer"><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>이름 변경</button><button type="button" className="min-h-11 px-2" disabled={isSystem} onClick={()=>{setSelectedFeatureLayerId(layer.id);setActiveTab('features');if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>속성·피처 편집</button><button type="button" className="min-h-11 px-2" disabled={index===0} onClick={()=>handleMoveLayerOrder(index,-1)}>위로</button><button type="button" className="min-h-11 px-2" disabled={index===draftLayers.length-1} onClick={()=>handleMoveLayerOrder(index,1)}>아래로</button><button type="button" className="min-h-11 px-2" disabled={(!fc&&layer.id!=='vts')||isExporting} onClick={()=>handleExportLayerGeoJson(layer)}>자료 반출</button><button type="button" className="min-h-11 px-2 text-rose-700" disabled={isSystem||['national_park','protected_area','vts'].includes(layer.id)} onClick={()=>void handleDeleteLayer(layer)}>삭제</button></SearchRecordMore></div>
-                    <div className="mt-1 flex gap-2"><button type="button" disabled={!fc} onClick={()=>layer.id==='protected_area'?onFitProtectedAreas():handleFlyToLayerBounds(layer)} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">지도에서 보기</button><button type="button" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(isStyleOpen?null:layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}} className="min-h-11 flex-1 rounded-lg border border-slate-300 text-xs font-bold">스타일·라벨</button></div>
+                  <LayerCard key={layer.id} id={layer.id} name={layer.name} summary={geomTypesLabel+' · '+featureCount+'건'} visible={layer.visible}
+                    symbol={<span className="size-3 rounded-full" style={{backgroundColor:layer.color}}/>} onToggle={()=>handleToggleDraftLayer(layer.id)}
+                    menu={<>
+                      <button type="button" className="px-2" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>이름 변경</button>
+                      <button type="button" className="px-2" disabled={isSystem} onClick={()=>{setSelectedFeatureLayerId(layer.id);setActiveTab('features');if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>속성·피처 편집</button>
+                      <button type="button" className="px-2" disabled={index===0} onClick={()=>handleMoveLayerOrder(index,-1)}>위로</button>
+                      <button type="button" className="px-2" disabled={index===draftLayers.length-1} onClick={()=>handleMoveLayerOrder(index,1)}>아래로</button>
+                      <button type="button" className="px-2" disabled={!canExportLayer(layer)||isExporting} onClick={()=>openExport({kind:'general',id:layer.id})}>자료 반출</button>
+                      <button type="button" className="px-2 text-rose-700" disabled={isSystem||['national_park','protected_area','vts'].includes(layer.id)} onClick={()=>void handleDeleteLayer(layer)}>삭제</button>
+                    </>}
+                    actions={<>
+                      <button type="button" disabled={!fc} onClick={()=>layer.id==='protected_area'?onFitProtectedAreas():handleFlyToLayerBounds(layer)} className={layerCardAction}>지도에서 보기</button>
+                      <button type="button" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(isStyleOpen?null:layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}} className={layerCardAction}>스타일·라벨</button>
+                    </>}>
                     {/* 인라인 스타일·라벨 편집 패널 */}
                     {!isSystem && isStyleOpen && (
                       <div className="mt-3 space-y-2.5 rounded-xl border border-sky-200 bg-[#f0f9ff] p-3 text-xs">
@@ -1092,7 +1125,7 @@ export function LayerControlModal({
                         </div>
                       </div>
                     )}
-                  </div>
+                  </LayerCard>
                 );
               })}
 
@@ -1464,7 +1497,7 @@ export function LayerControlModal({
           <button type="button" onClick={onClose} className="min-h-11 rounded-xl bg-[#00846c] px-5 text-sm font-black text-white shadow-md">닫기</button>
         </div>}
         {/* 4. 하단 고정 [저장 = 즉시 운영 반영] 액션 바 */}
-        {detailed && <>
+        {detailed && activeTab!=='export' && activeTab!=='create' && <>
         <div className="border-t border-sky-200 bg-sky-50/90 px-4 py-3 sm:px-5">
           {saveBanner && (
             <div
