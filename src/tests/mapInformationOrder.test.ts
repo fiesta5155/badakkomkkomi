@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_MAP_INFORMATION_ORDER, loadMapInformationOrder, MAP_INFORMATION_ORDER_KEY, moveMapInformationItem, normalizeMapInformationOrder } from '../components/notebook/mapInformationOrder.ts';
+import {loadMapLayerList,MAP_LAYER_LIST_KEY,moveListedMapLayer,orderedMapLayers,pruneMapLayerList,revealMapLayer,saveMapLayerSelection} from '../components/notebook/mapInformationOrder.ts';
 
 test('basic map information defaults to the eight cards including local search history, excluding the national park data layer', () => {
   assert.deepEqual(normalizeMapInformationOrder(null), ['docking', 'protected_area', 'hazard', 'port_names', 'permits', 'porpoise', 'search_history', 'vts']);
@@ -42,4 +43,21 @@ test('adding port names preserves every previously saved card relation', () => {
   const updated = normalizeMapInformationOrder(old);
   assert.equal(updated.indexOf('port_names'), updated.indexOf('hazard') + 1);
   assert.deepEqual(updated.filter(id => id !== 'port_names' && id !== 'search_history' && id !== 'vts'), old);
+});
+
+test('unified list migrates the old order and includes newly added layers', () => {
+  const state=loadMapLayerList({getItem:key=>key===MAP_INFORMATION_ORDER_KEY?'["porpoise","docking"]':null});
+  assert.deepEqual(orderedMapLayers(state.order,['docking','porpoise','field:1','imported']),['porpoise','docking','field:1','imported']);
+  assert.deepEqual(moveListedMapLayer(['porpoise','docking','field:1','imported'],['docking'],'field:1',-1),['field:1','docking','porpoise','imported']);
+});
+
+test('restore and re-add preserve the map off state until explicitly revealed', () => {
+  const original={order:['field:1','docking'],hidden:[],off:[]};
+  const excluded=saveMapLayerSelection(original,['field:1','hazard'],false);
+  assert.deepEqual(excluded.off,excluded.hidden);
+  const restored=saveMapLayerSelection(excluded,[],true);
+  assert.deepEqual(restored,{order:[],hidden:[],off:['field:1','hazard']});
+  assert.deepEqual(revealMapLayer(excluded,'field:1'),{...original,hidden:['hazard'],off:['hazard']});
+  assert.deepEqual(pruneMapLayerList(restored,['hazard']),{...restored,off:['hazard']});
+  assert.deepEqual(loadMapLayerList({getItem:key=>key===MAP_LAYER_LIST_KEY?JSON.stringify(restored):null}),restored);
 });

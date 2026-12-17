@@ -35,7 +35,7 @@ function FieldLayerStyle({layer,onSave,onCancel}:{layer:FieldLayer;onSave:(layer
   </form>;
 }
 
-export type FieldLayerControls = {layers:FieldLayer[];commit:FieldCommit;onOpen:(target:FieldEditorTarget)=>void;onView:(point:FieldPoint)=>void;disabled?:boolean;error?:string};
+export type FieldLayerControls = {layers:FieldLayer[];commit:FieldCommit;onOpen:(target:FieldEditorTarget)=>void;onView:(point:FieldPoint)=>void;onToggleVisibility?:(id:string,visible:boolean)=>Promise<void>;disabled?:boolean;error?:string};
 
 export function FieldLayerCreate({commit,onClose}:{commit:FieldCommit;onClose:()=>void}) {
   const [layer]=useState(newFieldLayer);
@@ -46,7 +46,7 @@ export function FieldLayerCreate({commit,onClose}:{commit:FieldCommit;onClose:()
   </div>;
 }
 
-export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loadError,onExport}:FieldLayerControls&{onExport:(id:string)=>void}) {
+export function FieldLayersPanel({layers,commit,onOpen,onView,onToggleVisibility,suppressed,disabled,error:loadError,onExport}:FieldLayerControls&{suppressed:ReadonlySet<string>;onExport:(id:string)=>void}) {
   const [style,setStyle]=useState<FieldLayer|null>(null),[manage,setManage]=useState<string|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const run=async(action:()=>Promise<unknown>)=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(message(e));}finally{setBusy(false);}};
@@ -54,7 +54,8 @@ export function FieldLayersPanel({layers,commit,onOpen,onView,disabled,error:loa
     {(loadError||error)&&<p role="alert" className="text-sm text-rose-700">{loadError||error}</p>}
     {layers.map(layer=><LayerCard key={layer.id} id={'field:'+layer.id} name={layer.name} summary={'Point · '+layer.points.length+'건'}
       symbol={<span className="[&_svg]:size-6" dangerouslySetInnerHTML={{__html:fieldSymbolSvg(layer.symbol,layer.color)}}/>}
-      visible={layer.visible} disabled={disabled||busy} onToggle={visible=>void run(()=>commit(old=>old.map(row=>row.id===layer.id?{...row,visible}:row)))}
+      visible={layer.visible&&!suppressed.has('field:'+layer.id)} disabled={disabled||busy} onToggle={visible=>void run(()=>onToggleVisibility
+        ?onToggleVisibility(layer.id,visible):commit(old=>old.map(row=>row.id===layer.id?{...row,visible}:row)))}
       menu={<>
         <button type="button" className="px-2" disabled={!layer.points.length} onClick={()=>onView(layer.points[0])}>지도에서 보기</button>
         <button type="button" className="px-2" disabled={disabled||busy} onClick={()=>onExport(layer.id)}>자료 반출</button>

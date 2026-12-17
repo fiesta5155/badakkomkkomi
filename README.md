@@ -132,7 +132,7 @@ bada-kkomkkomi/
 │   │   │   ├── LayerControlModal.tsx        # 지도 정보 관리 기본 목록 / 전문 파일·레이어·이력 상세 관리
 │   │   │   ├── mapInformationData.ts      # 운영 위험정보 파싱·지명 좌표·라벨 겹침 제어
 │   │   │   ├── mapInformationVisibility.ts # 별도 UI 표시 설정 (기존 저장소 보존)
-│   │   │   ├── MapInformationCards.tsx      # 6개 지도 정보 표시 카드·접안 필터·관찰기록 내보내기
+│   │   │   ├── MapInformationCards.tsx      # 통합 지도 레이어 표시 카드·접안 필터·관찰기록 내보내기
 │   │   │   ├── NavigationalWarningPanel.tsx # 정적 항행경보 목록·원문 상세·수집 상태
 │   │   │   ├── mapInformationOrder.ts       # 지도 렌더링과 분리된 기기별 기본 카드 순서
 │   │   │   ├── FieldReportModal.tsx         # 현장정보 이메일 제보 & 지도 위치 선택 모달
@@ -160,6 +160,7 @@ bada-kkomkkomi/
 │   │   ├── useAnnouncements.ts        # UID별 공지 관리자 확인·게시 공지 실시간 수신
 │   │   ├── useAppRoute.ts             # URL Query 딥링크, Depth-Aware 히스토리 라우터(navigateHome), 프리셋 관리
 │   │   ├── useAppConfig.ts            # app_config.json + IndexedDB 레이어 통합 로더 및 즉시 운영 반영
+│   │   ├── useMapLayerList.ts         # 기기별 빠른 레이어 목록 설정 및 순서 저장
 │   │   ├── useMarineWeather.ts        # ECMWF API 병렬 조회, KST 타임스탬프 매칭 및 3단계 등급 연산
 │   │   └── usePorpoiseStorage.ts      # 상괭이 관찰 기록 localStorage 영속화
 │   ├── utils/

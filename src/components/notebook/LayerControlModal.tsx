@@ -48,7 +48,10 @@ import {
 } from '../../services/githubLayerSyncService';
 import { resolveLayerProvenance } from '../../config/dataSources';
 import type { PorpoiseRecord } from '../../types/porpoise';
-import { MapInformationCards } from './MapInformationCards';
+import { buildMapInformationItems, MapInformationCards, type MapInformationProps } from './MapInformationCards';
+import { MapLayerListSettings } from './MapLayerListSettings';
+import { DEFAULT_MAP_INFORMATION_ORDER, moveListedMapLayer, orderedMapLayers, saveMapLayerSelection, type MapLayerList } from './mapInformationOrder';
+import { fieldMapLayer } from '../../services/fieldLayers';
 import type { WarningData } from '../../services/navigationalWarningService';
 
 interface LayerControlModalProps {
@@ -60,7 +63,8 @@ interface LayerControlModalProps {
   featureTarget?: SpatialFeatureTarget;
   layers: MapLayerConfig[];
   geoJsonLayersData: Record<string, SpatialFeatureCollection>;
-  onToggleLayer: (layerId: string) => void;
+  onToggleLayer: (layerId: string, visible?:boolean) => void;
+  mapLayerList?: {preferences:MapLayerList;update:(change:(previous:MapLayerList)=>MapLayerList)=>boolean;storageError:boolean};
   showHazardInformation: boolean;
   onToggleHazardInformation: () => void;
   onOpenNavigationalWarnings?: () => void;
@@ -106,7 +110,7 @@ interface LayerControlModalProps {
   porpoiseRecords: readonly PorpoiseRecord[];
 }
 
-type ModalWorkspaceTab = 'list' | 'import' | 'export' | 'create' | 'features' | 'history';
+type ModalWorkspaceTab = 'list' | 'import' | 'export' | 'create' | 'features' | 'history' | 'list-settings';
 
 const toolbarButton = 'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-1 text-xs font-bold disabled:opacity-40 sm:flex-row sm:gap-1';
 
@@ -183,6 +187,7 @@ export function LayerControlModal({
   layers,
   geoJsonLayersData,
   onToggleLayer,
+  mapLayerList,
   showHazardInformation,
   onToggleHazardInformation,
   onOpenNavigationalWarnings,
@@ -223,7 +228,7 @@ export function LayerControlModal({
   const scrollArea = useRef<HTMLDivElement>(null);
   useEffect(() => { titleRef.current?.focus(); }, [detailed]);
   useEffect(() => {
-    if(activeTab==='export'||activeTab==='create'){
+    if(activeTab==='export'||activeTab==='create'||activeTab==='list-settings'){
       scrollArea.current?.scrollTo(0,0);
       titleRef.current?.focus();
     }
@@ -322,20 +327,27 @@ export function LayerControlModal({
   }, []);
 
   // 1. 레이어 가시성·스타일·순서·삭제 핸들러
-  const handleToggleDraftLayer = useCallback(
-    (layerId: string) => {
-      setDraftLayers((prev) =>
-        prev.map((l) => (l.id === layerId ? { ...l, visible: !l.visible } : l)),
-      );
-      if (layerId === 'docking' || layerId === 'protected_area' || layerId==='vts') onToggleLayer(layerId);
-      recordChangeNote(`레이어 표시 전환 (${layerId})`);
-    },
-    [recordChangeNote, onToggleLayer],
-  );
-
-  const handleToggleMapInformation = (layerId: string) => {
-    setDraftLayers(prev => prev.map(layer => layer.id === layerId ? { ...layer, visible: !layer.visible } : layer));
-    onToggleLayer(layerId);
+  const suppressed=new Set(mapLayerList?.preferences.off);
+  const handleToggleDraftLayer=(layerId:string,visible:boolean)=>{
+    setDraftLayers(previous=>previous.map(layer=>layer.id===layerId?{...layer,visible}:layer));
+    if(layers.some(layer=>layer.id===layerId))onToggleLayer(layerId,visible);
+    else recordChangeNote(`레이어 표시 전환 (${layerId})`);
+  };
+  const [fieldVisibilityError,setFieldVisibilityError]=useState('');
+  const fieldVisibilityPending=useRef(false);
+  const toggleMapInformation=async(id:string)=>{
+    if(!id.startsWith('field:')){
+      const layer=layers.find(row=>row.id===id);
+      if(layer)handleToggleDraftLayer(id,!layer.visible||suppressed.has(id));
+      return;
+    }
+    const field=fieldLayerControls?.layers.find(row=>'field:'+row.id===id);
+    if(!field||!fieldLayerControls?.onToggleVisibility||fieldVisibilityPending.current)return;
+    fieldVisibilityPending.current=true;
+    setFieldVisibilityError('');
+    try {await fieldLayerControls.onToggleVisibility(field.id,!field.visible||suppressed.has(id));}
+    catch {setFieldVisibilityError('현장 레이어 표시 상태를 저장하지 못했습니다.');}
+    finally {fieldVisibilityPending.current=false;}
   };
 
   const handleUpdateLayerMeta = useCallback(
@@ -873,6 +885,24 @@ export function LayerControlModal({
   const totalPendingChanges =
     pendingNotes.length + parsedCandidates.filter((c) => c.selected).length;
 
+  const mapInformation:MapInformationProps={
+    layers:[...layers.map(layer=>({...layer,visible:layer.visible&&!suppressed.has(layer.id),
+      featureCount:geoJsonLayersData[layer.id]?.features.length??layer.featureCount})),
+    ...(fieldLayerControls?.layers??[]).map(layer=>({...fieldMapLayer(layer),visible:layer.visible&&!suppressed.has('field:'+layer.id),featureCount:layer.points.length}))],
+    onToggleLayer:id=>void toggleMapInformation(id),showHazardInformation,onToggleHazardInformation,onOpenNavigationalWarnings,
+    onOpenRockDocking,rockDockingCount,onManageSearchRecords,historyVisible,onToggleHistory,historyControls,historyNotices,historyCount,
+    portNamesVisible,portNamesCount,onTogglePortNames,permitVisible,permitCount,onTogglePermits,showPorpoiseLayer,onTogglePorpoiseLayer,
+    porpoiseRecords,dockingCount,warningData,protectedCount:draftGeoJsonById.protected_area?.features.length??layers.find(layer=>layer.id==='protected_area')?.featureCount??0,
+    dockingFilters:notebookDisplayControls,dockingFiltersOpen,onToggleDockingFilters,dockingCardRef,
+  };
+  const items=buildMapInformationItems(mapInformation);
+  const catalog=[...new Set([...DEFAULT_MAP_INFORMATION_ORDER,...Object.keys(items)])];
+  const ordered=orderedMapLayers(mapLayerList?.preferences.order??[],catalog);
+  const listed=ordered.filter(id=>!mapLayerList?.preferences.hidden.includes(id));
+  const moveListedLayer=(id:string,direction:-1|1)=>mapLayerList?.update(previous=>({
+    ...previous,order:moveListedMapLayer(ordered,previous.hidden,id,direction),
+  }))??false;
+
   return (
     <dialog
       ref={dialogRef}
@@ -892,9 +922,9 @@ export function LayerControlModal({
         className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-[#003360] shadow-sm [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11"
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-3 py-1">
-          {detailed&&!featureTarget&&<button type="button" aria-label="뒤로" onClick={()=>{cancelProcessing();if(activeTab==='list')setDetailed(false);else setActiveTab('list');}} className="flex h-11 w-11 items-center justify-center"><ArrowLeft size={19}/></button>}
-          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{featureTarget ? '피처 속성 수정' : !detailed ? '레이어' : activeTab==='export' ? '자료 반출' : activeTab==='create' ? '레이어 만들기' : '레이어 관리'}</h2>
-          {detailed&&!featureTarget&&activeTab!=='create'&&activeTab!=='export'&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(activeTab==='history'?'list':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
+          {detailed&&!featureTarget&&<button type="button" aria-label="뒤로" onClick={()=>{cancelProcessing();if(activeTab==='list')setDetailed(false);else setActiveTab(activeTab==='history'&&mapLayerList?'list-settings':'list');}} className="flex h-11 w-11 items-center justify-center"><ArrowLeft size={19}/></button>}
+          <h2 ref={titleRef} tabIndex={-1} id="layer-modal-title" className="min-w-0 flex-1 text-base font-bold">{featureTarget ? '피처 속성 수정' : !detailed ? '레이어' : activeTab==='export' ? '자료 반출' : activeTab==='create' ? '레이어 만들기' : activeTab==='list-settings' ? '레이어 목록 설정' : '레이어 관리'}</h2>
+          {detailed&&!featureTarget&&activeTab==='list'&&<button type="button" aria-label="레이어 설정" onClick={()=>setActiveTab(mapLayerList?'list-settings':'history')} className="flex h-11 w-11 items-center justify-center"><Settings size={19}/></button>}
           <button type="button" aria-label="레이어 창 닫기" onClick={()=>void requestClose()} className="flex h-11 w-11 items-center justify-center"><X size={19}/></button>
         </div>
         {detailed&&!featureTarget&&activeTab==='list'&&<div className="grid shrink-0 grid-cols-3 gap-2 px-3 py-2">
@@ -905,29 +935,22 @@ export function LayerControlModal({
         {importResult&&<p role="status" className="px-3 py-1 text-xs">{importResult}</p>}
         {(isParsingFiles||isExporting)&&<div className="flex items-center gap-2 px-3 text-xs" role="status"><span className="flex-1">{isExporting?'반출 중':parseProgress}</span><button type="button" onClick={cancelProcessing} className="min-h-11 px-2">취소</button></div>}
         {parseErrors.length>0&&<div className="max-h-24 overflow-y-auto px-3 text-xs text-rose-700" role="alert">{parseErrors.map((text,index)=><p key={index}>{text}</p>)}</div>}
+        {(mapLayerList?.storageError||fieldVisibilityError)&&<p role="alert" className="px-3 py-1 text-xs text-rose-700">{fieldVisibilityError||'레이어 목록 설정을 기기에 저장하지 못했습니다.'}</p>}
         <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5">
           {detailed&&activeTab==='export'&&<LayerExportPanel general={draftLayers.filter(canExportLayer)} field={fieldLayerControls?.layers??[]}
             initial={exportTarget} generalBusy={isExporting} onExportGeneral={selected=>void exportLayers(selected)}/>}
           {detailed&&activeTab==='create'&&fieldLayerControls&&<FieldLayerCreate commit={fieldLayerControls.commit} onClose={()=>setActiveTab('list')}/>}
-          {!detailed && <MapInformationCards
-            layers={draftLayers} onToggleLayer={handleToggleMapInformation}
-            showHazardInformation={showHazardInformation} onToggleHazardInformation={onToggleHazardInformation}
-            onOpenNavigationalWarnings={onOpenNavigationalWarnings}
-            onOpenRockDocking={onOpenRockDocking} rockDockingCount={rockDockingCount} onManageSearchRecords={onManageSearchRecords} historyVisible={historyVisible} onToggleHistory={onToggleHistory} historyControls={historyControls} historyNotices={historyNotices} historyCount={historyCount}
-            portNamesVisible={portNamesVisible} portNamesCount={portNamesCount} onTogglePortNames={onTogglePortNames}
-            permitVisible={permitVisible} permitCount={permitCount} onTogglePermits={onTogglePermits}
-            showPorpoiseLayer={showPorpoiseLayer} onTogglePorpoiseLayer={onTogglePorpoiseLayer}
-            porpoiseRecords={porpoiseRecords} dockingCount={dockingCount} warningData={warningData}
-            protectedCount={draftGeoJsonById.protected_area?.features.length ?? draftLayers.find(layer => layer.id === 'protected_area')?.featureCount ?? 0}
-            dockingFilters={notebookDisplayControls}
-            dockingFiltersOpen={dockingFiltersOpen} onToggleDockingFilters={onToggleDockingFilters} dockingCardRef={dockingCardRef}
-          />}
+          {!detailed&&<MapInformationCards {...mapInformation} items={items} order={listed} onMove={moveListedLayer}/>}
+          {detailed&&activeTab==='list-settings'&&mapLayerList&&<MapLayerListSettings items={items} order={ordered} defaultOrder={catalog} hidden={mapLayerList.preferences.hidden}
+            onCancel={()=>setActiveTab('list')} onHistory={()=>setActiveTab('history')} onSave={(hidden,resetOrder)=>{
+              if(mapLayerList.update(previous=>saveMapLayerSelection(previous,hidden,resetOrder)))setActiveTab('list');
+            }}/>}
           {/* ================================================================
               TAB 1: 레이어 목록 · 표시/숨김 · 스타일/라벨 편집
              ================================================================ */}
           {detailed && activeTab === 'list' && (
             <div className="space-y-2">
-              {!featureTarget&&fieldLayerControls&&<FieldLayersPanel {...fieldLayerControls} onExport={id=>openExport({kind:'field',id})}/>}
+              {!featureTarget&&fieldLayerControls&&<FieldLayersPanel {...fieldLayerControls} suppressed={suppressed} onExport={id=>openExport({kind:'field',id})}/>}
               {draftLayers.map((layer, index) => {
                 const isSystem = layer.id === 'docking' || layer.isSystemLayer;
                 const fc = draftGeoJsonById[layer.id];
@@ -945,8 +968,8 @@ export function LayerControlModal({
 
 
                 return (
-                  <LayerCard key={layer.id} id={layer.id} name={layer.name} summary={geomTypesLabel+' · '+featureCount+'건'} visible={layer.visible}
-                    symbol={<span className="size-3 rounded-full" style={{backgroundColor:layer.color}}/>} onToggle={()=>handleToggleDraftLayer(layer.id)}
+                  <LayerCard key={layer.id} id={layer.id} name={layer.name} summary={geomTypesLabel+' · '+featureCount+'건'} visible={layer.visible&&!suppressed.has(layer.id)}
+                    symbol={<span className="size-3 rounded-full" style={{backgroundColor:layer.color}}/>} onToggle={visible=>handleToggleDraftLayer(layer.id,visible)}
                     menu={<>
                       <button type="button" className="px-2" disabled={isSystem} onClick={()=>{setExpandedStyleLayerId(layer.id);if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>이름 변경</button>
                       <button type="button" className="px-2" disabled={isSystem} onClick={()=>{setSelectedFeatureLayerId(layer.id);setActiveTab('features');if(layer.id==='vts'&&!fc)void ensureVtsDraft();}}>속성·피처 편집</button>
@@ -1497,7 +1520,7 @@ export function LayerControlModal({
           <button type="button" onClick={onClose} className="min-h-11 rounded-xl bg-[#00846c] px-5 text-sm font-black text-white shadow-md">닫기</button>
         </div>}
         {/* 4. 하단 고정 [저장 = 즉시 운영 반영] 액션 바 */}
-        {detailed && activeTab!=='export' && activeTab!=='create' && <>
+        {detailed && activeTab!=='export' && activeTab!=='create' && activeTab!=='list-settings' && <>
         <div className="border-t border-sky-200 bg-sky-50/90 px-4 py-3 sm:px-5">
           {saveBanner && (
             <div

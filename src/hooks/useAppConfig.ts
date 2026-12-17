@@ -280,9 +280,9 @@ export function useAppConfig() {
 
   // 빠른 레이어 표시/숨김 토글 (StrictMode 이중 실행 방지를 위해 상태 업데이터 외부에서 영속 저장 수행)
   const toggleLayer = useCallback(
-    (layerId: string) => {
+    (layerId: string, visible?: boolean) => {
       const next = layers.map((l) =>
-        l.id === layerId ? { ...l, visible: !l.visible } : l,
+        l.id === layerId ? { ...l, visible: visible ?? !l.visible } : l,
       );
       setLayers(next);
       if(layerId===VTS_LAYER_ID&&next.find(l=>l.id===layerId)?.visible&&!geoJsonLayersData[layerId]){void loadVtsData('full').then(data=>{setGeoJsonLayersData(old=>({...old,[VTS_LAYER_ID]:data}));setLayerLoadErrorIds(old=>old.filter(id=>id!==VTS_LAYER_ID));}).catch(()=>setLayerLoadErrorIds(old=>[...new Set([...old,VTS_LAYER_ID])]));}

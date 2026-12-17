@@ -5,9 +5,9 @@ import type { PorpoiseRecord } from '../../types/porpoise';
 import { PorpoiseExportButton } from './PorpoiseExportButton';
 import type { WarningData } from '../../services/navigationalWarningService';
 import { warningLayerStatus } from './warningPresentation';
-import { DEFAULT_MAP_INFORMATION_ORDER, loadMapInformationOrder, MAP_INFORMATION_ORDER_KEY, moveMapInformationItem, type MapInformationId } from './mapInformationOrder';
+import { fieldSymbolSvg } from '../../services/fieldLayers';
 
-interface Props {
+export interface MapInformationProps {
   layers: readonly MapLayerConfig[];
   onToggleLayer: (id: string) => void;
   showHazardInformation: boolean;
@@ -41,12 +41,10 @@ interface Props {
 
 const iconButton = 'flex h-11 w-11 touch-manipulation items-center justify-center rounded-lg text-[#003360] hover:bg-sky-50 enabled:active:bg-sky-100 disabled:opacity-30';
 
-export function MapInformationCards(props: Props) {
-  const [order, setOrder] = useState<MapInformationId[]>(() => {
-    try { return loadMapInformationOrder(window.localStorage); } catch { return [...DEFAULT_MAP_INFORMATION_ORDER]; }
-  });
-  const [message, setMessage] = useState('');
-  const items: Record<MapInformationId, { name: string; count: string; checked: boolean; toggle: () => void; disabled?: boolean }> = {
+export type MapInformationItem = {name:string;count:string;checked:boolean;toggle:()=>void;disabled?:boolean;symbol?:ReactNode};
+
+export function buildMapInformationItems(props:MapInformationProps):Record<string,MapInformationItem> {
+  const items:Record<string,MapInformationItem> = {
     docking: {
       name: props.onOpenRockDocking ? '갯바위 접안정보' : '갯바위 접안 포인트', count: `${props.rockDockingCount ?? props.dockingCount}곳`,
       checked: props.layers.find(layer => layer.id === 'docking')?.visible ?? false,
@@ -64,13 +62,22 @@ export function MapInformationCards(props: Props) {
     permits: { name: '행위허가', count: `${props.permitCount}곳`, checked: props.permitVisible, toggle: () => props.onTogglePermits?.(), disabled: !props.onTogglePermits },
     porpoise: { name: '상괭이 관찰 기록', count: `${props.porpoiseRecords.length}건`, checked: props.showPorpoiseLayer, toggle: props.onTogglePorpoiseLayer },
   };
-  const move = (id: MapInformationId, direction: -1 | 1) => {
-    const next = moveMapInformationItem(order, id, direction);
-    setOrder(next);
-    try {
-      window.localStorage.setItem(MAP_INFORMATION_ORDER_KEY, JSON.stringify(next));
-      setMessage(`${items[id].name} 항목을 ${next.indexOf(id) + 1}번째로 옮겼습니다.`);
-    } catch { setMessage('목록 순서를 기기에 저장하지 못했습니다. 이번 화면에서만 적용됩니다.'); }
+  for(const layer of props.layers){
+    if(Object.hasOwn(items,layer.id))continue;
+    items[layer.id]={name:layer.name,count:`${layer.featureCount??0}건`,checked:layer.visible,toggle:()=>props.onToggleLayer(layer.id),
+      symbol:layer.fieldSymbol
+        ?<span className="shrink-0 [&_svg]:size-5" dangerouslySetInnerHTML={{__html:fieldSymbolSvg(layer.fieldSymbol,layer.color)}}/>
+        :<span className="size-3 shrink-0 rounded-full" style={{backgroundColor:layer.color}}/>};
+  }
+  return items;
+}
+
+export function MapInformationCards({items,order,onMove,...props}:MapInformationProps&{
+  items:Record<string,MapInformationItem>;order:string[];onMove:(id:string,direction:-1|1)=>boolean;
+}) {
+  const [message,setMessage]=useState('');
+  const move=(id:string,direction:-1|1)=>{
+    if(onMove(id,direction))setMessage(`${items[id].name} 항목을 ${order.indexOf(id)+direction+1}번째로 옮겼습니다.`);
   };
   return <div>
     <ol aria-label="지도 정보 목록" className="map-information-cards space-y-1.5">
@@ -90,8 +97,9 @@ export function MapInformationCards(props: Props) {
                 <input type="checkbox" checked={item.checked} onChange={item.toggle} disabled={item.disabled} aria-label={`${item.name} 표시`}
                   className="h-5 w-5 rounded border-slate-400 bg-white accent-[#00846c]" />
               </span>
+              {item.symbol&&<span aria-hidden="true" className="flex shrink-0 items-center">{item.symbol}</span>}
               <span className="min-w-0 flex-1">
-                <span className="block break-keep text-[13px] leading-4 font-black text-[#003360]">{item.name}</span>
+                <span className="block break-words text-[13px] leading-4 font-black text-[#003360]">{item.name}</span>
                 <span aria-live={id === 'hazard' ? 'polite' : undefined}
                   className="block break-keep text-[11px] leading-4 font-semibold text-[#484843]">{item.count}</span>
               </span>

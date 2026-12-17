@@ -135,6 +135,8 @@ import type { RouteMapTapMode, RouteWaypoint } from './types/route';
 import type { RoadviewTargetLocation } from './types/kakao';
 
 import { useAppConfig } from './hooks/useAppConfig';
+import { useMapLayerList } from './hooks/useMapLayerList';
+import { DEFAULT_MAP_INFORMATION_ORDER, pruneMapLayerList, revealMapLayer } from './components/notebook/mapInformationOrder';
 import { useAppRoute, type NavPanelType } from './hooks/useAppRoute';
 import { usePorpoiseStorage } from './hooks/usePorpoiseStorage';
 import { usePorpoiseLocationPicker } from './hooks/usePorpoiseLocationPicker';
@@ -169,7 +171,8 @@ const namePoints = portNamePointsFromGeoJson(JSON.parse(operationalPortNamesGeoJ
 export function App() {
   const {
     config,
-    layers,
+    layers: storedLayers,
+    isLoading: loadingLayers,
     geoJsonLayersData,
     layerLoadErrorIds,
     releaseId,
@@ -177,10 +180,21 @@ export function App() {
     remoteSyncStatus,
     remoteCommitUrl,
     snapshots,
-    toggleLayer,
+    toggleLayer: toggleStoredLayer,
     saveOperationalLayers,
     retryFailedGeoJsonLayers,
   } = useAppConfig();
+  const mapLayerList=useMapLayerList();
+  const {preferences:layerListPreferences,update:updateLayerList}=mapLayerList;
+  const suppressedLayers=useMemo(()=>new Set(layerListPreferences.off),[layerListPreferences.off]);
+  const layers=useMemo(()=>storedLayers.map(layer=>suppressedLayers.has(layer.id)&&layer.visible?{...layer,visible:false}:layer),[storedLayers,suppressedLayers]);
+  const toggleLayer=useCallback((id:string,visible?:boolean)=>{
+    const layer=storedLayers.find(row=>row.id===id);
+    if(!layer)return;
+    const next=visible??!(layer.visible&&!suppressedLayers.has(id));
+    if(next)updateLayerList(previous=>revealMapLayer(previous,id));
+    if(layer.visible!==next)toggleStoredLayer(id,next);
+  },[storedLayers,suppressedLayers,toggleStoredLayer,updateLayerList]);
   const {
     records: porpoiseRecords,
     addRecord: addPorpoise,
@@ -259,7 +273,12 @@ export function App() {
     () => initialWorkspaceDraft.lastReporterName ?? '',
   );
   const [dockingSearchQuery, setDockingSearchQuery] = useState<string>('');
-  const [mapVisibility, setMapVisibility] = useState(() => { try { return loadMapInformationVisibility(window.localStorage); } catch { return { ...DEFAULT_MAP_INFORMATION_VISIBILITY }; } });
+  const [storedMapVisibility, setMapVisibility] = useState(() => { try { return loadMapInformationVisibility(window.localStorage); } catch { return { ...DEFAULT_MAP_INFORMATION_VISIBILITY }; } });
+  const mapVisibility=useMemo(()=>{
+    const visible={...storedMapVisibility};
+    for(const key of Object.keys(visible) as (keyof MapInformationVisibility)[])if(suppressedLayers.has(key))visible[key]=false;
+    return visible;
+  },[storedMapVisibility,suppressedLayers]);
   const [savedSearchFocus,setSavedSearchFocus]=useState<SavedSearchMapFocus|null>(null);
   const [sharedPreview,setSharedPreview]=useState<{row:SharedSearchHistory;uid:string}|null>(null);
   const performed=usePerformedSearch(mapVisibility.search_history&&route.screen==='notebook');
@@ -280,14 +299,16 @@ export function App() {
   useEffect(()=>{if(!performed.localLoaded||!legacyLocal.loaded||legacyLocal.error||legacyLocal.unreadable||!legacyShared.loaded||legacyShared.loading||legacyShared.error||legacyShared.invalidCount||legacyShared.stale||!performed.shared.loaded||performed.shared.loading||performed.shared.error||performed.shared.invalidCount||performed.shared.stale||performed.unreadable||performed.localError)return;const keys=new Set([...legacyLocal.entries.flatMap(entry=>[planDisplayKey(entry.id),...entry.sessions.map(session=>sessionDisplayKey(session.id))]),...legacyShared.records.map(row=>sharedDisplayKey(row)),...performed.views.map(performedDisplayKey)]);historyDisplay.prune(keys);},[legacyLocal,legacyShared,performed.views,performed.shared,performed.localLoaded,performed.unreadable,performed.localError,performed.uid,historyDisplay]);
   const historyData=useMemo(()=>searchHistoryFeatures(historyItems),[historyItems]);
   const visibleHistory=mapVisibility.search_history&&route.screen==='notebook'?historyItems:[];
-  const visibilityRef = useRef(mapVisibility);
+  const visibilityRef = useRef(storedMapVisibility);
   const setMapInformationVisible = useCallback((key: keyof MapInformationVisibility, visible: boolean | ((previous: boolean) => boolean)) => {
-    const next = { ...visibilityRef.current, [key]: typeof visible === 'function' ? visible(visibilityRef.current[key]) : visible };
+    const value=typeof visible==='function'?visible(visibilityRef.current[key]&&!suppressedLayers.has(key)):visible;
+    if(value)updateLayerList(previous=>revealMapLayer(previous,key));
+    const next = { ...visibilityRef.current, [key]: value };
     visibilityRef.current = next;
     setMapVisibility(next);
     try { window.localStorage.setItem(MAP_INFORMATION_VISIBILITY_KEY, JSON.stringify(next)); }
     catch { /* Keep the current session usable when storage is unavailable. */ }
-  }, []);
+  }, [suppressedLayers,updateLayerList]);
   const showHazardInformation = mapVisibility.hazard;
   const setShowHazardInformation = useCallback((visible: boolean | ((previous: boolean) => boolean)) => setMapInformationVisible('hazard', visible), [setMapInformationVisible]);
   const [independentHazards, setIndependentHazards] = useState<ReferenceMapPoint[]>([]);
@@ -309,11 +330,22 @@ export function App() {
     if(!fieldReady)throw Error('현장기록 저장소를 열 수 없습니다.');
     setFieldState(await commitFieldLayers(fieldState.revision,update(fieldState.layers)));
   },[fieldReady,fieldState]);
+  const setFieldLayerVisible=async(id:string,visible:boolean)=>{
+    const layer=fieldState.layers.find(row=>row.id===id);
+    if(!layer)return;
+    if(layer.visible!==visible)await changeFieldLayers(old=>old.map(row=>row.id===id?{...row,visible}:row));
+    if(visible)updateLayerList(previous=>revealMapLayer(previous,'field:'+id));
+  };
+  useEffect(()=>{
+    if(loadingLayers||!fieldReady)return;
+    const ids=[...DEFAULT_MAP_INFORMATION_ORDER,...storedLayers.map(layer=>layer.id),...fieldState.layers.map(layer=>'field:'+layer.id)];
+    updateLayerList(previous=>pruneMapLayerList(previous,ids));
+  },[loadingLayers,fieldReady,storedLayers,fieldState.layers,updateLayerList]);
   const openFieldEditor=useCallback((target:FieldEditorTarget)=>{setFieldPicked(null);setFieldEditor(target);},[]);
   const fieldOverlay=useMemo(()=>({
-    layers:fieldState.layers.map(fieldMapLayer),
+    layers:fieldState.layers.map(layer=>fieldMapLayer(suppressedLayers.has('field:'+layer.id)?{...layer,visible:false}:layer)),
     data:Object.fromEntries(fieldState.layers.map(layer=>['field:'+layer.id,fieldCollection(layer)])),
-  }),[fieldState.layers]);
+  }),[fieldState.layers,suppressedLayers]);
   const [selectedMapFeature, setSelectedMapFeature] = useState<(SpatialFeatureTarget & { geometry: SpatialFeature['geometry'] }) | null>(null);
   const [isMapFeatureEditing, setIsMapFeatureEditing] = useState(false);
   const mapFeatureLayer = selectedMapFeature && layers.find(layer => layer.id === selectedMapFeature.layerId);
@@ -1922,12 +1954,13 @@ export function App() {
             onTogglePermits={() => setPermitVisible(v => !v)}
             key={isMapFeatureEditing ? 'map-feature-editor' : 'layer-modal-open'}
             isOpen={isLayerModalOpen&&!fieldPicking}
-            fieldLayerControls={{layers:fieldState.layers,commit:changeFieldLayers,onOpen:openFieldEditor,
+            fieldLayerControls={{layers:fieldState.layers,commit:changeFieldLayers,onOpen:openFieldEditor,onToggleVisibility:setFieldLayerVisible,
               onView:point=>{setIsLayerModalOpen(false);handleFlyToPoint(point.lat,point.lng,15);},disabled:!fieldReady,error:fieldError}}
             fieldImportControls={(groups,onFinish,onCancel)=><FieldLayerImportReview layers={fieldState.layers} groups={groups} commit={changeFieldLayers} onFinish={onFinish} onCancel={onCancel}/>}
             onClose={closeLayerModal}
             featureTarget={isMapFeatureEditing ? selectedMapFeature ?? undefined : undefined}
-            layers={layers}
+            layers={storedLayers}
+            mapLayerList={mapLayerList}
             geoJsonLayersData={geoJsonLayersData}
             showHazardInformation={showHazardInformation}
             onToggleHazardInformation={() => setShowHazardInformation((visible) => !visible)}

@@ -37,7 +37,7 @@
 - [`src/components/DockingDetailSheet.tsx`](../../src/components/DockingDetailSheet.tsx): `DockingDetailSheet(props)`
 - [`src/components/PhotoGallery.tsx`](../../src/components/PhotoGallery.tsx): `PhotoGallery(props)`
 - [`src/components/notebook/LayerControlModal.tsx`](../../src/components/notebook/LayerControlModal.tsx): `LayerControlModal(props)` — 기본 ‘지도 정보 관리’와 ‘상세 관리’를 분리. 파일 등록·레이어/스타일/속성 편집·저장·이력·원격 동기화는 상세 관리에 보존
-- [`src/components/notebook/MapInformationCards.tsx`](../../src/components/notebook/MapInformationCards.tsx): 접안 포인트·특별보호구역·항행경보·항·포구 명칭·행위허가·상괭이 관찰 기록의 압축형 표시 카드. 기존 hazard 저장 키 유지, 목록 아이콘으로 항행경보 열람
+- [`src/components/notebook/MapInformationCards.tsx`](../../src/components/notebook/MapInformationCards.tsx): 기본·일반·현장 레이어를 빠른 목록에서 표시하고 정렬한다. 기본 레이어 고유 기능을 카드에 제공한다.
 - [`src/components/notebook/NavigationalWarningPanel.tsx`](../../src/components/notebook/NavigationalWarningPanel.tsx): 정적 경보 목록/상세를 전환하는 모바일 하단 dialog. 원문·구역 접기/펼치기·미수집/실패/오래됨 안내. 지도 이동/표시 없음
 - [`src/components/notebook/mapInformationOrder.ts`](../../src/components/notebook/mapInformationOrder.ts): 기본 카드 순서 검증·이동·읽기. `bada_map_information_ui_order_v1`은 목록 UI 전용 기기 설정이며 지도 레이어 배열·렌더링 우선순위·운영 스냅샷과 분리
 - [`src/components/notebook/FieldReportModal.tsx`](../../src/components/notebook/FieldReportModal.tsx): `FieldReportModal(props)` — 현장제보 좌표·메모·사진 최대 4장. 수신 주소 변경·기본값 복원, 메일 앱 최종 전송 안내. 실제 발송 성공 표시 없음
@@ -137,6 +137,7 @@ React 컴포넌트에 라우팅, 공간레이어 설정, 실시간 해상기상,
 - [`src/hooks/useAppRoute.ts`](../../src/hooks/useAppRoute.ts): `useAppRoute()`, `parseRouteFromUrl()`
 - [`src/hooks/useFirebaseAuth.ts`](../../src/hooks/useFirebaseAuth.ts): `useFirebaseAuth()` — 로그인·로그아웃·실명 등록·이름 변경. 별도 직원 승인 없이 Google 로그인 사용자의 본인 프로필만 접근
 - [`src/hooks/useAppConfig.ts`](../../src/hooks/useAppConfig.ts): `useAppConfig()`
+- [`src/hooks/useMapLayerList.ts`](../../src/hooks/useMapLayerList.ts): 기기별 빠른 목록 순서·노출·표시 해제 설정을 localStorage에 저장한다.
 - [`src/hooks/useMarineWeather.ts`](../../src/hooks/useMarineWeather.ts): `useMarineWeather()`
 - [`src/hooks/usePorpoiseStorage.ts`](../../src/hooks/usePorpoiseStorage.ts): `usePorpoiseStorage()`
 - [`src/utils/geojsonMeta.ts`](../../src/utils/geojsonMeta.ts): `extractGeoJsonMeta()`
