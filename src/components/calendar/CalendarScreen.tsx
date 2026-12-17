@@ -1,3 +1,4 @@
+import { AuthorLabel } from '../auth/AuthorLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Cloud, CloudRain, CloudSnow, CloudSun, FileText, Pencil, Plus, Ship, Sun, Trash2 } from 'lucide-react';
 import { tideNameForDate, weatherDescription, type CalendarRegion } from './calendarConditions';
@@ -37,7 +38,7 @@ export function CalendarScreen({ onBackHome, onOpenPermit, permitWorkspace }: Ca
       <button type="button" onClick={onBackHome} className="mb-4 min-h-10 rounded-xl border p-2">홈으로</button>
       <h1 className="mb-3 text-xl font-black">꼬미의 달력</h1>
       <AccountPanel />
-      <p role="status">공유 달력은 Google 로그인과 한글 2글자 실명 확인을 완료한 뒤 이용할 수 있습니다.</p>
+      <p role="status">공유 달력은 Google 로그인과 성명 등록을 완료한 뒤 이용할 수 있습니다.</p>
       <LegacyCalendarBackup />
     </div>
   );
@@ -215,20 +216,23 @@ function SharedCalendarScreen({ onBackHome, onOpenPermit, permitWorkspace }: Cal
                 {cells.map((date, index) => {
                   if (!date) return <div key={`empty-${index}`} aria-hidden="true" className="min-h-14" />;
                   const entry = entriesForDay(shared.entries, date);
+                  const cellEntry = entry.status ?? entry.memos[0];
+                  const cellAuthor = cellEntry?.authorUid === profile.uid ? profile.realName : cellEntry?.authorName;
                   const weekday = index % 7;
                   const tide = tideNameForDate(date);
                   const condition = weather.stale || weather.error ? null : weatherDescription(weather.cache?.values[date] ?? NaN);
                   const weatherLabel = condition;
                   const WeatherIcon = condition === '맑음' ? Sun : condition === '구름' ? CloudSun : condition === '흐림' ? Cloud : condition === '눈' ? CloudSnow : CloudRain;
                   return (
-                    <button key={date} type="button" onClick={() => { setSelectedDate(date); setView('detail'); }} aria-label={`${fullDateLabel(date)}, ${tide ?? '물때 정보 없음'}, ${weatherLabel ?? '날씨 예보 없음'}, ${entry.status ? entryLabels[entry.status.kind] : '운항 상태 없음'}, 메모 ${entry.memos.length}건`} className={`flex min-h-[72px] min-w-0 flex-col items-center rounded-lg border px-0.5 py-0.5 text-center ${selectedDate === date ? 'border-2 border-[#00a79d] bg-cyan-50' : date === todayKey ? 'border-sky-400 bg-sky-50' : 'border-sky-100 bg-white'}`}>
+                    <button key={date} type="button" onClick={() => { setSelectedDate(date); setView('detail'); }} aria-label={`${fullDateLabel(date)}, ${tide ?? '물때 정보 없음'}, ${weatherLabel ?? '날씨 예보 없음'}, ${entry.status ? entryLabels[entry.status.kind] : '운항 상태 없음'}, 메모 ${entry.memos.length}건${cellAuthor ? ', ' + cellAuthor : ''}`} className={`flex min-h-[72px] min-w-0 flex-col items-center rounded-lg border px-0.5 py-0.5 text-center ${selectedDate === date ? 'border-2 border-[#00a79d] bg-cyan-50' : date === todayKey ? 'border-sky-400 bg-sky-50' : 'border-sky-100 bg-white'}`}>
                       <span className={`text-sm font-bold tabular-nums ${weekday === 0 ? 'text-red-600' : weekday === 6 ? 'text-blue-600' : 'text-[#003360]'}`}>{Number(date.slice(-2))}</span>
-                      <span className="mt-1 grid w-full grid-cols-2 grid-rows-2 place-items-center gap-y-1">
+                      <span className={`grid w-full grid-cols-2 grid-rows-2 place-items-center ${cellAuthor ? '' : 'mt-1 gap-y-1'}`}>
                         <span className="h-4 whitespace-nowrap text-[10px] font-bold leading-4">{tide}</span>
                         <span className="flex h-4 items-center justify-center" title={weatherLabel ?? undefined}>{condition && <WeatherIcon className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />}</span>
                         <span className="flex h-4 items-center justify-center">{entry.status && <Ship className={`h-3.5 w-3.5 ${entry.status.kind === 'planned' ? 'text-[#0066b3]' : 'text-red-600'}`} fill="none" aria-hidden="true" />}</span>
                         <span className="relative flex h-4 items-center justify-center">{entry.memos.length > 0 && <><FileText className="h-3.5 w-3.5 text-[#003360]" aria-hidden="true" />{entry.memos.length > 1 && <span className="absolute -top-1 left-[calc(50%+3px)] rounded-full bg-sky-100 px-0.5 text-[8px] font-black leading-3 text-[#0066b3]">{entry.memos.length}</span>}</>}</span>
                       </span>
+                      {cellAuthor && <span title={cellAuthor} className="block w-full truncate text-[9px] leading-[11px]">{cellAuthor}</span>}
                     </button>
                   );
                 })}
@@ -249,7 +253,7 @@ function SharedCalendarScreen({ onBackHome, onOpenPermit, permitWorkspace }: Cal
               <h3 className="mb-2 text-sm font-black">운항 상태</h3>
               {day.status ? <div className="flex items-start gap-2">
                 <Ship className={`mt-0.5 h-4 w-4 shrink-0 ${day.status.kind === 'planned' ? 'text-[#0066b3]' : 'text-red-600'}`} fill="none" aria-hidden="true" />
-                <div className="min-w-0 flex-1"><strong className="text-sm">{entryLabels[day.status.kind]}</strong><p className="text-xs">{day.status.authorName}</p><p className="mt-1 whitespace-pre-wrap break-words text-sm">{day.status.content}</p></div>
+                <div className="min-w-0 flex-1"><strong className="text-sm">{entryLabels[day.status.kind]}</strong><p className="text-xs"><AuthorLabel uid={day.status.authorUid} name={day.status.authorName} officeId={day.status.authorOfficeId}/></p><p className="mt-1 whitespace-pre-wrap break-words text-sm">{day.status.content}</p></div>
                 {canEdit(day.status) && <button type="button" disabled={busy || !ready} onClick={editStatus} aria-label="운항 상태 수정" className="rounded-lg p-1.5 text-sky-700"><Pencil className="h-4 w-4" /></button>}
                 {canDelete(day.status) && <button type="button" disabled={busy || !ready} onClick={deleteStatus} aria-label="운항 상태 삭제" className="rounded-lg p-1.5 text-red-600"><Trash2 className="h-4 w-4" /></button>}
               </div> : null}
@@ -260,7 +264,7 @@ function SharedCalendarScreen({ onBackHome, onOpenPermit, permitWorkspace }: Cal
               {day.memos.length > 0 && <ul className="space-y-2">
                 {day.memos.map((memo) => <li key={memo.id} className="flex items-start gap-2 rounded-xl border border-sky-100 bg-sky-50 p-2">
                   <FileText className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
-                  <div className="min-w-0 flex-1"><strong className="text-xs">{memo.authorName}</strong><p className="whitespace-pre-wrap break-words text-sm">{memo.content}</p></div>
+                  <div className="min-w-0 flex-1"><strong className="text-xs"><AuthorLabel uid={memo.authorUid} name={memo.authorName} officeId={memo.authorOfficeId}/></strong><p className="whitespace-pre-wrap break-words text-sm">{memo.content}</p></div>
                   {canEdit(memo) && <button type="button" disabled={busy || !ready} onClick={() => editMemo(memo.id)} aria-label={`${memo.authorName} 메모 수정`} className="rounded-lg p-1 text-sky-700"><Pencil className="h-4 w-4" /></button>}
                   {canDelete(memo) && <button type="button" disabled={busy || !ready} onClick={() => deleteMemo(memo.id)} aria-label={`${memo.authorName} 메모 삭제`} className="rounded-lg p-1 text-red-600"><Trash2 className="h-4 w-4" /></button>}
                 </li>)}
@@ -284,7 +288,7 @@ function SharedCalendarScreen({ onBackHome, onOpenPermit, permitWorkspace }: Cal
               })}
             </div>
             {editTarget.kind === 'new' && day.status && <p className="text-xs text-slate-600">운항 상태는 이미 등록되어 있습니다. 상세 화면에서 수정해 주세요.</p>}
-            <p className="text-sm font-bold">작성자: {expected?.authorName ?? profile.realName}</p>
+            <p className="text-sm font-bold">작성자: <AuthorLabel name={expected?.authorName ?? profile.realName} officeId={expected ? expected.authorOfficeId : profile.officeId}/></p>
             <label className="block text-sm font-bold">{entryKind === 'memo' ? '메모 내용' : '운항 내용·사유'}
               <textarea disabled={busy} value={content} onChange={(event) => setContent(event.target.value)} maxLength={2000} rows={5} className="mt-1 w-full resize-y rounded-xl border border-sky-200 bg-white p-3 outline-none focus:border-[#008ca3]" />
             </label>

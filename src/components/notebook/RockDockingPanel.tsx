@@ -1,3 +1,4 @@
+import { AuthorLabel } from '../auth/AuthorLabel';
 import {confirmSearchAction} from './searchConfirmation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -249,7 +250,7 @@ function RockNotes({ point, workspace }: { point: RockPoint; workspace: RockWork
     {!ready && !error && <p role="status" className="text-xs">메모를 불러오는 중입니다.</p>}
     {notes.map(note => <article key={note.id} className="rounded-xl border border-sky-200 p-3">
       {note.pinned && <p className="text-xs font-bold text-teal-800">중요 메모</p>}
-      <p className="whitespace-pre-wrap text-sm">{note.text}</p><p className="mt-1 text-xs text-slate-600">{note.authorName} · {new Date(note.updatedAt.seconds * 1000).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</p>
+      <p className="whitespace-pre-wrap text-sm">{note.text}</p><p className="mt-1 text-xs text-slate-600"><AuthorLabel uid={note.authorUid} name={note.authorName} officeId={note.authorOfficeId}/> · {new Date(note.updatedAt.seconds * 1000).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</p>
       <div className="mt-1 flex gap-1">{note.authorUid === workspace.profile?.uid && <button type="button" className={button} disabled={busy} onClick={() => { setEditing(note); setText(note.text); setPinned(note.pinned); }}>메모 수정</button>}
         {(note.authorUid === workspace.profile?.uid || workspace.isAdmin) && <button type="button" className={button} disabled={busy} onClick={() => void remove(note)}>메모 삭제</button>}</div>
     </article>)}
@@ -295,7 +296,7 @@ export default function RockDockingPanel(props: Props) {
         {point.photos.length > 0 && <Gallery key={point.id + ":" + point.revision} photos={point.photos} />}
         <TrialRanges point={point} height={props.height} rangeText={rangeText} />
         <p className="text-xs text-slate-600">{ROCK_TRIAL_NOTICE}</p>
-        <p className="text-xs text-slate-600">최종 확인 {point.confirmedOn}<br />작성 {point.authorName} · 수정 {point.updatedBy} {new Date(point.updatedAt.seconds * 1000).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</p>
+        <p className="text-xs text-slate-600">최종 확인 {point.confirmedOn}<br />작성 <AuthorLabel uid={point.authorUid} name={point.authorName} officeId={point.authorOfficeId}/> · 수정 {point.updatedBy} {new Date(point.updatedAt.seconds * 1000).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</p>
         <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => props.onFocus(point.id)}>지도에서 보기</button>
           {point.authorUid === workspace.profile.uid && <button type="button" className={button} onClick={() => props.onMode('form')}>지점 수정</button>}
           {(point.authorUid === workspace.profile.uid || workspace.isAdmin) && <button type="button" className={button} disabled={busy} onClick={() => void remove()}>지점 삭제</button>}</div>

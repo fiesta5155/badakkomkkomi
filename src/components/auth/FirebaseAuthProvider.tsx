@@ -1,3 +1,4 @@
+import { isOfficeId, type OfficeId } from '../../config/offices';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
@@ -5,7 +6,7 @@ import type { User } from 'firebase/auth';
 import { FirebaseAuthContext } from '../../hooks/useFirebaseAuth';
 import type { AuthStatus } from '../../hooks/useFirebaseAuth';
 import { firebaseConfigurationError, getFirebaseClient } from '../../services/firebaseClient';
-import { firebaseErrorMessage, isValidRealName, loadUserProfile, REAL_NAME_HELP, saveUserProfile } from '../../services/userProfileService';
+import { firebaseErrorMessage, isValidRealName, loadUserProfile, logProfileError, REAL_NAME_HELP, saveUserProfile } from '../../services/userProfileService';
 import type { UserProfile } from '../../services/userProfileService';
 import { RealNameDialog } from './RealNameDialog';
 
@@ -35,7 +36,8 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
     } catch (cause) {
       if (generation.current !== request) return;
       setStatus('profile-error');
-      setError(firebaseErrorMessage(cause));
+      logProfileError('read', cause);
+      setError(firebaseErrorMessage(cause, 'read'));
     }
   }, []);
 
@@ -92,22 +94,26 @@ export function FirebaseAuthProvider({ children }: { children: ReactNode }) {
     await readProfile(user, ++generation.current);
   };
 
-  const saveName = async (name: string) => {
+  const saveName = async (name: string, officeId: OfficeId) => {
     if (busy || !user) return;
     if (!isValidRealName(name)) { setError(REAL_NAME_HELP); return; }
+    if (!isOfficeId(officeId)) { setError('소속 사무소를 선택해 주세요.'); return; }
     const request = generation.current;
     setBusy(true);
     setError('');
     try {
       const client = getFirebaseClient();
       if (!client || client.auth.currentUser?.uid !== user.uid) return;
-      const saved = await saveUserProfile(client.db, user.uid, name);
+      const saved = await saveUserProfile(client.db, user.uid, name, officeId);
       if (generation.current !== request || client.auth.currentUser?.uid !== user.uid) return;
       setProfile(saved);
       setStatus('ready');
       setEditingName(false);
     } catch (cause) {
-      if (generation.current === request) setError(firebaseErrorMessage(cause));
+      if (generation.current === request) {
+        logProfileError('save', cause);
+        setError(firebaseErrorMessage(cause, 'save'));
+      }
     } finally { setBusy(false); }
   };
 

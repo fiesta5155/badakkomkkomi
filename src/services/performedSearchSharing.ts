@@ -7,7 +7,7 @@ const listeners=new Set<()=>void>();
 export const subscribePerformedShares=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};};
 const online=()=>{if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('오프라인에서는 공유할 수 없습니다.');};
 export class PerformedSearchAccessError extends Error {readonly code='permission-denied';constructor(){super('Google 로그인과 계정 정보를 확인하세요.');}}
-async function approved(db:Firestore,uid:string){online();if(!await loadUserProfile(db,uid))throw new PerformedSearchAccessError();}
+async function approved(db:Firestore,uid:string){online();const profile=await loadUserProfile(db,uid);if(!profile)throw new PerformedSearchAccessError();return profile;}
 export async function readPerformedAdmin(db:Firestore,uid:string){await approved(db,uid);const snap=await getDocFromServer(doc(db,'calendarAdmins',uid));return snap.exists()&&snap.data().enabled===true;}
 export async function listPerformedShares(db:Firestore,uid:string,current=()=>true){
  await approved(db,uid);const records:SharedPerformedArea[]=[];let invalidCount=0,after:string|undefined;
@@ -27,7 +27,7 @@ export function performedSharePayload(c:PerformedShareCommand){
  return{schemaVersion:1 as const,kind:'performed' as const,confirmed:true as const,recordId:c.recordId,authorUid,sourceRevision:c.sourceRevision,...performedData(c.input)};
 }
 export async function writePerformedShare(db:Firestore,c:PerformedShareCommand,current=()=>true){
- const input=performedSharePayload(c),id=performedSharedId(input.authorUid,c.recordId);await approved(db,c.uid);if(input.authorUid!==c.uid&&!await readPerformedAdmin(db,c.uid))throw new PerformedSearchAccessError();if(!current())throw new PerformedSearchAccessError();
+ const input=performedSharePayload(c),id=performedSharedId(input.authorUid,c.recordId);const profile=await approved(db,c.uid);if(input.authorUid!==c.uid&&!await readPerformedAdmin(db,c.uid))throw new PerformedSearchAccessError();if(!current())throw new PerformedSearchAccessError();
  const ref=doc(db,PERFORMED_SHARED_COLLECTION,id);
  await runTransaction(db,async tx=>{
   if(!current())throw new PerformedSearchAccessError();online();const snap=await tx.get(ref),old=snap.exists()?parseSharedPerformed(id,snap.data()):null;
@@ -35,7 +35,9 @@ export async function writePerformedShare(db:Firestore,c:PerformedShareCommand,c
   if(old?.recordStatus==='deleted')throw Error('삭제된 공유본은 다시 게시할 수 없습니다.');
   if((old?.revision??0)!==(c.expected?.revision??0)||old&&old.authorUid!==input.authorUid)throw Error('공유 기록이 변경되었습니다. 다시 조회하세요.');
   if(!current())throw new PerformedSearchAccessError();
-  tx.set(ref,{...input,recordStatus:c.action==='delete'?'deleted':'published',revision:(old?.revision??0)+1,lastOperationId:c.operationId,updatedByUid:c.uid,createdAt:old?.createdAt??serverTimestamp(),updatedAt:serverTimestamp()});
+  const authorName=old ? old.authorName : profile.realName;
+  const authorOfficeId=old ? old.authorOfficeId : profile.officeId;
+  tx.set(ref,{...input,...(authorName ? {authorName} : {}),...(authorOfficeId ? {authorOfficeId} : {}),recordStatus:c.action==='delete'?'deleted':'published',revision:(old?.revision??0)+1,lastOperationId:c.operationId,updatedByUid:c.uid,createdAt:old?.createdAt??serverTimestamp(),updatedAt:serverTimestamp()});
  });
  for(const fn of listeners)try{fn();}catch{/* A view cannot fail an acknowledged transaction. */}
  return{id};

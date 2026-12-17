@@ -1,3 +1,4 @@
+import { offices } from '../../config/offices';
 import { useRef, useState } from 'react';
 import { useFirebaseAuth } from '../../hooks/useFirebaseAuth';
 
@@ -43,12 +44,14 @@ export function AccountPanel({ showUidCopy = false, uidLabel = '내 Firebase UID
           {auth.status === 'loading' && ' · 확인 중…'}
         </span>
         <div className={helm ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-2 text-xs font-bold'}>
-          {auth.status === 'ready' && <button type="button" onClick={auth.editName} disabled={auth.busy} className={buttonClass}>이름 변경</button>}
+          {auth.status === 'ready' && <button type="button" onClick={auth.editName} disabled={auth.busy} className={buttonClass}>프로필 수정</button>}
           {auth.user ? <button type="button" onClick={() => void auth.logout()} disabled={auth.busy} className={buttonClass}>로그아웃</button>
             : <button type="button" onClick={() => void auth.login()} disabled={auth.busy || auth.status === 'loading' || auth.status === 'unconfigured'} className={loginClass}>{auth.busy ? '로그인 중…' : 'Google 로그인'}</button>}
           {auth.status === 'profile-error' && <button type="button" onClick={() => void auth.retryProfile()} className={buttonClass}>다시 확인</button>}
         </div>
       </div>
+      {auth.profile?.officeId && <p className="mt-2 text-sm">{offices[auth.profile.officeId].name}</p>}
+      {auth.status === 'ready' && !auth.profile?.officeId && <p className="mt-2 text-xs text-slate-600">프로필 수정에서 성명을 확인하고 소속 사무소를 선택해 주세요.</p>}
       {auth.error && <p role="alert" className="mt-1 text-xs leading-relaxed text-rose-700">{auth.error}</p>}
       {auth.user && <UidDisclosure key={auth.user.uid} uid={auth.user.uid} allowCopy={showUidCopy} label={uidLabel} />}
     </section>

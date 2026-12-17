@@ -10,7 +10,7 @@ export interface SharedSearchInput {
  geometrySource:'session_snapshot'|'saved_plan';planSavedAt:number;startedAt:number|null;endedAt:number|null;
 }
 export interface SharedSearchHistory extends SharedSearchInput {
- id:string;authorUid:string;updatedByUid:string;revision:number;recordStatus:'published'|'deleted';lastOperationId:string;
+ id:string;authorUid:string;authorName?:string;authorOfficeId?:string;updatedByUid:string;revision:number;recordStatus:'published'|'deleted';lastOperationId:string;
  createdAt:{seconds:number;nanoseconds:number};updatedAt:{seconds:number;nanoseconds:number};
 }
 export function sharedSearchId(uid:string,p:Pick<SharedSearchInput,'sourceType'|'sourcePlanId'|'sourceSessionId'>){
@@ -42,9 +42,9 @@ export function prepareSharedSearch(plan:StoredSearchPlan,sessions:SearchGpsSess
 export const sameSharedSearch=(a:SharedSearchInput,b:SharedSearchInput)=>JSON.stringify(sharedSearchPayload(a))===JSON.stringify(sharedSearchPayload(b));
 export function parseSharedSearch(id:string,value:unknown):SharedSearchHistory {
  const p=value as SharedSearchHistory;sharedSearchPayload(p);
- const allowed=[...fields,'authorUid','updatedByUid','revision','recordStatus','lastOperationId','createdAt','updatedAt'];
+ const allowed=[...fields,'authorName','authorOfficeId','authorUid','updatedByUid','revision','recordStatus','lastOperationId','createdAt','updatedAt'];
  if(Object.keys(p).some(key=>!allowed.includes(key as typeof allowed[number]))||typeof p.updatedByUid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(p.updatedByUid))throw Error('공유 기록 필드 검증 실패');
  const stamp=(t:SharedSearchHistory['createdAt'])=>t&&Number.isInteger(t.seconds)&&Number.isInteger(t.nanoseconds)&&t.nanoseconds>=0&&t.nanoseconds<1e9;
  if(sharedSearchId(p.authorUid,p)!==id||!p.updatedByUid||!Number.isSafeInteger(p.revision)||p.revision<1||!['published','deleted'].includes(p.recordStatus)||!isSearchPlanId(p.lastOperationId)||!stamp(p.createdAt)||!stamp(p.updatedAt))throw Error('공유 기록 검증 실패');
- return {...sharedSearchPayload(p),id,authorUid:p.authorUid,updatedByUid:p.updatedByUid,revision:p.revision,recordStatus:p.recordStatus,lastOperationId:p.lastOperationId,createdAt:p.createdAt,updatedAt:p.updatedAt};
+ return {...sharedSearchPayload(p),id,authorUid:p.authorUid,...(typeof p.authorName==='string'?{authorName:p.authorName}:{}),...(typeof p.authorOfficeId==='string'?{authorOfficeId:p.authorOfficeId}:{}),updatedByUid:p.updatedByUid,revision:p.revision,recordStatus:p.recordStatus,lastOperationId:p.lastOperationId,createdAt:p.createdAt,updatedAt:p.updatedAt};
 }

@@ -7,14 +7,33 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
+    function validOffice(value) {
+      return value in ['hallyeo-east', 'hallyeo', 'dadohae', 'dadohae-west', 'taean', 'byeonsan', 'other'];
+    }
+
+    function authorOfficeMatches(data) {
+      return data.get('authorOfficeId', null) ==
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('officeId', null);
+    }
+
+    function validNewSharedAuthor(data) {
+      return !data.keys().hasAny(['authorName', 'authorOfficeId']) ||
+        (data.get('authorName', null) == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
+          && authorOfficeMatches(data));
+    }
+
+    function sameSharedAuthor() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['authorName', 'authorOfficeId']);
+    }
+
     function validProfile(uid) {
       let data = request.resource.data;
       return data.keys().hasAll(['uid', 'realName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'realName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'realName', 'createdAt', 'updatedAt', 'officeId'])
+        && (data.keys().hasAny(['officeId']) ? validOffice(data.officeId) : data.realName.matches('^[가-힣]{2}$'))
         && data.uid == uid
         && data.realName is string
-        && data.realName.size() == 2
-        && data.realName.matches('^[가-힣]{2}$')
+        && data.realName.matches('^[가-힣]{2,30}$')
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -26,15 +45,18 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow update: if isSelf(uid) && validProfile(uid)
         && request.resource.data.uid == resource.data.uid
-        && request.resource.data.createdAt == resource.data.createdAt;
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (!resource.data.keys().hasAny(['officeId']) || request.resource.data.keys().hasAny(['officeId']));
     }
 
     function calendarUser() {
-      return request.auth != null && isSelf(request.auth.uid)
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName is string
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName.matches('^[가-힣]{2}$');
+      return request.auth != null && isSelf(request.auth.uid) && validCalendarUserProfile(request.auth.uid);
+    }
+
+    function validCalendarUserProfile(uid) {
+      let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+      return profile != null && profile.uid == uid && profile.realName is string
+        && profile.realName.matches('^[가-힣]{2,30}$');
     }
 
     function calendarAdmin() {
@@ -63,7 +85,7 @@ service cloud.firestore {
       let d = request.resource.data;
       return vessel in ['101', '103']
         && d.keys().hasAll(['schemaVersion', 'date', 'kind', 'content', 'authorUid', 'authorName', 'createdAt', 'updatedAt', 'revision'])
-        && d.keys().hasOnly(['schemaVersion', 'date', 'kind', 'content', 'authorUid', 'authorName', 'createdAt', 'updatedAt', 'revision'])
+        && d.keys().hasOnly(['schemaVersion', 'date', 'kind', 'content', 'authorUid', 'authorName','authorOfficeId', 'createdAt', 'updatedAt', 'revision'])
         && d.schemaVersion is int && d.schemaVersion == 1
         && d.date is string && validCalendarDate(d.date)
         && d.kind in ['planned', 'unavailable', 'memo']
@@ -72,7 +94,7 @@ service cloud.firestore {
         && d.content is string && d.content.size() > 0 && d.content.size() <= 2000
         // ASCII 공백과 Unicode 구분 공백·세로 탭·BOM만 있는 내용은 거부한다.
         && d.content.matches('[\\s\\S]*[^\\s\\p{Z}\\x{000B}\\x{FEFF}][\\s\\S]*')
-        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2}$')
+        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2,30}$')
         && d.createdAt is timestamp && d.updatedAt == request.time
         && d.revision is int && d.revision >= 1;
     }
@@ -82,6 +104,7 @@ service cloud.firestore {
       allow create: if calendarUser() && validEntry(vessel, entryId)
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
+        && authorOfficeMatches(request.resource.data)
         && request.resource.data.createdAt == request.time && request.resource.data.revision == 1;
       allow update: if calendarUser() && validEntry(vessel, entryId)
         && resource.data.authorUid == request.auth.uid
@@ -165,12 +188,12 @@ service cloud.firestore {
     function validPermit() {
       let d = request.resource.data;
       return d.keys().hasAll(['schemaVersion','permitNumber','target','sourceCrs','vertices','startDate','endDate','notes','expiresAt','authorUid','authorName','createdAt','updatedAt','revision'])
-        && d.keys().hasOnly(['schemaVersion','permitNumber','target','sourceCrs','vertices','startDate','endDate','notes','expiresAt','authorUid','authorName','createdAt','updatedAt','revision'])
+        && d.keys().hasOnly(['schemaVersion','permitNumber','target','sourceCrs','vertices','startDate','endDate','notes','expiresAt','authorUid','authorName','authorOfficeId','createdAt','updatedAt','revision'])
         && d.schemaVersion == 1 && validPermitSnapshot(d)
         && d.notes is string && d.notes.size() <= 2000
         && d.expiresAt is timestamp && d.expiresAt == permitExpiry(d.endDate)
         && d.createdAt is timestamp && d.updatedAt == request.time
-        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2}$')
+        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2,30}$')
         && d.revision is int && d.revision >= 1;
     }
     match /activityPermits/{id} {
@@ -178,6 +201,7 @@ service cloud.firestore {
       allow create: if calendarUser() && validPermit()
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
+        && authorOfficeMatches(request.resource.data)
         && request.resource.data.createdAt == request.time && request.resource.data.revision == 1;
       allow update: if calendarUser() && resource.data.authorUid == request.auth.uid && validPermit()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permitNumber','target','sourceCrs','vertices','startDate','endDate','notes','expiresAt','updatedAt','revision'])
@@ -187,12 +211,12 @@ service cloud.firestore {
     function validInvestigation() {
       let d = request.resource.data;
       return d.keys().hasAll(['schemaVersion','permitId','permitSnapshot','date','vessel','status','authorUid','authorName','createdAt','updatedAt','revision'])
-        && d.keys().hasOnly(['schemaVersion','permitId','permitSnapshot','date','vessel','status','authorUid','authorName','createdAt','updatedAt','revision'])
+        && d.keys().hasOnly(['schemaVersion','permitId','permitSnapshot','date','vessel','status','authorUid','authorName','authorOfficeId','createdAt','updatedAt','revision'])
         && d.schemaVersion == 1 && d.permitId is string && d.permitId.size() > 0 && d.permitId.size() <= 128
         && d.vessel in ['101','103'] && d.status in ['planned','completed']
         && validCalendarDate(d.date)
         && d.date >= d.permitSnapshot.startDate && d.date <= d.permitSnapshot.endDate
-        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2}$')
+        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2,30}$')
         && d.createdAt is timestamp && d.updatedAt == request.time && d.revision is int && d.revision >= 1;
     }
     function currentPermitSnapshot(d) {
@@ -204,6 +228,7 @@ service cloud.firestore {
       allow create: if calendarUser() && validInvestigation() && currentPermitSnapshot(request.resource.data)
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
+        && authorOfficeMatches(request.resource.data)
         && request.resource.data.createdAt == request.time && request.resource.data.revision == 1;
       allow update: if calendarUser() && resource.data.authorUid == request.auth.uid && validInvestigation()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','vessel','status','permitSnapshot','updatedAt','revision'])
@@ -240,13 +265,13 @@ service cloud.firestore {
     function rockPoint(id) {
       let d = request.resource.data;
       return d.keys().hasAll(['schemaVersion','islandId','name','lat','lng','stationCode','datum','ranges','confirmedOn','photos','authorUid','authorName','updatedBy','createdAt','updatedAt','revision','deleted'])
-        && d.keys().hasOnly(['schemaVersion','islandId','name','lat','lng','stationCode','datum','ranges','confirmedOn','photos','authorUid','authorName','updatedBy','createdAt','updatedAt','revision','deleted'])
+        && d.keys().hasOnly(['schemaVersion','islandId','name','lat','lng','stationCode','datum','ranges','confirmedOn','photos','authorUid','authorName','authorOfficeId','updatedBy','createdAt','updatedAt','revision','deleted'])
         && d.schemaVersion == 1 && d.islandId is string && exists(/databases/$(database)/documents/rockDockingIslands/$(d.islandId))
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80 && d.name.matches('[\\s\\S]*[^\\s\\p{Z}][\\s\\S]*')
         && d.lat is number && d.lat >= -90 && d.lat <= 90 && d.lng is number && d.lng >= -180 && d.lng <= 180
         && d.stationCode in ['DT_0014','SO_0552'] && d.datum in ['DL','unverified'] && validCalendarDate(d.confirmedOn)
         && d.ranges is map && d.ranges.keys().hasAll(['101','103']) && d.ranges.keys().hasOnly(['101','103']) && rockRange(d.ranges['101']) && rockRange(d.ranges['103'])
-        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2}$')
+        && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2,30}$')
         && d.updatedBy == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
         && d.createdAt is timestamp && d.updatedAt == request.time && d.revision is int && d.revision >= 1 && d.deleted is bool
         && rockPhotos(id,d.authorUid);
@@ -279,6 +304,7 @@ service cloud.firestore {
       allow get: if calendarUser() && (!exists(/databases/$(database)/documents/rockDockingPoints/$(id)) || resource.data.deleted == false || resource.data.authorUid == request.auth.uid || calendarAdmin());
       allow create: if calendarUser() && request.resource.data.photos.size() == 0 && rockPoint(id) && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
+        && authorOfficeMatches(request.resource.data)
         && request.resource.data.createdAt == request.time && request.resource.data.revision == 1 && request.resource.data.deleted == false;
       allow update: if calendarUser() && resource.data.deleted == false
         && request.resource.data.updatedAt == request.time
@@ -293,14 +319,15 @@ service cloud.firestore {
         function parentLive() { return get(/databases/$(database)/documents/rockDockingPoints/$(id)).data.deleted == false; }
         function validNote() {
           let d = request.resource.data;
-          return d.keys().hasAll(['text','pinned','authorUid','authorName','createdAt','updatedAt','revision']) && d.keys().hasOnly(['text','pinned','authorUid','authorName','createdAt','updatedAt','revision'])
+          return d.keys().hasAll(['text','pinned','authorUid','authorName','createdAt','updatedAt','revision']) && d.keys().hasOnly(['text','pinned','authorUid','authorName','authorOfficeId','createdAt','updatedAt','revision'])
             && d.text is string && d.text.size() > 0 && d.text.size() <= 4000 && d.text.matches('[\\s\\S]*[^\\s\\p{Z}][\\s\\S]*') && d.pinned is bool
-            && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2}$') && d.createdAt is timestamp
+            && d.authorUid is string && d.authorName is string && d.authorName.matches('^[가-힣]{2,30}$') && d.createdAt is timestamp
             && d.updatedAt == request.time && d.revision is int && d.revision >= 1;
         }
         allow read: if calendarUser() && parentLive();
         allow create: if calendarUser() && getAfter(/databases/$(database)/documents/rockDockingPoints/$(id)).data.deleted == false && validNote()
           && request.resource.data.authorUid == request.auth.uid && request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.realName
+        && authorOfficeMatches(request.resource.data)
           && request.resource.data.createdAt == request.time && request.resource.data.revision == 1;
         allow update: if calendarUser() && parentLive() && resource.data.authorUid == request.auth.uid && validNote()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','pinned','updatedAt','revision']) && request.resource.data.revision == resource.data.revision + 1;
@@ -345,12 +372,12 @@ service cloud.firestore {
     function searchTurn(a,b,c) {
       return (b.lng-a.lng)*(c.lat-b.lat)-(b.lat-a.lat)*(c.lng-b.lng);
     }
-    function searchConvex(v) {
-      let a = searchTurn(v[0],v[1],v[2]);
-      let b = searchTurn(v[1],v[2],v[3]);
-      let c = searchTurn(v[2],v[3],v[0]);
-      let d = searchTurn(v[3],v[0],v[1]);
-      return (a > 0 && b > 0 && c > 0 && d > 0) || (a < 0 && b < 0 && c < 0 && d < 0);
+    function searchConvex(a,b,c,d) {
+      let ab = searchTurn(a,b,c);
+      let bc = searchTurn(b,c,d);
+      let cd = searchTurn(c,d,a);
+      let da = searchTurn(d,a,b);
+      return (ab > 0 && bc > 0 && cd > 0 && da > 0) || (ab < 0 && bc < 0 && cd < 0 && da < 0);
     }
     function searchQuad(v) {
       return v is list && v.size() == 4 && searchQuadPoints(v[0],v[1],v[2],v[3]);
@@ -359,13 +386,13 @@ service cloud.firestore {
       return searchPoint(a) && searchPoint(b) && searchPoint(c) && searchPoint(d)
         && math.abs(a.lng-b.lng) < 180 && math.abs(b.lng-c.lng) < 180
         && math.abs(c.lng-d.lng) < 180 && math.abs(d.lng-a.lng) < 180
-        && searchConvex([a,b,c,d]);
+        && searchConvex(a,b,c,d);
     }
     function searchUuid(v) { return v is string && v.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'); }
     function validSharedSearch(id) {
       let d = request.resource.data;
       let keys = ['schemaVersion','sourceType','sourcePlanId','sourcePlanRevision','sourceSessionId','sessionPlanRevision','vessel','method','crs','vertices','center','widthM','heightM','rotationDeg','geometrySource','planSavedAt','startedAt','endedAt','authorUid','updatedByUid','createdAt','updatedAt','revision','recordStatus','lastOperationId'];
-      return d.keys().size() == keys.size() && d.keys().hasOnly(keys)
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys.concat(['authorName','authorOfficeId']))
         && d.schemaVersion is int && d.schemaVersion == 1
         && searchUuid(d.sourcePlanId) && d.sourcePlanRevision is int && d.sourcePlanRevision >= 1
         && d.vessel in ['101','103'] && d.method in ['parallel','expanding-square'] && d.crs == 'EPSG:4326'
@@ -391,11 +418,12 @@ service cloud.firestore {
     match /sharedSearchHistories/{id} {
       allow read: if searchStaff();
       allow create: if searchStaff() && validSharedSearch(id)
+        && validNewSharedAuthor(request.resource.data)
         && !exists(/databases/$(database)/documents/sharedSearchHistoryDeletions/$(id))
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.revision == 1
         && request.resource.data.recordStatus == 'published';
-      allow update: if searchStaff() && searchEditor() && validSharedSearch(id)
+      allow update: if searchStaff() && searchEditor() && validSharedSearch(id) && sameSharedAuthor()
         && resource.data.recordStatus == 'published'
         && request.resource.data.authorUid == resource.data.authorUid
         && request.resource.data.createdAt == resource.data.createdAt
@@ -420,7 +448,7 @@ service cloud.firestore {
       let d = request.resource.data;
       let b = d.bounds;
       let keys = ['schemaVersion','kind','confirmed','recordId','authorUid','sourceRevision','revision','recordStatus','lastOperationId','updatedByUid','createdAt','updatedAt','bounds','date','vessel','memo'];
-      return d.keys().hasAll(keys) && d.keys().hasOnly(keys.concat(['title']))
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys.concat(['title','authorName','authorOfficeId']))
         && (!('title' in d) || (d.title is string && d.title.size() <= 100))
         && d.schemaVersion == 1 && d.kind == 'performed' && d.confirmed == true
         && searchUuid(d.recordId) && d.authorUid is string && d.authorUid.matches('^[A-Za-z0-9_-]{1,128}$')
@@ -438,12 +466,12 @@ service cloud.firestore {
     }
     match /sharedPerformedSearchAreas/{id} {
       allow read: if calendarUser();
-      allow create: if calendarUser() && validPerformedArea(id)
+      allow create: if calendarUser() && validPerformedArea(id) && validNewSharedAuthor(request.resource.data)
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.revision == 1 && request.resource.data.recordStatus == 'published';
       allow update: if calendarUser() && (resource.data.authorUid == request.auth.uid || calendarAdmin())
-        && validPerformedArea(id) && resource.data.recordStatus == 'published'
+        && validPerformedArea(id) && sameSharedAuthor() && resource.data.recordStatus == 'published'
         && request.resource.data.authorUid == resource.data.authorUid
         && request.resource.data.recordId == resource.data.recordId
         && request.resource.data.createdAt == resource.data.createdAt

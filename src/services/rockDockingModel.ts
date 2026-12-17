@@ -16,11 +16,11 @@ export interface RockInput {
   datum: 'DL' | 'unverified'; ranges: Record<RockVessel, RockRange | null>; confirmedOn: string; photos: RockPhoto[];
 }
 export interface RockPoint extends RockInput {
-  id: string; schemaVersion: 1; authorUid: string; authorName: string; updatedBy: string;
+  id: string; schemaVersion: 1; authorUid: string; authorName: string; authorOfficeId?: string; updatedBy: string;
   createdAt: EntryTimestamp; updatedAt: EntryTimestamp; revision: number; deleted: boolean;
 }
 export interface RockNote {
-  id: string; text: string; pinned: boolean; authorUid: string; authorName: string;
+  id: string; text: string; pinned: boolean; authorUid: string; authorName: string; authorOfficeId?: string;
   createdAt: EntryTimestamp; updatedAt: EntryTimestamp; revision: number;
 }
 export interface RockMapPoint { id: string; name: string; lat: number; lng: number; state: RockState }

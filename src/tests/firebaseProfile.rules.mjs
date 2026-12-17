@@ -24,13 +24,13 @@ const dataFor = (uid, realName = '범진') => ({ uid, realName, createdAt: serve
 it('creates and reloads the signed-in user profile; name changes preserve creation time', async () => {
   const db = databaseFor('owner');
   assert.equal(await loadUserProfile(db, 'owner'), null);
-  await assertSucceeds(saveUserProfile(db, 'owner', '범진'));
-  assert.deepEqual(await loadUserProfile(db, 'owner'), { uid: 'owner', realName: '범진' });
+  await assertSucceeds(saveUserProfile(db, 'owner', '정범진', 'hallyeo-east'));
+  assert.deepEqual(await loadUserProfile(db, 'owner'), { uid: 'owner', realName: '정범진', officeId:'hallyeo-east' });
   const first = (await getDoc(doc(db, 'users', 'owner'))).data();
-  await assertSucceeds(saveUserProfile(db, 'owner', '승환'));
+  await assertSucceeds(saveUserProfile(db, 'owner', '남궁민수', 'other'));
   const next = (await getDoc(doc(db, 'users', 'owner'))).data();
   assert.equal(first.createdAt.isEqual(next.createdAt), true);
-  assert.deepEqual(await loadUserProfile(db, 'owner'), { uid: 'owner', realName: '승환' });
+  assert.deepEqual(await loadUserProfile(db, 'owner'), { uid: 'owner', realName: '남궁민수', officeId:'other' });
 });
 
 it('allows the same name for different UIDs without employee approval', async () => {
@@ -68,6 +68,39 @@ it('rejects spoofed UIDs, extra privilege fields, forged timestamps and invalid 
   await assertSucceeds(setDoc(ref, dataFor('owner')));
   await assertFails(updateDoc(ref, { uid: 'other', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(ref, { createdAt: Timestamp.fromMillis(0), updatedAt: serverTimestamp() }));
-  await assertFails(updateDoc(ref, { realName: '홍길동', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { officeId: 'unknown', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(ref, { realName: '승환', updatedAt: Timestamp.fromMillis(0) }));
+});
+
+it('the captured live rules allow legacy reads but reject saving a full profile', {
+  skip: !process.env.QA_PROFILE_LIVE_RULES,
+}, async () => {
+  // Load only into the demo emulator. Never read or write live user documents.
+  await setDoc(doc(databaseFor('owner'), 'users', 'owner'), dataFor('owner'));
+  const live = await initializeTestEnvironment({
+    projectId: 'demo-bada-profile',
+    firestore: {host:'127.0.0.1', port:8085, rules:readFileSync(process.env.QA_PROFILE_LIVE_RULES, 'utf8')},
+  });
+  try {
+    const db = live.authenticatedContext('owner', {firebase:{sign_in_provider:'google.com'}}).firestore();
+    assert.equal((await loadUserProfile(db, 'owner')).realName, '범진');
+    for (const name of ['범진', '정범진']) {
+      const failure = await assertFails(saveUserProfile(db, 'owner', name, 'hallyeo-east'));
+      assert.equal(failure.code, 'permission-denied');
+    }
+    assert.equal((await loadUserProfile(db, 'owner')).officeId, undefined);
+  } finally {
+    await live.cleanup();
+  }
+  const local = await initializeTestEnvironment({
+    projectId:'demo-bada-profile',
+    firestore:{host:'127.0.0.1',port:8085,rules:readFileSync('firestore.rules','utf8')},
+  });
+  try {
+    const db = local.authenticatedContext('owner', {firebase:{sign_in_provider:'google.com'}}).firestore();
+    const before = (await getDoc(doc(db,'users','owner'))).data();
+    await assertSucceeds(saveUserProfile(db,'owner','정범진','hallyeo-east'));
+    assert.deepEqual(await loadUserProfile(db,'owner'),{uid:'owner',realName:'정범진',officeId:'hallyeo-east'});
+    assert.ok((await getDoc(doc(db,'users','owner'))).data().createdAt.isEqual(before.createdAt));
+  } finally {await local.cleanup();}
 });

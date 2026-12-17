@@ -1,3 +1,4 @@
+import { isValidRealName } from './userProfileService.ts';
 import { collection, doc, getDoc, onSnapshot, orderBy, query, runTransaction, serverTimestamp, Timestamp, where, type Firestore } from 'firebase/firestore';
 import { MAX_PERMIT_SELECTION, validatePermit, validPermitPolygon, permitExpiryDate, permitSnapshot, type ActivityPermit, type PermitInput, type PermitInvestigation } from './activityPermitModel.ts';
 import { validCalendarDate, type EntryTimestamp } from './sharedCalendarModel.ts';
@@ -6,7 +7,7 @@ const online = () => { if (typeof navigator !== 'undefined' && navigator.onLine 
 const timestamp = (v: unknown) => Boolean(v && typeof (v as Timestamp).seconds === 'number' && typeof (v as Timestamp).nanoseconds === 'number');
 export function parsePermit(id: string, value: unknown): ActivityPermit {
   const p = value as ActivityPermit; validatePermit(p);
-  if (p.schemaVersion !== 1 || !p.authorUid || !/^[가-힣]{2}$/.test(p.authorName) || !Number.isInteger(p.revision) || p.revision < 1
+  if (p.schemaVersion !== 1 || !p.authorUid || !isValidRealName(p.authorName) || !Number.isInteger(p.revision) || p.revision < 1
     || !timestamp(p.createdAt) || !timestamp(p.updatedAt) || !timestamp(p.expiresAt)
     || p.expiresAt.seconds * 1000 + p.expiresAt.nanoseconds / 1e6 !== permitExpiryDate(p.endDate).getTime()) throw new Error('행위허가 자료 검증 실패');
   return { ...p, id };
@@ -14,7 +15,7 @@ export function parsePermit(id: string, value: unknown): ActivityPermit {
 export function parseInvestigation(id: string, value: unknown): PermitInvestigation {
   const s = value as PermitInvestigation;
   if (!s || s.schemaVersion !== 1 || !validCalendarDate(s.date) || !['101', '103'].includes(s.vessel) || !['planned', 'completed'].includes(s.status)
-    || !s.permitId || !s.authorUid || !/^[가-힣]{2}$/.test(s.authorName) || !Number.isInteger(s.revision) || s.revision < 1 || !timestamp(s.createdAt) || !timestamp(s.updatedAt)
+    || !s.permitId || !s.authorUid || !isValidRealName(s.authorName) || !Number.isInteger(s.revision) || s.revision < 1 || !timestamp(s.createdAt) || !timestamp(s.updatedAt)
     || !s.permitSnapshot || !validPermitPolygon(s.permitSnapshot.vertices) || s.permitSnapshot.sourceCrs !== 'EPSG:4326'
     || !s.permitSnapshot.permitNumber || !s.permitSnapshot.target || !validCalendarDate(s.permitSnapshot.startDate) || !validCalendarDate(s.permitSnapshot.endDate)
     || s.date < s.permitSnapshot.startDate || s.date > s.permitSnapshot.endDate) throw new Error('조사 일정 자료 검증 실패');
@@ -47,7 +48,7 @@ export async function savePermit(db: Firestore, profile: UserProfile, input: Per
     const fields = { ...input, permitNumber: input.permitNumber.trim(), target: input.target.trim(), notes: input.notes.trim(),
       expiresAt: Timestamp.fromDate(permitExpiryDate(input.endDate)), updatedAt: serverTimestamp(), revision: (current?.revision ?? 0) + 1 };
     if (expected) tx.update(ref, fields);
-    else tx.set(ref, { ...fields, schemaVersion: 1, authorUid: profile.uid, authorName: profile.realName, createdAt: serverTimestamp() });
+    else tx.set(ref, { ...fields, schemaVersion: 1, authorUid: profile.uid, authorName: profile.realName, ...(profile.officeId ? { authorOfficeId: profile.officeId } : {}), createdAt: serverTimestamp() });
   });
   return ref.id;
 }
@@ -63,7 +64,7 @@ export async function addInvestigations(db: Firestore, profile: UserProfile, ids
     for (const p of records) {
       if (date < p.startDate || date > p.endDate) throw new Error('선택한 날짜가 조사 가능 기간 밖입니다.');
       tx.set(doc(db, 'permitInvestigations', crypto.randomUUID()), { schemaVersion: 1, permitId: p.id, permitSnapshot: permitSnapshot(p),
-        date, vessel, status: 'planned', authorUid: profile.uid, authorName: profile.realName, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), revision: 1 });
+        date, vessel, status: 'planned', authorUid: profile.uid, authorName: profile.realName, ...(profile.officeId ? { authorOfficeId: profile.officeId } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp(), revision: 1 });
     }
   });
 }

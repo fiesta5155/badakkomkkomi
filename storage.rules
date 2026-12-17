@@ -4,7 +4,7 @@ service firebase.storage {
     function member() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.uid == request.auth.uid
-        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.realName.matches('^[가-힣]{2}$');
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.realName.matches('^[가-힣]{2,30}$');
     }
     function admin() {
       return firestore.get(/databases/(default)/documents/calendarAdmins/$(request.auth.uid)).data.enabled == true;

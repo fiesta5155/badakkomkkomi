@@ -9,13 +9,13 @@ export interface Dms { degrees: number; minutes: number; seconds: number; hemisp
 export interface PermitVertex { latDms: Dms; lngDms: Dms; lat: number; lng: number }
 export interface PermitInput { permitNumber: string; target: string; sourceCrs: string; vertices: PermitVertex[]; startDate: string; endDate: string; notes: string }
 export interface ActivityPermit extends PermitInput {
-  id: string; schemaVersion: 1; authorUid: string; authorName: string; createdAt: EntryTimestamp; updatedAt: EntryTimestamp; revision: number; expiresAt: EntryTimestamp;
+  id: string; schemaVersion: 1; authorUid: string; authorName: string; authorOfficeId?: string; createdAt: EntryTimestamp; updatedAt: EntryTimestamp; revision: number; expiresAt: EntryTimestamp;
 }
 export type PermitSnapshot = Pick<PermitInput, 'permitNumber' | 'target' | 'sourceCrs' | 'vertices' | 'startDate' | 'endDate'>;
 export interface PermitInvestigation {
   id: string; schemaVersion: 1; permitId: string; permitSnapshot: PermitSnapshot;
   date: string; vessel: '101' | '103'; status: 'planned' | 'completed';
-  authorUid: string; authorName: string; createdAt: EntryTimestamp; updatedAt: EntryTimestamp; revision: number;
+  authorUid: string; authorName: string; authorOfficeId?: string; createdAt: EntryTimestamp; updatedAt: EntryTimestamp; revision: number;
 }
 export interface PermitMapFocus { vertices: PermitVertex[]; nonce: number }
 export function dmsDecimal(dms: Dms, axis: 'lat' | 'lng') {

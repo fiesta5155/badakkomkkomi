@@ -111,13 +111,14 @@ export async function writeSharedSearch(db:Firestore,command:SharedSearchCommand
  online();const {id,uid,operationId,expected,action}=command,input=sharedSearchPayload(command.input);
  if(!['publish','update','delete'].includes(action)||!isSearchPlanId(operationId)||sharedSearchId(expected?.authorUid??uid,input)!==id||action==='publish'&&expected||action!=='publish'&&(!expected||expected.id!==id)||action==='delete'&&expected&&!sameSharedSearch(expected,input))throw Error('공유 요청을 다시 확인하세요.');
  const role=await readSearchMembership(db,uid);if(!role)throw new SharedSearchAccessError();if(expected&&expected.authorUid!==uid&&role!=='admin')throw new SharedSearchAccessError('작성자 또는 관리자만 수정·삭제할 수 있습니다.');
+ const profile = action === 'publish' ? await loadUserProfile(db,uid) : null;
  const ref=doc(db,'sharedSearchHistories',id);
  await runTransaction(db,async tx=>{
   online();const snap=await tx.get(ref),current=snap.exists()?parseSharedSearch(id,snap.data()):null;
   if(current?.lastOperationId===operationId){if(current.updatedByUid!==uid||current.recordStatus!==(action==='delete'?'deleted':'published')||!sameSharedSearch(current,input))throw Error('공유 요청 식별자가 충돌했습니다.');return;}
   if(action==='publish'){
    if(current){if(current.recordStatus==='published'&&sameSharedSearch(current,input))return;throw Error(current.recordStatus==='deleted'?'삭제된 공유본은 다시 게시할 수 없습니다.':'이미 공유된 기록입니다. 새로 조회한 뒤 갱신하세요.');}
-   tx.set(ref,{...input,authorUid:uid,updatedByUid:uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),revision:1,recordStatus:'published',lastOperationId:operationId});
+   tx.set(ref,{...input,authorUid:uid,...(profile ? {authorName:profile.realName} : {}),...(profile?.officeId ? {authorOfficeId:profile.officeId} : {}),updatedByUid:uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),revision:1,recordStatus:'published',lastOperationId:operationId});
   }else{
    if(!current||current.recordStatus==='deleted'||current.revision!==expected!.revision||current.authorUid!==expected!.authorUid||current.createdAt.seconds!==expected!.createdAt.seconds||current.createdAt.nanoseconds!==expected!.createdAt.nanoseconds)throw Error('공유본이 변경되거나 삭제되었습니다. 다시 조회하고 확인하세요.');
    tx.update(ref,{...(action==='update'?input:{}),updatedByUid:uid,updatedAt:serverTimestamp(),revision:current.revision+1,recordStatus:action==='delete'?'deleted':'published',lastOperationId:operationId});

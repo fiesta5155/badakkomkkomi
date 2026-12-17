@@ -1,3 +1,4 @@
+import { isValidRealName } from './userProfileService.ts';
 import type { CalendarVessel, VoyageKind } from './calendarRepository.ts';
 
 export type EntryKind = VoyageKind | 'memo';
@@ -9,7 +10,7 @@ export interface SharedEntry {
   kind: EntryKind;
   content: string;
   authorUid: string;
-  authorName: string;
+  authorName: string; authorOfficeId?: string;
   createdAt: EntryTimestamp;
   updatedAt: EntryTimestamp;
   revision: number;
@@ -41,7 +42,7 @@ export function parseSharedEntry(id: string, raw: unknown): SharedEntry {
   if (!d || d.schemaVersion !== 1 || typeof d.date !== 'string' || !validCalendarDate(d.date)
     || !['planned', 'unavailable', 'memo'].includes(d.kind) || !validEntryId(id, d.date, d.kind)
     || typeof d.content !== 'string' || !d.content.trim() || d.content.length > 2000
-    || typeof d.authorUid !== 'string' || !d.authorUid || !/^[가-힣]{2}$/.test(d.authorName)
+    || typeof d.authorUid !== 'string' || !d.authorUid || !isValidRealName(d.authorName)
     || !Number.isSafeInteger(d.revision) || d.revision < 1 || !timestamp(d.createdAt) || !timestamp(d.updatedAt)) {
     throw new Error('calendar/invalid-data');
   }

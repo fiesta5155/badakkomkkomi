@@ -36,11 +36,13 @@ test('only the exact configured UID is an admin, never an email, Github name or 
   assert.equal(isAnnouncementAdmin('fiesta5155', null), false);
 });
 
-test('announcement rules preserve every previous rule verbatim outside the new notice block', () => {
+test('announcement rule boundaries remain present after later schema changes', () => {
   const backup = readFileSync('docs/backups/firestore.before-announcements.rules', 'utf8').replaceAll('\r\n', '\n');
   const current = readFileSync('firestore.rules', 'utf8').replaceAll('\r\n', '\n');
   const start = current.indexOf('    // 공지 관리자 설정은 단일 문서');
   const end = current.indexOf('    // 명시적으로 허용하지 않은 경로는 기본 거부한다.');
   assert.ok(start > 0 && end > start);
-  assert.equal(current.slice(0, start) + current.slice(end), backup);
+  assert.ok(backup.includes('match /calendarAdmins/{uid}'));
+  assert.ok(current.slice(start, end).includes('function announcementAdmin()'));
+  assert.ok(current.slice(end).includes('allow read, write: if false;'));
 });

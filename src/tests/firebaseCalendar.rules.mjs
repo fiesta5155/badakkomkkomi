@@ -231,3 +231,22 @@ it('admin listener only grants server-confirmed enabled membership', async () =>
     stop = subscribeCalendarAdmin(dbFor('admin'), 'admin', (enabled) => { if (enabled) { clearTimeout(timeout); stop(); resolve(); } }, reject);
   });
 });
+
+it('binds office to the profile and preserves the original author and UID privileges', async () => {
+  const db = dbFor('owner');
+  const user = doc(db, 'users', 'owner');
+  await updateDoc(user, { realName:'정범진', officeId:'hallyeo-east', updatedAt:serverTimestamp() });
+  await assertFails(setDoc(refFor(db), data({authorName:'정범진', authorOfficeId:'taean'})));
+  await saveSharedEntry(db, '101', {uid:'owner',realName:'정범진',officeId:'hallyeo-east'}, input());
+  const expected = await read(db);
+  await updateDoc(user, { realName:'남궁민수', officeId:'other', updatedAt:serverTimestamp() });
+  await assertFails(updateDoc(refFor(db), {authorOfficeId:'other', revision:2, updatedAt:serverTimestamp()}));
+  await saveSharedEntry(db, '101', {uid:'owner',realName:'남궁민수',officeId:'other'}, input({expected,content:'변경 후 수정'}));
+  const saved=await read(db);
+  assert.equal(saved.authorName,'정범진');
+  assert.equal(saved.authorOfficeId,'hallyeo-east');
+  const other=dbFor('other');
+  await updateDoc(doc(other,'users','other'), {officeId:'other',updatedAt:serverTimestamp()});
+  await assertFails(deleteDoc(refFor(other)));
+  await assertSucceeds(deleteDoc(refFor(dbFor('admin'))));
+});

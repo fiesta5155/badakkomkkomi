@@ -1,3 +1,4 @@
+import type { OfficeId } from '../config/offices';
 import { createContext, useContext } from 'react';
 import type { User } from 'firebase/auth';
 import type { UserProfile } from '../services/userProfileService';
@@ -14,7 +15,7 @@ export interface FirebaseAuthState {
   login: () => Promise<void>;
   logout: () => Promise<void>;
   retryProfile: () => Promise<void>;
-  saveName: (name: string) => Promise<void>;
+  saveName: (name: string, officeId: OfficeId) => Promise<void>;
   editName: () => void;
   cancelEditName: () => void;
 }

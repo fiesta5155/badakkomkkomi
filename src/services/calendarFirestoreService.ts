@@ -44,7 +44,7 @@ export async function saveSharedEntry(db: Firestore, vessel: CalendarVessel, pro
     } else {
       if (current) throw new Error('calendar/exists');
       tx.set(ref, { schemaVersion: 1, date: input.date, kind: input.kind, content,
-        authorUid: profile.uid, authorName: profile.realName, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), revision: 1 });
+        authorUid: profile.uid, authorName: profile.realName, ...(profile.officeId ? { authorOfficeId: profile.officeId } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp(), revision: 1 });
     }
   });
 }

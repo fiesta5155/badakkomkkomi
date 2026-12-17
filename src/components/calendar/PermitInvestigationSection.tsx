@@ -1,3 +1,4 @@
+import { AuthorLabel } from '../auth/AuthorLabel';
 import { useEffect, useRef, useState } from 'react';
 import type { PermitWorkspace } from '../../hooks/useActivityPermits';
 import { useFirebaseAuth } from '../../hooks/useFirebaseAuth';
@@ -46,7 +47,7 @@ function InvestigationSection({ date, vessel, isAdmin, onOpenPermit, workspace }
     {(current.error || error) && <p role="alert" className="mb-2 text-sm text-red-700">{current.error || error}{current.error && <button className={button} onClick={() => setRetry(v => v + 1)}>다시 시도</button>}</p>}
     <ul className="space-y-3">{entries.map(s => <li key={s.id} className="rounded-xl border border-sky-100 p-2">
       <button className="min-h-11 w-full break-words text-start text-sm font-bold text-[#0066b3] underline" onClick={() => onOpenPermit(s.permitId, s.permitSnapshot)}>{s.permitSnapshot.permitNumber}-{s.permitSnapshot.target}</button>
-      <p className="text-sm">{s.status === 'completed' ? '조사 완료' : '조사 예정'} · {s.authorName}</p>
+      <p className="text-sm">{s.status === 'completed' ? '조사 완료' : '조사 예정'} · <AuthorLabel uid={s.authorUid} name={s.authorName} officeId={s.authorOfficeId}/></p>
       <div className="mt-1 flex flex-wrap gap-2">
         {s.authorUid === uid && <button className={button} disabled={busy || !current.ready} onClick={() => { setEditing(s); setDate(s.date); setVessel(s.vessel); setStatus(s.status); setPicking(false); }}>일정 변경</button>}
         {(s.authorUid === uid || isAdmin) && <button className={button} disabled={busy || !current.ready} onClick={() => void run(async () => { const db = getFirebaseClient()?.db; if (!db) throw new Error(); await deleteInvestigation(db, s); })}>일정 취소</button>}
