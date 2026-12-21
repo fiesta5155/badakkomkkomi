@@ -1,0 +1,1 @@
+function e(e,t,n){let r=t===`protected_area`,i=t===`national_park`;return{strokeColor:e,strokeWidth:i?2.5:3,strokeOpacity:.92,strokeDash:r?`shortdash`:`solid`,fillColor:e,fillOpacity:i?.08:.16,pointRadius:7,labelField:n??`name`,showLabels:!0,zIndex:15}}export{e as t};

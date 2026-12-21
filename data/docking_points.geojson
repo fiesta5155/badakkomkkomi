@@ -1,0 +1,1284 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "version": "1.7.0",
+    "region": "경상남도 통영·거제 해역 (공식 조사선 거점 5개소 + 소규모 선착장·부잔교·슬립웨이 50개소)",
+    "updated_at": "2026-11-09",
+    "operator_note": "비개발자 운영 가이드: coordinates는 [경도(lng), 위도(lat)] 순서입니다. 사진 파일은 public/images/docking/ 폴더에 넣고 경로만 수정하세요."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4278,
+          34.8378
+        ]
+      },
+      "properties": {
+        "id": "TY-001",
+        "name": "통영 당동항 해양조사선 보조물양장",
+        "purpose": "해양환경 정기 채수 및 관측장비 하역",
+        "tide_info": "대조기 간조 시 수심 1.4m 주의 (만조 전후 2시간 접안 권장, 조차 최대 2.6m)",
+        "hazard": "물양장 남단 수중 폐로프 및 노출 암초 존재 — 우현 접안 시 프로펠러 감김 절대 주의",
+        "color": "red",
+        "verified_date": "2026-10-28",
+        "photos": [
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4621,
+          34.7735
+        ]
+      },
+      "properties": {
+        "id": "TY-002",
+        "name": "한산도 제승당 북측 부잔교",
+        "purpose": "도서지역 긴급 방제자재 보급 및 인력 승하선",
+        "tide_info": "부잔교(폰툰) 설치 구역으로 상시 접안 가능 (평균 수심 3.8m, 창조류 유속 1.8kt)",
+        "hazard": "여객선 입출항 시간대(매시 15분·45분) 항주파 심함 — 계류색 2중 결속 필수",
+        "color": "green",
+        "verified_date": "2026-11-02",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.58494,
+          34.80158
+        ]
+      },
+      "properties": {
+        "id": "GJ-001",
+        "name": "거제 저구항 남단 작업선 선착장",
+        "purpose": "적조 예찰 드론 운용 및 소형 단정(RIB) 양륙",
+        "tide_info": "간조 시 슬립웨이 하단 청태 매우 미끄러움 (최저 수심 1.9m, 북동풍 시 너울 유입)",
+        "hazard": "선착장 진입항로 좌측 80m 지점 패류 양식장 부표줄 밀집 — 야간·해무 시 시인성 불량",
+        "color": "amber",
+        "verified_date": "2026-11-04",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.7265,
+          34.8645
+        ]
+      },
+      "properties": {
+        "id": "GJ-002",
+        "name": "거제 장승포 외항 관공선 전용부두",
+        "purpose": "해양기상 부이 점검선 정박 및 중량 크레인 작업",
+        "tide_info": "수심 5.2m 이상 확보, 전 조석 구간 50톤급 작업선 안전 접안 가능",
+        "hazard": "동풍 계열 강풍(12m/s 이상) 시 방파제 월파 비산 및 안벽 방충재(Fender) 일부 파손(3번 비트 인근)",
+        "color": "blue",
+        "verified_date": "2026-11-06",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.57141,
+          34.64239
+        ]
+      },
+      "properties": {
+        "id": "TY-003",
+        "name": "통영 매물도 당금항 비상 대피 계류지",
+        "purpose": "외해 돌풍·기상 악화 시 소형 조사선 긴급 피항 및 임시 계류",
+        "tide_info": "방파제 내측 평균 수심 2.9m 확보 (남동풍 너울 유입 시 내항 안쪽 계류 권장)",
+        "hazard": "어선 밀집 시간대(일몰 직전) 내항 선회 공간 협소 — 입항 전 어촌계장/선장 채널 교신 권장",
+        "color": "purple",
+        "verified_date": "2026-11-07",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2425,
+          34.6708
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0001",
+        "name": "상노대 탄항 부잔교 선착장",
+        "purpose": "[통영 욕지면 (상노대도)] 부잔교 (플로팅 피어) · 최대 15톤급 접안 (연장 24m)",
+        "tide_info": "최저 수심 2.2m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "진입로 우측 150m 가두리 및 굴 수하식 양식장 주의 · 상·하노대 협수로 조류 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2455,
+          34.6612
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0002",
+        "name": "하노대 산등 도선 선착장",
+        "purpose": "[통영 욕지면 (하노대도)] 경사식 슬립웨이 (선착장) · 최대 30톤급 접안 (연장 35m)",
+        "tide_info": "최저 수심 1.6m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "간조 시 슬립웨이 하단부 수심 감소 주의 · 노대수로 동측 가두리 양식장 계류줄 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2085,
+          34.7025
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0003",
+        "name": "두미도 북구 선착장",
+        "purpose": "[통영 욕지면 (두미도)] 수직 물양장 및 차도선 접안부 · 최대 50톤급 접안 (연장 45m)",
+        "tide_info": "최저 수심 2.4m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "북서 계절풍 시 파랑 유입 주의 · 방파제 두부 우측 암초 주의",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2115,
+          34.6885
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0004",
+        "name": "두미도 남구 경사식 선착장",
+        "purpose": "[통영 욕지면 (두미도)] 경사식 슬립웨이 (차도선·도선 겸용) · 최대 40톤급 접안 (연장 40m)",
+        "tide_info": "최저 수심 1.8m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "남동풍 시 너울성 파도 주의 · 접안 경사로 이끼 미끄럼 및 간조 수심 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2412,
+          34.6558
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0005",
+        "name": "초도 마을 선착장",
+        "purpose": "[통영 욕지면 (초도)] 돌제식 잔교 선착장 · 최대 15톤급 접안 (연장 28m)",
+        "tide_info": "최저 수심 2m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 없음",
+        "hazard": "초도-욕지도 본섬 사이 협수로 간출암 주의 · 강한 조류 시 횡압류 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.3785,
+          34.6375
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0006",
+        "name": "연화도 동두 마을 선착장",
+        "purpose": "[통영 욕지면 (연화도)] 방파제 내측 계류부 및 물양장 · 최대 20톤급 접안 (연장 32m)",
+        "tide_info": "최저 수심 2.1m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "용머리 해안 암초 지대 인접으로 야간 진입 시 우측 암초 주의",
+        "color": "purple",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg",
+          "/images/docking/ty-001-overview.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.3422,
+          34.6515
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0007",
+        "name": "우도 구멍섬 부잔교",
+        "purpose": "[통영 욕지면 (우도)] 부잔교 (플로팅 피어) · 최대 15톤급 접안 (연장 20m)",
+        "tide_info": "최저 수심 2.5m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "우도-목섬 연도교 하부 통과 불가 · 북서측 수중여 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.26987,
+          34.63473
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0008",
+        "name": "욕지 동항 부잔교(레저·도선)",
+        "purpose": "[통영 욕지면 (욕지도)] 부잔교 (레저보트·부속도서 도선용) · 최대 25톤급 접안 (연장 30m)",
+        "tide_info": "최저 수심 3m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "욕지 카페리 여객선 입출항 시간대 항주파 및 교차 항해 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.27116,
+          34.64124
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0009",
+        "name": "욕지 좌부랑개 물양장",
+        "purpose": "[통영 욕지면 (욕지도)] 수직 물양장 · 최대 15톤급 접안 (연장 36m)",
+        "tide_info": "최저 수심 2m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "동항만 입구 양식장 작업선 왕래 빈번 · 소형 어선 겹접안 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2152,
+          34.7982
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0010",
+        "name": "사량도 외지 도선 선착장",
+        "purpose": "[통영 사량면 (사량도(하도))] 경사식 슬립웨이 (도선·소형어선용) · 최대 20톤급 접안 (연장 28m)",
+        "tide_info": "최저 수심 1.5m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "서풍·남서풍 시 외해 파랑 직접 유입 주의 · 간조 시 선단 수심 1.5m 이하 얕음",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2485,
+          34.8262
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0011",
+        "name": "사량도 내촌 물양장",
+        "purpose": "[통영 사량면 (사량도(상도))] 수직 물양장 · 최대 15톤급 접안 (연장 42m)",
+        "tide_info": "최저 수심 1.8m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "사량대교 하부 동강(사량수로) 협수로 강조류 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2066,
+          34.84278
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0012",
+        "name": "사량 수우도 은박산 선착장",
+        "purpose": "[통영 사량면 (수우도)] 방파제 내측 계류부 및 도선 접안장 · 최대 25톤급 접안 (연장 35m)",
+        "tide_info": "최저 수심 2.2m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "해골바위·매바위 인근 해안 수중 암초 주의",
+        "color": "purple",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg",
+          "/images/docking/ty-001-overview.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5015,
+          34.7895
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0013",
+        "name": "한산도 의항 경사식 선착장",
+        "purpose": "[통영 한산면 (한산도)] 경사식 슬립웨이 (선착장) · 최대 15톤급 접안 (연장 30m)",
+        "tide_info": "최저 수심 1.4m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 미설치 / 야간조명 있음",
+        "hazard": "전면 해역 굴 수하식 양식장 밀집으로 지정 진입 수로 준수 필수",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4655,
+          34.7625
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0014",
+        "name": "한산도 두억 마을 선착장",
+        "purpose": "[통영 한산면 (한산도)] 수직 물양장 · 최대 15톤급 접안 (연장 38m)",
+        "tide_info": "최저 수심 1.6m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "만 내측 얕은 수심 및 뗏목 계류줄 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.52791,
+          34.75519
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0015",
+        "name": "한산 죽도 도선 선착장",
+        "purpose": "[통영 한산면 (죽도)] 돌제식 잔교 및 도선 접안부 · 최대 20톤급 접안 (연장 26m)",
+        "tide_info": "최저 수심 2.1m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "죽도-한산도 본섬 사이 수로 양식장 부표 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4815,
+          34.8125
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0016",
+        "name": "한산 비산도 마을 선착장",
+        "purpose": "[통영 한산면 (비산도)] 부잔교 (플로팅 피어) · 최대 12톤급 접안 (연장 20m)",
+        "tide_info": "최저 수심 2m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "비산도 주변 사방 굴 수하식 양식장 극밀집 해역으로 야간 항해 엄금",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4545,
+          34.7735
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0017",
+        "name": "한산 좌도 선착장",
+        "purpose": "[통영 한산면 (좌도)] 경사식 슬립웨이 (선착장) · 최대 15톤급 접안 (연장 24m)",
+        "tide_info": "최저 수심 1.5m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 미설치 / 야간조명 없음",
+        "hazard": "좌도 북동측 간출암 및 양식장 뗏목 주의",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.47359,
+          34.74568
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0018",
+        "name": "용초도 용초 선착장",
+        "purpose": "[통영 한산면 (용초도)] 경사식 슬립웨이 및 방파제 물양장 · 최대 40톤급 접안 (연장 38m)",
+        "tide_info": "최저 수심 1.9m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "용초도 북측 해안 미역·다시마 양식장 로프 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.48778,
+          34.74724
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0019",
+        "name": "호두도 호두 선착장",
+        "purpose": "[통영 한산면 (용초도(호두))] 방파제 내측 계류부 및 경사 선착장 · 최대 30톤급 접안 (연장 34m)",
+        "tide_info": "최저 수심 2m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "동측 한산수로 여객선 통항로 인접 항주파 주의",
+        "color": "purple",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg",
+          "/images/docking/ty-001-overview.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.46727,
+          34.72467
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0020",
+        "name": "비진도 내항 도선 부잔교",
+        "purpose": "[통영 한산면 (비진도)] 부잔교 (플로팅 피어) · 최대 20톤급 접안 (연장 22m)",
+        "tide_info": "최저 수심 2.4m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "내항만 입구 서측 간출암 및 정치망 어구 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.3565,
+          34.7935
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0021",
+        "name": "산양 곤리도 도선 선착장",
+        "purpose": "[통영 산양읍 (곤리도)] 경사식 슬립웨이 (소형 차도선·도선용) · 최대 25톤급 접안 (연장 32m)",
+        "tide_info": "최저 수심 1.7m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "삼덕-곤리도 구간 가두리 및 굴 양식장 밀집으로 유도 수로 준수",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.3965,
+          34.7555
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0022",
+        "name": "산양 저도 마을 선착장",
+        "purpose": "[통영 산양읍 (저도)] 수직 물양장 및 소형 경사로 · 최대 12톤급 접안 (연장 26m)",
+        "tide_info": "최저 수심 1.6m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 없음",
+        "hazard": "학림도-저도-송도 사이 얕은 여밭 및 양식장 로프 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4165,
+          34.7385
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0023",
+        "name": "산양 송도 선착장",
+        "purpose": "[통영 산양읍 (송도)] 돌제식 잔교 선착장 · 최대 10톤급 접안 (연장 22m)",
+        "tide_info": "최저 수심 1.9m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 없음",
+        "hazard": "송도 북서측 암초 및 가두리 양식장 경계등 확인 필수",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.2782,
+          34.8778
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0024",
+        "name": "도산 가오치 부잔교",
+        "purpose": "[통영 도산면 오륜리] 부잔교 (플로팅 피어) · 최대 15톤급 접안 (연장 24m)",
+        "tide_info": "최저 수심 2.3m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "사량도 카페리 여객선 선회 구역 침범 금지",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.42952,
+          34.95252
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0025",
+        "name": "광도 안정 황리 포구 선착장",
+        "purpose": "[통영 광도면 황리] 수직 물양장 · 최대 15톤급 접안 (연장 40m)",
+        "tide_info": "최저 수심 1.8m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "안정만 LNG 기지 및 조선소 인접 보안 해역 항행 제한 구역 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4585,
+          34.9015
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-TY-BERTH-0026",
+        "name": "용남 지도(종이섬) 도선 선착장",
+        "purpose": "[통영 용남면 (지도)] 경사식 슬립웨이 (차도선·도선 전용) · 최대 35톤급 접안 (연장 36m)",
+        "tide_info": "최저 수심 1.6m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "견내량 북측 및 죽림만 입구 굴 양식장 수로 협소 구간 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.531,
+          34.81387
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0001",
+        "name": "산달도 산전 선착장",
+        "purpose": "[거제 거제면 (산달도)] 경사식 슬립웨이 및 물양장 · 최대 30톤급 접안 (연장 38m)",
+        "tide_info": "최저 수심 1.7m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "산달연륙교 교각 인근 통과 시 형하공간 및 조류 주의 · 거제만 내 굴 양식장 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5415,
+          34.8055
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0002",
+        "name": "산달도 산후 선착장",
+        "purpose": "[거제 거제면 (산달도)] 수직 물양장 · 최대 15톤급 접안 (연장 35m)",
+        "tide_info": "최저 수심 1.6m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "산달도 동측 수로 수하식 양식장 밀집으로 주간 저속 진입 필수",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5295,
+          34.8185
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0003",
+        "name": "산달도 실리 선착장",
+        "purpose": "[거제 거제면 (산달도)] 방파제 내측 계류부 및 물양장 · 최대 15톤급 접안 (연장 30m)",
+        "tide_info": "최저 수심 1.9m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "산달도 북서측 굴 양식장 뗏목 및 작업선 왕래 주의",
+        "color": "purple",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg",
+          "/images/docking/ty-001-overview.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.48069,
+          34.85223
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0004",
+        "name": "화도 차도선 경사식 선착장",
+        "purpose": "[거제 둔덕면 (화도)] 경사식 슬립웨이 (차도선 전용) · 최대 80톤급 접안 (연장 42m)",
+        "tide_info": "최저 수심 1.8m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "견내량 남측 출구 조류 영향 및 호곡-화도 차도선 항로 중첩 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4965,
+          34.9185
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0005",
+        "name": "고개도 소형 선착장",
+        "purpose": "[거제 사등면 (고개도)] 돌제식 소형 잔교 · 최대 10톤급 접안 (연장 18m)",
+        "tide_info": "최저 수심 1.8m · 중조·간조 시 수심 변화 주의 · 방충재 미설치 / 야간조명 없음",
+        "hazard": "가조연륙교 남측 수로 협소 구간 및 양식장 부표 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.6225,
+          35.0115
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0006",
+        "name": "칠천도 황덕도 선착장",
+        "purpose": "[거제 하청면 (황덕도(칠천도))] 수직 물양장 및 소형 방파제 · 최대 15톤급 접안 (연장 34m)",
+        "tide_info": "최저 수심 2m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "황덕교 교량 하부 소형선 외 통항 불가로 북단 외해 우회 필수",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.6095,
+          34.9965
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0007",
+        "name": "칠천도 대곡 마을 선착장",
+        "purpose": "[거제 하청면 (칠천도)] 수직 물양장 · 최대 15톤급 접안 (연장 40m)",
+        "tide_info": "최저 수심 1.7m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "진해만 남부 해역 피조개·홍합 양식장 구역 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.63425,
+          34.99893
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0008",
+        "name": "칠천도 금곡 부잔교",
+        "purpose": "[거제 하청면 (칠천도)] 부잔교 (플로팅 피어) · 최대 15톤급 접안 (연장 24m)",
+        "tide_info": "최저 수심 2.2m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "칠천연륙교 북측 협수로 조류 및 양식 작업선 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4922,
+          34.9365
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0009",
+        "name": "가조도 실전 차도선 선착장",
+        "purpose": "[거제 사등면 (가조도)] 경사식 슬립웨이 (구 차도선장·작업선용) · 최대 40톤급 접안 (연장 45m)",
+        "tide_info": "최저 수심 1.8m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "성포-가조도 사이 구 도선 항로 해역 양식장 로프 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.4712,
+          34.9385
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0010",
+        "name": "가조도 군령포 소형 물양장",
+        "purpose": "[거제 사등면 (가조도)] 수직 물양장 · 최대 12톤급 접안 (연장 32m)",
+        "tide_info": "최저 수심 1.6m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "가조도 서측 죽림만 해역 굴 수하식 양식장 밀집 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.71998,
+          35.01992
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0011",
+        "name": "장목 저도(궁농) 선착장",
+        "purpose": "[거제 장목면 (저도)] 돌제식 잔교 및 유람선·도선 접안장 · 최대 50톤급 접안 (연장 36m)",
+        "tide_info": "최저 수심 2.8m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "거가대교 교각 보호구역 접근 제한 및 허가 선박 외 무단 접안 제한",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.71793,
+          34.96268
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0012",
+        "name": "장목 시방 도선 선착장",
+        "purpose": "[거제 장목면 시방리] 경사식 슬립웨이 및 도선 접안부 · 최대 35톤급 접안 (연장 35m)",
+        "tide_info": "최저 수심 2m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "시방-이수도 간 도선 왕복 항로 상시 횡단 주의",
+        "color": "amber",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-001-slipway.svg",
+          "/images/docking/gj-001-buoy-line.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.6655,
+          35.0125
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0013",
+        "name": "장목 황포 마을 선착장",
+        "purpose": "[거제 장목면 황포리] 방파제 내측 계류부 및 물양장 · 최대 15톤급 접안 (연장 36m)",
+        "tide_info": "최저 수심 1.9m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "황포만 입구 북서측 수중 암초 및 양식장 부표 주의",
+        "color": "purple",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg",
+          "/images/docking/ty-001-overview.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.72473,
+          34.96891
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0014",
+        "name": "이수도 북측 도선 부잔교",
+        "purpose": "[거제 장목면 (이수도)] 부잔교 (플로팅 피어) · 최대 25톤급 접안 (연장 24m)",
+        "tide_info": "최저 수심 2.4m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "이수도 주변 정치망 어장 그물 및 낚시어선 밀집 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.7477,
+          34.81821
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0015",
+        "name": "지심도 마끝 선착장",
+        "purpose": "[거제 일운면 (지심도)] 돌제식 잔교 선착장 · 최대 30톤급 접안 (연장 28m)",
+        "tide_info": "최저 수심 2.5m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "남동풍·남서풍 시 외해 너울 유입 및 해안 절벽 암초 주의",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.71635,
+          34.78643
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0016",
+        "name": "내도 도선 부잔교",
+        "purpose": "[거제 일운면 (내도)] 부잔교 (플로팅 피어) · 최대 20톤급 접안 (연장 22m)",
+        "tide_info": "최저 수심 2.3m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "구조라-내도 협수로 조류 및 유람선 항로 교차 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.71344,
+          34.77043
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0017",
+        "name": "외도 보타니아 동측 접안장",
+        "purpose": "[거제 일운면 (외도)] 돌제식 유람선·관리선 접안 잔교 · 최대 60톤급 접안 (연장 35m)",
+        "tide_info": "최저 수심 3.2m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "외해 파랑 노출 구역으로 기상 악화 시 접안 통제 · 서관도 암초 주의",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.6895,
+          34.8042
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0018",
+        "name": "일운 윤돌도 인근 구조라 내항 부잔교",
+        "purpose": "[거제 일운면 구조라리] 부잔교 (플로팅 피어) · 최대 15톤급 접안 (연장 26m)",
+        "tide_info": "최저 수심 2.4m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "윤돌도 주변 암초 및 서측 해수욕장 수상레저 구역 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.63007,
+          34.73532
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0019",
+        "name": "남부 다대 소형 부잔교",
+        "purpose": "[거제 남부면 다대리] 부잔교 (플로팅 피어) · 최대 15톤급 접안 (연장 24m)",
+        "tide_info": "최저 수심 2.2m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "다대만 입구 수하식 양식장 및 정치망 어장 줄 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5752,
+          34.7495
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0020",
+        "name": "남부 쌍근 마을 선착장",
+        "purpose": "[거제 남부면 탑포리] 수직 물양장 · 최대 15톤급 접안 (연장 38m)",
+        "tide_info": "최저 수심 1.7m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "쌍근-왕조도 사이 협수로 굴 양식장 뗏목 밀집 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5755,
+          34.7415
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0021",
+        "name": "남부 탑포 소형 물양장",
+        "purpose": "[거제 남부면 탑포리] 수직 물양장 및 경사 선착장 · 최대 15톤급 접안 (연장 42m)",
+        "tide_info": "최저 수심 1.6m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 설치 / 야간조명 있음",
+        "hazard": "탑포만 내측 간조 시 수심 급감 및 양식장 작업선 주의",
+        "color": "blue",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/gj-002-berth.svg",
+          "/images/docking/gj-002-fender.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5725,
+          34.7615
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0022",
+        "name": "동부 산양(가배) 함박 선착장",
+        "purpose": "[거제 동부면 가배리] 방파제 내측 계류부 및 물양장 · 최대 15톤급 접안 (연장 34m)",
+        "tide_info": "최저 수심 1.9m · 중조·간조 시 수심 변화 주의 · 방충재 설치 / 야간조명 있음",
+        "hazard": "가배만 입구 어구 및 굴 수하식 양식장 밀집 해역 주의",
+        "color": "purple",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-003-shelter.svg",
+          "/images/docking/ty-001-overview.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.52938,
+          34.83344
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0023",
+        "name": "둔덕 방하 마을 선착장",
+        "purpose": "[거제 둔덕면 방하리] 경사식 슬립웨이 및 소형 물양장 · 최대 12톤급 접안 (연장 30m)",
+        "tide_info": "최저 수심 1.4m · 간조 시 수심 급감 및 노출 주의 (만조 전후 접안 권장) · 방충재 미설치 / 야간조명 있음",
+        "hazard": "둔덕만 내측 간조 시 수심 매우 얕음(1.4m) · 굴 패각 작업선 진출입 주의",
+        "color": "red",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-001-hazard.svg",
+          "/images/docking/ty-001-overview.svg",
+          "/images/docking/ty-001-bitt.svg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          128.5188,
+          34.9192
+        ]
+      },
+      "properties": {
+        "id": "KR-GN-GJ-BERTH-0024",
+        "name": "사등 성포 도선 부잔교",
+        "purpose": "[거제 사등면 성포리] 부잔교 (플로팅 피어) · 최대 25톤급 접안 (연장 28m)",
+        "tide_info": "최저 수심 2.6m · 조석 영향 적음 (상시 접안 양호) · 방충재 설치 / 야간조명 있음",
+        "hazard": "가조연륙교 동측 수로 조류 및 소형 조선소 수리선박 계류 주의",
+        "color": "green",
+        "verified_date": "2026-11-08",
+        "photos": [
+          "/images/docking/ty-002-pontoon.svg",
+          "/images/docking/ty-002-approach.svg"
+        ]
+      }
+    }
+  ]
+}
