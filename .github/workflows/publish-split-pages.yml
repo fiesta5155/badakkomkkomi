@@ -1,0 +1,92 @@
+name: Publish verified app and marine data
+
+on:
+  repository_dispatch:
+    types: [verified-pages-candidate]
+  schedule:
+    # 04:17 KST for tides, hourly xx:23 UTC for warnings.
+    - cron: '17 19 * * *'
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Data feed to collect
+        type: choice
+        options: [app, tides, warnings]
+        default: app
+      rollback_sha:
+        description: Optional known-good full commit SHA on pages-content
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: split-pages-production
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'fiesta5155/badakkomkkomi' && github.ref == 'refs/heads/main' && vars.SPLIT_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: publisher
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: pages-content
+          path: content
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Select a verified content revision
+        env:
+          DISPATCH_SHA: ${{ github.event.client_payload.sha }}
+          ROLLBACK_SHA: ${{ inputs.rollback_sha }}
+        run: |
+          set -euo pipefail
+          head="$(git -C content rev-parse HEAD)"
+          target="$head"
+          if [ "$GITHUB_EVENT_NAME" = repository_dispatch ]; then
+            [[ "$DISPATCH_SHA" == "$head" ]] || { echo 'Stale or invalid content dispatch'; exit 1; }
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -n "$ROLLBACK_SHA" ]; then
+            [[ "$ROLLBACK_SHA" =~ ^[0-9a-f]{40}$ ]]
+            git -C content merge-base --is-ancestor "$ROLLBACK_SHA" "$head"
+            target="$ROLLBACK_SHA"
+          fi
+          mkdir "$RUNNER_TEMP/pages-app"
+          git -C content archive "$target" | tar -xf - -C "$RUNNER_TEMP/pages-app"
+      - name: Compose app and latest verified data
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          REFRESH: ${{ inputs.refresh }}
+          KHOA_SERVICE_KEY: ${{ secrets.KHOA_SERVICE_KEY }}
+          KHOA_NAV_WARNING_SERVICE_KEY: ${{ secrets.KHOA_NAV_WARNING_SERVICE_KEY }}
+        run: |
+          mode=app
+          case "$GITHUB_EVENT_NAME:$SCHEDULE" in
+            'schedule:17 19 * * *') mode=tides ;;
+            'schedule:23 * * * *') mode=warnings ;;
+            workflow_dispatch:*) mode="${REFRESH:-app}" ;;
+          esac
+          node publisher/.pages-tools/scripts/compose-pages-release.mjs "$RUNNER_TEMP/pages-app" "$RUNNER_TEMP/pages-site" "$mode"
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: ${{ runner.temp }}/pages-site
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
