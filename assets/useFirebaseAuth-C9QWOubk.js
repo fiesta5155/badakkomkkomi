@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-XKyaHtl9.js";import{Vt as t}from"./vendor-icons-295df3Pt.js";var n=e(t(),1),r=(0,n.createContext)(null);function i(){let e=(0,n.useContext)(r);if(!e)throw Error(`FirebaseAuthProvider is required`);return e}function a(e){return e?.status===`ready`&&e.membership===`active`?e.user?.uid??null:null}export{a as n,i as r,r as t};
