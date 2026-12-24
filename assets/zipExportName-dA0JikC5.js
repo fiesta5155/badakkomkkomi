@@ -1,0 +1,1 @@
+var e=new Intl.DateTimeFormat(`en-CA`,{timeZone:`Asia/Seoul`,year:`numeric`,month:`2-digit`,day:`2-digit`});function t(t,n=new Date,r=``){let i=e.formatToParts(n),a=[`year`,`month`,`day`].map(e=>i.find(t=>t.type===e)?.value).join(`-`);return t+`_`+a+(r?`_`+r:``)+`.zip`}export{t};
