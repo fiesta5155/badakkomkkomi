@@ -1,0 +1,1 @@
+import{S as e,v as t}from"./vendor-firebase-DwR0FhVx.js";function n(n,r,i,a,o,s,c){let l=String(s.seconds*1e3+Math.floor(s.nanoseconds/1e6));n.set(t(r,`workDeletionAudits`,i,`scopes`,a,`records`,o,`events`,l),{deletedByUid:c.uid,deletedAt:e(),reason:c.reason.trim()})}export{n as t};
