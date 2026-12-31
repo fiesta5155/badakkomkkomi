@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import path, { dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -31,11 +32,13 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
 // scripts/check-pages-candidate.mjs
 const approvedStatic = new Set(JSON.parse(await readFile(new URL("../docs/deployment/public-static-files.json", import.meta.url), "utf8")));
+const reportBoundary = "data/field-report/hallyeo-boundary-20231231.geojson.gz";
+const reportExifLicense = "exifr-MIT.txt";
 const required = [
 	"index.html",
 	"manifest.webmanifest",
 	"sw.js",
-	...approvedStatic
+	...[...approvedStatic].filter(name => name !== reportBoundary && name !== reportExifLicense)
 ];
 const rootFile = /^(?:index\.html|manifest\.webmanifest|sw\.js|workbox-[a-f0-9]{8}\.js)$/;
 const bundle = /^assets\/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(?:js|css|png|webp|svg|woff2?|ttf)$/;
@@ -66,6 +69,7 @@ async function inspectCandidate(directory) {
 		if (!approvedStatic.has(path) && !rootFile.test(path) && !bundle.test(path)) throw new Error("Unapproved deployment path: " + path);
 		const buffer = await readFile(join(root, path));
 		if (textFile.test(path) || path === "_headers") assertPublicText(path, buffer.toString("utf8"));
+		else if (path === reportBoundary) assertPublicText(path, gunzipSync(buffer, { maxOutputLength: 5 * 1024 * 1024 }).toString("utf8"));
 		result.push({
 			path,
 			bytes: buffer.length,
@@ -73,6 +77,7 @@ async function inspectCandidate(directory) {
 		});
 	}
 	const names = new Set(result.map((row) => row.path));
+	if (names.has(reportBoundary) !== names.has(reportExifLicense)) throw new Error("Field-report assets must be published together.");
 	for (const name of required) if (!names.has(name)) throw new Error("Missing required path: " + name);
 	if (!result.some((row) => /^assets\/.+\.js$/.test(row.path)) || !result.some((row) => /^workbox-/.test(row.path))) throw new Error("Missing application or service worker runtime.");
 	return result.sort((a, b) => a.path.localeCompare(b.path));
